@@ -272,3 +272,9 @@
 .replay-icon {
   font-size: var(--fs-sm);
 }
+
+@media (prefers-reduced-transparency: reduce) {
+  .replay-files-header {
+    backdrop-filter: none;
+  }
+}

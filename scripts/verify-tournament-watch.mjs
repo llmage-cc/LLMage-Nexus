@@ -255,7 +255,7 @@ async function main() {
       } catch { /* noop */ }
     }
     try {
-      await send('disconnect', {}, 5000)
+      await Promise.race([send('disconnect', {}), timeout(5000, 'disconnect')])
     } catch {
       /* noop */
     }
@@ -264,9 +264,13 @@ async function main() {
     } catch { /* noop */ }
   }
 
-  console.log('')
-  console.log(`[tournament-watch] RESULTADO: ${failCount === 0 ? 'TODO PASS' : `${failCount} FALLOS`} (${passCount} pass, ${failCount} fail)`)
-  process.exit(failCount === 0 ? 0 : 1)
 }
 
-await main()
+// Early `return`s skip the summary, so it is printed here, after main's cleanup.
+try {
+  await main()
+} finally {
+  console.log('')
+  console.log(`[tournament-watch] RESULT: ${failCount === 0 ? 'ALL PASS' : `${failCount} FAILURES`} (${passCount} pass, ${failCount} fail)`)
+  process.exit(failCount === 0 ? 0 : 1)
+}

@@ -1,6 +1,6 @@
-import { DemoSocket } from '../demo/DemoSocket'
 import type { EventEnvelope, LlmListErrorEnvelope, LobbyEnvelope, ProxyMessage, ResultEnvelope } from './types'
 import { recordFrame } from './frameBuffer'
+import { recordError } from '../system/errorLog'
 
 export interface GatewayEvents {
   onMessage?: (msg: ProxyMessage) => void
@@ -16,7 +16,7 @@ export const HEARTBEAT_INTERVAL_MS = 15000
 export const HEARTBEAT_TIMEOUT_MS = 10000
 
 /**
- * Default per-request timeout for `send()`. The proxy
+ * Default per-request timeout for `send()` (M3, issue 2026-10-11). The proxy
  * never answers a verb with a bare error frame carrying the requestId, and a
  * lost/silently-dropped reply used to hang the caller forever (the pickers'
  * loading flags only cleared on a typed frame or a result). Every pending
@@ -37,20 +37,31 @@ export const CLOSE_CODE_AUTH_REJECTED = 4401
 interface PendingRequest<T = unknown> {
   id: string
   action: string
-  resolve: (res: ResultEnvelope & { data?: T }) => void
   /** The per-request timeout armed in `send()`; cleared on any real resolution. */
-  timer: ReturnType<typeof setTimeout> | null
+  timer: ReturnType<typeof setTimeout>
+  resolve: (res: ResultEnvelope & { data?: T }) => void
 }
 
 /** Gateway constructor options: the events plus the injectable send timeout. */
 export interface GatewayOptions extends GatewayEvents {
   /**
-   * Per-request `send()` timeout in ms. Default `DEFAULT_REQUEST_TIMEOUT_MS`
+   * Per-request `send()` timeout in ms (M3). Default `DEFAULT_REQUEST_TIMEOUT_MS`
    * (30 s); 0 or a negative value falls back to the default. Injectable so
    * tests can drive the timeout with fake timers instead of wall-clock waits.
    */
   requestTimeoutMs?: number
 }
+
+/** A request the proxy never answers (a proxy that still pings) must not hang its caller. */
+export const REQUEST_TIMEOUT_MS = 30000
+/** Actions the server runs for a while: joining a table or draft, deck validation, bulk lookups. */
+export const SLOW_REQUEST_TIMEOUT_MS = 120000
+const SLOW_ACTIONS = new Set([
+  'connect', 'joinGame', 'watchGame', 'watchTable', 'watchTournamentTable', 'joinTable', 'joinTournamentTable',
+  'createTable', 'createTournamentTable', 'joinDraft', 'joinTournament', 'startMatch', 'startTournament',
+  'replayGame', 'getFinishedMatches', 'report_issue', 'validateDeck', 'validateDeckFormat',
+  'commanderEligibility', 'resolvePrintings', 'cardPrintings', 'fetchOnlineDeck',
+])
 
 /**
  * Cliente WebSocket del proxy: reconexión con backoff, promesas por acción,
@@ -80,7 +91,7 @@ export class Gateway {
   lastCloseCode: number | undefined
   private streamId: string | null = null
   private lastSeq = 0
-  /** Per-request send timeout, injectable for tests; default 30 s. */
+  /** Per-request send timeout (M3), injectable for tests; default 30 s. */
   private requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
 
   constructor(options: GatewayEvents | GatewayOptions = {}) {
@@ -123,9 +134,10 @@ export class Gateway {
 
   private open() {
     this.cleanup()
-    const ws = __DEMO__ ? (new DemoSocket() as unknown as WebSocket) : new WebSocket(this.url)
+    const ws = new WebSocket(this.url)
     this.ws = ws
     ws.onopen = () => {
+      if (this.ws !== ws) return
       this.reconnectAttempts = 0
       this.connectedAt = Date.now()
       this.lastInboundAt = this.connectedAt
@@ -294,7 +306,11 @@ export class Gateway {
       this.lastSeq = seq
     }
     recordFrame(msg, raw.length)
-    this.events.onMessage?.(msg)
+    try {
+      this.events.onMessage?.(msg)
+    } catch (e) {
+      recordError('app', e instanceof Error ? e.message : String(e))
+    }
   }
 
   /** A login onto another proxy stream (a new proxy session) restarts its numbering. */
@@ -326,16 +342,13 @@ export class Gateway {
     const req = this.pending.get(requestId)
     if (!req) return
     this.pending.delete(requestId)
-    // The real reply wins — the armed timeout timer must not fire later.
-    if (req.timer) clearTimeout(req.timer)
+    clearTimeout(req.timer)
     req.resolve(msg)
   }
 
   private rejectAll(reason: string) {
     for (const [, req] of this.pending) {
-      // No request outlives the socket — clear its timeout timer too, or
-      // the timer map leaks a firing entry per dropped request.
-      if (req.timer) clearTimeout(req.timer)
+      clearTimeout(req.timer)
       req.resolve({ type: 'result', action: req.action, requestId: req.id, ok: false, error: reason, data: undefined })
     }
     this.pending.clear()
@@ -347,27 +360,28 @@ export class Gateway {
     if (!this.isOpen) return Promise.resolve({ type: 'result', action, ok: false, error: 'not connected', errorCode: 'NOT_CONNECTED', data: undefined })
     const id = String(this.seq++)
     return new Promise<ResultEnvelope & { data?: T }>((resolve) => {
-      // Every pending request arms a timeout — a reply the proxy never
-      // sends (dropped/eaten frame) used to hang the caller forever. The
-      // timeout resolves exactly like a rejected result, so every caller's
-      // ok:false path already handles it; resolvePending/rejectAll clear the
-      // timer when the real answer (or a close) arrives first.
-      const timer = setTimeout(() => {
-        this.pending.delete(id)
-        const ids = this.pendingByAction.get(action)
-        if (ids) {
-          const index = ids.indexOf(id)
-          if (index >= 0) ids.splice(index, 1)
-          if (!ids.length) this.pendingByAction.delete(action)
-        }
-        resolve({ type: 'result', action, requestId: id, ok: false, error: 'timeout', errorCode: 'TIMEOUT', data: undefined })
-      }, this.requestTimeoutMs)
-      this.pending.set(id, { id, action, resolve: resolve as PendingRequest['resolve'], timer })
+      // Every pending request arms a timeout — a reply the proxy never sends
+      // (dropped/eaten frame) used to hang the caller forever. The timeout resolves
+      // exactly like a rejected result, so every caller's ok:false path handles it;
+      // resolvePending/rejectAll clear the timer when the real answer (or a close)
+      // arrives first. Slow actions (lobby/game creation, deck validation) get the
+      // longer budget; `requestTimeoutMs` keeps the per-instance override the tests use.
+      const timer = setTimeout(
+        () => this.expire(id),
+        SLOW_ACTIONS.has(action) ? Math.max(this.requestTimeoutMs, SLOW_REQUEST_TIMEOUT_MS) : this.requestTimeoutMs,
+      )
+      this.pending.set(id, { id, action, timer, resolve: resolve as PendingRequest['resolve'] })
       const ids = this.pendingByAction.get(action) ?? []
       ids.push(id)
       this.pendingByAction.set(action, ids)
       this.ws?.send(JSON.stringify({ requestId: id, action, args }))
     })
+  }
+
+  private expire(id: string) {
+    const req = this.pending.get(id)
+    if (!req) return
+    this.resolvePending({ type: 'result', action: req.action, requestId: id, ok: false, error: 'timeout', errorCode: 'TIMEOUT', data: undefined })
   }
 
   close() {

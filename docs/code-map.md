@@ -33,7 +33,6 @@ What is left below is a locator, not a to-do list.
 | `audio/` | 19 | `soundManager`, `soundSynthesizer`, `gameSoundDispatcher` |
 | `net/` | 18 | `types.ts` (protocol truth: envelopes + `EVENT_METHODS`), `types.generated.ts` (generated, do not hand-edit), `Gateway.ts` (WS + reconnect), `commands.ts` (action wrappers) + tests |
 | `data/` | 12 | `mtgKeywords.ts` (2 951, generated via `scripts/extract-keywords.mjs`), the generated Scryfall/token indexes, extractor |
-| `demo/` | 9 (1 css) | In-browser demo published on GitHub Pages: `DemoSocket` (stands in for `WebSocket` around `FakeServerCore`), `scenarios.ts`, `DemoTour.tsx`, `boot.ts` |
 | `dev/` | 8 (1 css) | `#/gallery` harness + `galleryFixtures.ts` (2 186, dev-only) |
 | `setup/` | 8 (1 css) | First-run SetupWizard (its `skip()` persists no connection on purpose — see `AGENTS.md`) |
 | `utils/` | 7 | Timer, fullscreen, misc |
@@ -58,8 +57,10 @@ reaches `board/*` creates an import cycle and a TDZ crash at store init); fixed-
 
 ## Guards that read the code (run in the `unit` layer)
 
-`state/callbackCoverage.test.ts` (every server callback handled or planned — reads
-`web/INTERACTION_COVERAGE.md`), `state/mechanicsCoverage.test.ts` + `state/hintCoverage.test.ts` +
+`state/callbackCoverage.test.ts` (every server callback handled or planned; its
+`INTERACTION_COVERAGE.md` leg resolves `web/src/INTERACTION_COVERAGE.md` — one directory too
+deep — and soft-skips while the file stays absent, so the matrix is not enforced today),
+`state/mechanicsCoverage.test.ts` + `state/hintCoverage.test.ts` +
 `state/serverStateCoverage.test.ts` (contract/schema coverage), `state/engineViewCoverage.test.ts`
 (engine→view gap vs `web/fixtures/engine-view-gap.baseline.json`), `ui/styleTokens.test.ts` +
 `ui/cssIntegrity.test.ts` + `ui/rawButtons.test.ts` (style ratchets), `lintRatchet.test.ts` (oxlint effect-dep

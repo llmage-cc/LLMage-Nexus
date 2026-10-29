@@ -26,6 +26,17 @@ const { setCustomCardArtDataUrl, setCustomCardArtFromFile, peekCustomCardArt, en
 const view = (name: string, extra: Partial<CardView> = {}): CardView =>
   ({ name, manaValue: 0, ...extra }) as CardView
 
+/** Counts `faceKeys` name splits (the only `' // '` split in the module). */
+const withSplitSpy = async (run: (countFaceSplits: () => number) => Promise<void> | void): Promise<void> => {
+  const spy = vi.spyOn(String.prototype, 'split')
+  const countFaceSplits = (): number => spy.mock.calls.filter((call) => (call[0] as unknown as string) === ' // ').length
+  try {
+    await run(countFaceSplits)
+  } finally {
+    spy.mockRestore()
+  }
+}
+
 describe('customCardArt', () => {
   beforeEach(() => {
     idb.clear()
@@ -115,6 +126,76 @@ describe('customCardArt', () => {
     Object.defineProperty(big, 'size', { value: 16 * 1024 * 1024 })
     await expect(setCustomCardArtFromFile('Bolt', big)).rejects.toThrow('file too large')
     expect(peekCustomCardArt('Bolt')).toBeNull()
+  })
+
+  it('memoizes name splitting across repeated peeks and ensures', async () => {
+    await withSplitSpy(async (countFaceSplits) => {
+      expect(peekCustomCardArt('Black Lotus')).toBeNull()
+      for (let i = 0; i < 1000; i++) expect(peekCustomCardArt('Black Lotus')).toBeNull()
+      await ensureCustomCardArt('Black Lotus')
+      expect(countFaceSplits()).toBeLessThanOrEqual(2)
+    })
+  })
+
+  it('memoizes double-faced names and keeps writing both faces', async () => {
+    const dfc = 'Delver of Secrets // Insectile Aberration'
+    await withSplitSpy(async (countFaceSplits) => {
+      setCustomCardArtDataUrl(dfc, 'data:image/png;base64,DFC')
+      const afterSet = countFaceSplits()
+      expect(afterSet).toBe(1)
+      for (let i = 0; i < 100; i++) {
+        expect(peekCustomCardArt('Delver of Secrets')).toBe('data:image/png;base64,DFC')
+        expect(peekCustomCardArt('Insectile Aberration')).toBe('data:image/png;base64,DFC')
+      }
+      const afterPeeks = countFaceSplits()
+      expect(afterPeeks).toBe(afterSet + 2)
+      for (let i = 0; i < 100; i++) {
+        peekCustomCardArt('Delver of Secrets')
+        peekCustomCardArt('Insectile Aberration')
+      }
+      expect(countFaceSplits()).toBe(afterPeeks)
+
+      setCustomCardArtDataUrl(dfc, 'data:image/png;base64,DFC2')
+      expect(peekCustomCardArt('Delver of Secrets')).toBe('data:image/png;base64,DFC2')
+      expect(peekCustomCardArt('Insectile Aberration')).toBe('data:image/png;base64,DFC2')
+
+      setCustomCardArtDataUrl(dfc, null)
+      expect(peekCustomCardArt('Delver of Secrets')).toBeNull()
+      expect(peekCustomCardArt('Insectile Aberration')).toBeNull()
+      expect(countFaceSplits()).toBe(afterPeeks)
+    })
+    await vi.waitFor(() => {
+      expect(idb.has('delver of secrets')).toBe(false)
+      expect(idb.has('insectile aberration')).toBe(false)
+    })
+  })
+
+  it('drops the memo on reset so names are recomputed', async () => {
+    await withSplitSpy(async (countFaceSplits) => {
+      expect(peekCustomCardArt('Reset Probe')).toBeNull()
+      expect(peekCustomCardArt('Second Probe')).toBeNull()
+      const afterFirstPass = countFaceSplits()
+      expect(afterFirstPass).toBe(2)
+
+      peekCustomCardArt('Reset Probe')
+      peekCustomCardArt('Second Probe')
+      expect(countFaceSplits()).toBe(afterFirstPass)
+
+      resetCustomCardArtCache()
+      peekCustomCardArt('Reset Probe')
+      peekCustomCardArt('Second Probe')
+      expect(countFaceSplits()).toBe(afterFirstPass * 2)
+    })
+  })
+
+  it('stays correct past the memo bound', () => {
+    setCustomCardArtDataUrl('Bound Probe', 'data:image/png;base64,BOUND')
+    expect(() => {
+      for (let i = 0; i < 20001; i++) peekCustomCardArt(`Card ${i}`)
+    }).not.toThrow()
+    expect(peekCustomCardArt('Bound Probe')).toBe('data:image/png;base64,BOUND')
+    expect(peekCustomCardArt('Card 0')).toBeNull()
+    expect(peekCustomCardArt('Card 20000')).toBeNull()
   })
 
   describe('customArtName', () => {

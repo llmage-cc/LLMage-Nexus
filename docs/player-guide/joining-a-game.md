@@ -7,7 +7,7 @@ Joining takes two decisions: which table, and which deck. Nexus makes the second
 
 ## Finding a seat
 
-A table card offers **Join (Human)** while it has an empty human seat and has not started. The same action is available by double-clicking the card. Tables marked **Private** ask for a password first; tables with a minimum rating or a quit limit reject players who do not meet it, and the refusal appears in the join dialog.
+A table card offers **Join (Human)** while it has an empty human seat and has not started. A table whose seats are all bots has no seat a human could take, so the card offers **Spectate** instead. The same action is available by double-clicking the card. Tables marked **Private** ask for a password first; tables with a minimum rating or a quit limit reject players who do not meet it, and the refusal appears in the join dialog.
 
 A table hosted by a player on your ignore list still appears unless you enable **Hide ignored**, but joining it shows a warning that the host is on your list.
 
@@ -100,7 +100,7 @@ If the match has already started, the same places offer **Join match**, which re
 
 ## Spectating
 
-**Spectate** appears on every table card. It opens the live game of a table that is already playing; a table that has not started has no game to send yet, so the server refuses and the lobby shows an error. Tournament tables behave differently: watching one opens the tournament bracket instead of a board.
+**Spectate** appears on every table card. It opens the live game of a table that is already playing; on a match table that has not started it opens the waiting room in spectator mode instead, and the board takes over once the game begins. Tournament tables behave differently: watching one opens the tournament bracket instead of a board.
 
 While a spectator connection is being set up, Nexus shows the waiting room in **SPECTATOR MODE** with the roster, the table chat, and a note that the board opens when the duel starts. The board then takes over in spectator view: you watch the table without a hand of your own and without an action button.
 
@@ -113,6 +113,8 @@ Tournament tables follow the same card actions, with one difference. A limited t
 Once the tournament starts, the table leaves the waiting state and the tournament screens take over: the draft or construction phase for a limited event, the rounds for a constructed one. **View Bracket** on the table card opens the pairings and the standings at any time.
 
 ## When a join fails
+
+A refused join shows a short reason in the dialog; the server keeps the full reason in its log rather than sending it to the screen.
 
 | Symptom | Cause | What to do |
 |---|---|---|

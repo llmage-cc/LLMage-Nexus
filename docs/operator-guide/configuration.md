@@ -110,6 +110,12 @@ The allowlist is also applied to `fetchModels` requests and to the relay target.
 hosts are refused regardless of the list. When the relay is off the route is not registered at
 all, so it answers `404`.
 
+The allowlist vets the endpoint *string* at table creation, before any call exists. Which machine
+then dials it depends on the seat's key mode: with a server-side key the XMage server JVM calls
+the endpoint, so a loopback host means *your* loopback; with a browser key the player's own
+browser calls it, so loopback is the player's machine and never yours. `fetchModels` always runs
+on the proxy, so it cannot list a player's local endpoint either.
+
 The relay is a byte pipe for client-key seats whose provider does not send CORS headers. It
 forwards only `authorization`, `content-type`, `accept`, `x-api-key`, `anthropic-version`,
 `anthropic-dangerous-direct-browser-access`, and `x-opencode-session`; it never reads, logs, or

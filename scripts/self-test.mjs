@@ -144,6 +144,7 @@ async function main() {
   }
 
   let tableId = null
+  let gameId = null
   try {
     await Promise.race([opened, timeout(10000, 'apertura del WebSocket')])
     check('WebSocket al proxy', true)
@@ -207,31 +208,37 @@ async function main() {
     }
 
     // 5) watchTable -> WATCHGAME -> watchGame -> GAME_INIT
-    // The server only answers watchTable with WATCHGAME once the table is DUELING,
-    // and the XMage client (SessionImpl.watchTable) always reports true, so a
-    // watchTable sent a few ms before the game starts is silently dropped. Re-send
-    // it every 500 ms until WATCHGAME arrives: waiting 20 s before retrying let the
-    // fast AI-vs-AI game finish first and the retry was dropped too.
+    // The server only answers watchTable with WATCHGAME once the table is DUELING.
+    // Two shapes of "too early" exist and BOTH are the same condition here:
+    //   - the proxy relays the server's real boolean, so a watch that lands before
+    //     DUELING answers ok:false "Command failed" (SessionImpl used to always
+    //     report true, which is why this leg was written as a hard check), and
+    //   - a watch landing a few ms later is silently dropped.
+    // So drive on the EVENT: register the waiter FIRST, re-send every 500 ms, and
+    // fail only when no WATCHGAME arrives inside the deadline. A first-answer check
+    // makes the leg a hardware test: a fast box loses the race (measured 2026-10-28
+    // on a 32-vCPU pod: 4 red legs from one refused first watchTable), a loaded one
+    // wins it by being slow.
+    const watched = waitEvent((m) => m.method === 'WATCHGAME', 'WATCHGAME', 20000)
     let ev = null
-    res = await Promise.race([send('watchTable', { tableId }), timeout(15000, 'watchTable')])
-    check('watchTable', !!res.ok, res.error ?? '')
-    if (res.ok) {
-      const watchDeadline = Date.now() + 20000
-      const watched = waitEvent((m) => m.method === 'WATCHGAME', 'WATCHGAME', 20000)
-      watched.then((e) => { ev = e }, () => {})
-      let resends = 0
-      while (!ev && Date.now() < watchDeadline) {
-        await new Promise((r) => setTimeout(r, 500))
-        if (ev) break
-        resends++
-        await Promise.race([send('watchTable', { tableId }), timeout(15000, 'watchTable')]).catch(() => {})
-      }
-      await watched.catch(() => {})
-      if (ev && resends > 0) console.log(`  nota: WATCHGAME tras ${resends} reenvío(s) de watchTable (la mesa aún no estaba en DUELING)`)
-    }
-    if (res.ok && ev) {
+    watched.then((e) => { ev = e }, () => {})
+    const watchDeadline = Date.now() + 20000
+    let resends = 0
+    let lastWatchError = ''
+    do {
+      res = await Promise.race([send('watchTable', { tableId }), timeout(15000, 'watchTable')])
+        .catch((e) => ({ ok: false, error: String((e && e.message) || e) }))
+      if (res.ok) lastWatchError = ''
+      else lastWatchError = res.error ?? 'Command failed'
+      if (!ev) await new Promise((r) => setTimeout(r, 500))
+      resends++
+    } while (!ev && Date.now() < watchDeadline)
+    await watched.catch(() => {})
+    check('watchTable', !!ev, ev ? '' : (lastWatchError || 'no WATCHGAME arrived'))
+    if (ev && resends > 1) console.log(`  nota: WATCHGAME tras ${resends} envío(s) de watchTable (la mesa aún no estaba en DUELING)`)
+    if (ev) {
       check('evento WATCHGAME recibido', true, `gameId=${String(ev.objectId).slice(0, 8)}…`)
-      const gameId = ev.objectId
+      gameId = ev.objectId
       const initEv = waitEvent((m) => m.method === 'GAME_INIT' && m.objectId === gameId, 'GAME_INIT', 30000)
       const gameWatchRes = await Promise.race([send('watchGame', { gameId }), timeout(15000, 'watchGame')])
       check('watchGame', !!gameWatchRes.ok, gameWatchRes.error ?? '')
@@ -257,9 +264,15 @@ async function main() {
   } catch (e) {
     check('flujo global', false, e.message)
   } finally {
-    // higiene: eliminar la mesa del test para no dejar partidas IA huérfanas corriendo
-    // (el servidor reenvía sus eventos al siguiente usuario que conecte por el proxy,
-    // saturando la cola de callbacks y retrasando/estropeando el siguiente test)
+    // hygiene: quit the match and remove the table so no AI game keeps running (the server forwards
+    // its events to the next user who connects through the proxy, clogging the callback queue)
+    if (gameId) {
+      try {
+        await Promise.race([send('quitMatch', { gameId }), timeout(10000, 'quitMatch')])
+      } catch {
+        /* noop */
+      }
+    }
     if (tableId) {
       try {
         await Promise.race([send('removeTable', { tableId }), timeout(10000, 'removeTable')])
@@ -270,6 +283,11 @@ async function main() {
     // Log out before closing: the proxy keeps a session (and its SIM seats) alive for the
     // 180 s grace period after a bare socket close, i.e. through the first minutes of the
     // verify layer that runs after this one.
+    try {
+      await Promise.race([send('disconnect', {}), timeout(5000, 'disconnect')])
+    } catch {
+      /* noop */
+    }
     try {
       await Promise.race([send('disconnect', {}), timeout(5000, 'disconnect')])
     } catch {

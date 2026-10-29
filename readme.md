@@ -46,6 +46,71 @@ up to the displayed frame.
   </tr>
 </table>
 
+## What's new in 0.7.0
+
+The interface was rebuilt for simplicity and for phones: the lobby, the deck editor and the card inspector now read the same at a desktop window and at 390 px wide.
+
+- **Lobby**: tables are grouped by state (waiting for players, in progress, finished and folded by default), one aligned line per table, and each deck type has its own format colour. Search, status, mode and the popular formats stay visible; the rest is behind Filters. On a phone the header is one row, and each seat is one player per row.
+- **One deck editor**: the separate stacks screen is gone. Open a deck once and group its cards by type, mana value, colour, colour identity, rarity, EDH power or freely, drag copies between named piles, and keep the sideboard in view. The phone layout uses sheets instead of side columns. Metadata no longer waits behind card-image requests, and a burst of Scryfall network errors pauses background lookups once instead of once per failure.
+- **Card inspector**: the panel hugs its content, with the card on one side and a readable text column on the other. It shows the battlefield state (changed power and toughness, damage, counters, tapped or summoning sick, attachments, controller), a Front/Back switch for double-faced cards, and loyalty costs. Below 760 px it becomes a bottom sheet with its action pinned in reach.
+- **Settings**: a searchable side menu with a live board preview. On a phone, at 560 px or less, it is full screen and drills from a section list into one section and back.
+- **Game side panel v2**: a row of tab icons, with the log, chat, deck tracker, commander and mechanics views reworked.
+- **Commanders**: a double-faced commander keeps one column in the damage matrix on either face.
+- **Removed**: the in-browser demo and its CI verification.
+
+## What's new in 0.6.2
+
+- **XDHS flavor updated to 1.6.1-XDHS-r2** (carried over from 0.6.1, which was never published): `mage.xdhs.net` moved on, so the proxy and the desktop launcher ship `mage-proxy-1.6.1.jar`. The shared-pool thread patch is retired: the new fork carries the upstream idle-thread fix.
+- **Touch and phones**: a touch press on a deck tile opens its preview, and the preview stays until the next touch. Phone life totals, the lobby header and table cards fit their space.
+- **Table and prompts**: a card pick closes the prompt it answers, a target prompt with no legal card offers no card, and a commander that changes object keeps one column in the damage matrix.
+- **Decks**: format chips are exact and Premodern is listed, the deck picker no longer resets, the hover preview shows the whole card, and the create-table wizard shows the format's starting life.
+- **Login and settings**: dark by default, passwords are never stored, a contributors box sits beside the login, and the Appearance modal is gone (transparent dialogs moved to Settings).
+- **Board**: the resting hand keeps room above the board edge, the commander sits above the log, and keyword icons get an Emoji style and show in Settings previews.
+- **Turn recap**: the strip is opt-in and no longer wraps one letter per line; a sweeper gallery entry replays it.
+
+## What's new in 0.6.1
+
+- **XDHS flavor updated to 1.6.1-XDHS-r2**: `mage.xdhs.net` moved on, so the proxy and the desktop launcher ship `mage-proxy-1.6.1.jar` (the old 1.5.8 jar was rejected by the server with `VERSION_MISMATCH`). The shared-pool thread patch is retired: the new fork carries the upstream idle-thread fix. Same one web build, two proxies (beta + XDHS).
+
+## What's new in 0.6.0
+
+- **Main board with a side panel** for Commander pods: one board fills the main area, every other seat is a live copy in a resizable panel; plus kind-sorted bands and a focus button for one opponent's board.
+- **Unified card badges**: one glyph set for keywords, counters and designations, shared by the board, the hover preview and the help wiki glossary; keyword auras and combat moments.
+- **The rest of the animation backlog**, each with a replay in the gallery.
+- **New size controls**: card preview size (Settings > Interface, up to 200%) and a card size slider in the deck stacks view (up to 200%).
+- A bigger phase dial centre, game log timestamps, a gold frame on the seat holding priority, and board peeking while searching your library.
+
+## What's new in 0.5.0
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/v0.5.0/spell-cast.gif" alt="A spell rises to the centre of the board, holds, then flies to the stack"></td>
+    <td width="50%"><img src="docs/media/v0.5.0/permanent-enter.gif" alt="A legendary creature enters the battlefield with lift, hold and drop"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Spell cast</b>: it lifts to the centre, holds, then flies to the stack</td>
+    <td align="center"><b>Permanents entering</b>: lift, hold and drop, with a ring for legendary and mythic cards</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/v0.5.0/counter-change.gif" alt="A +1/+1 counter badge pulses and ticks up"></td>
+    <td><img src="docs/media/v0.5.0/equip-move.gif" alt="An equipment flies from one creature to another"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Counters and loyalty</b>: the badge pulses and ticks when the count changes</td>
+    <td align="center"><b>Equipment</b>: it flies to its new host when you re-equip</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/v0.5.0/create-table.gif" alt="The redesigned create-table wizard, step by step"></td>
+    <td><img src="docs/media/v0.5.0/ranking.gif" alt="The public ranking with Constructed and Limited tabs and the match history"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Create table</b>: the redesigned wizard, in six steps</td>
+    <td align="center"><b>Public ranking</b>: ratings by format and recent matches</td>
+  </tr>
+</table>
+
+Also new: the coin flip that shows who plays first, an Arena-style stack column with a projectile for targeted spells, mill and discard flights from the library, a keyword icon style setting (Coins or Outline), and the help wiki redesign.
+
 ## Play
 
 | Way | How |

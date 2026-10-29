@@ -2,10 +2,13 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import TableFilterBar, {
   INITIAL_TABLE_FILTERS,
+  POPULAR_FORMATS,
+  dropdownFormats,
   filterTables,
   sanitizeTableFilters,
 } from './TableFilterBar'
 import { formatDeckTypeName } from './lobbyUtils'
+import { DEFAULT_DECK_TYPES, DEFAULT_GAME_TYPES } from './CreateTable/constants'
 import type { TableView } from '../net/types'
 
 afterEach(() => {
@@ -96,13 +99,13 @@ const MOCK_TABLES: TableView[] = [
 ]
 
 describe('filterTables logic', () => {
-  it('returns all tables when initial filters are active, desktop order', () => {
+  it('LBY-4: returns all tables when initial filters are active, desktop order', () => {
     const res = filterTables(MOCK_TABLES, INITIAL_TABLE_FILTERS)
     expect(res.length).toBe(3)
     expect(res.map((t) => t.tableId)).toEqual(['t-3', 't-1', 't-2'])
   })
 
-  it('sorts newest/oldest explicitly, desktop default keeps free seats first', () => {
+  it('LBY-4: sorts newest/oldest explicitly, desktop default keeps free seats first', () => {
     const newest = filterTables(MOCK_TABLES, { ...INITIAL_TABLE_FILTERS, sort: 'newest' })
     expect(newest.map((t) => t.tableId)).toEqual(['t-3', 't-2', 't-1'])
 
@@ -110,7 +113,7 @@ describe('filterTables logic', () => {
     expect(oldest.map((t) => t.tableId)).toEqual(['t-1', 't-2', 't-3'])
   })
 
-  it('filters by search query matching table name or host', () => {
+  it('LBY-4: filters by search query matching table name or host', () => {
     const resName = filterTables(MOCK_TABLES, {
       ...INITIAL_TABLE_FILTERS,
       searchQuery: 'Commander',
@@ -204,7 +207,7 @@ describe('filterTables logic', () => {
     expect(passworded.map((t) => t.tableId)).toEqual(['t-2'])
   })
 
-  it('sanea pares contradictorios guardados: gana el Only (AUDIT)', () => {
+  it('LBY-4: sanitizes saved contradictory pairs: the Only filter wins', () => {
     const fixed = sanitizeTableFilters({
       ...INITIAL_TABLE_FILTERS,
       hidePassworded: true,
@@ -219,7 +222,7 @@ describe('filterTables logic', () => {
     expect(filterTables(MOCK_TABLES, fixed).length).toBeGreaterThan(0)
   })
 
-  it('hides tables owned by ignored users only when the toggle is on', () => {
+  it('LBY-4: hides tables owned by ignored users only when the toggle is on', () => {
     const shown = filterTables(MOCK_TABLES, INITIAL_TABLE_FILTERS, ['bob'])
     expect(shown.map((t) => t.tableId)).toEqual(['t-3', 't-1', 't-2'])
 
@@ -231,7 +234,7 @@ describe('filterTables logic', () => {
     expect(hidden.map((t) => t.tableId)).toEqual(['t-3', 't-1'])
   })
 
-  it('splits tournaments into constructed vs limited like the desktop', () => {
+  it('LBY-4: splits tournaments into constructed vs limited like the desktop', () => {
     const base: TableView = {
       ...MOCK_TABLES[0],
       isTournament: true,
@@ -257,12 +260,52 @@ describe('filterTables logic', () => {
     expect(lim.map((t) => t.tableId)).toEqual(['t-l'])
   })
 
-  it('pins user active tables to top when myUsername is provided in desktop sort', () => {
+  it('LBY-4: pins user active tables to top when myUsername is provided in desktop sort', () => {
     // In MOCK_TABLES, t-2 is Bob's Commander Pod (DUELING, no free seats, created at 2000).
     // Normally t-3 (free seat, created at 3000) or t-1 (free seat, created at 1000) comes before t-2 because t-2 has no free seats.
     // But with myUsername='Bob', t-2 should be pinned to the top!
     const res = filterTables(MOCK_TABLES, INITIAL_TABLE_FILTERS, [], 'Bob')
     expect(res[0].tableId).toBe('t-2')
+  })
+})
+
+const tableOf = (overrides: Partial<TableView>): TableView => ({ ...MOCK_TABLES[0], tableId: 'x', ...overrides })
+
+const FORMAT_CHIPS = POPULAR_FORMATS.map((p) => p.id).filter((id) => id !== 'ALL')
+
+const seatsOf = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ playerName: `p${i}`, seatIndex: i, playerType: 'HUMAN' }))
+
+describe('format and mode catalogue', () => {
+  it('LBY-13: Modern does not catch Premodern, and Premodern gets its own format option', () => {
+    const premodern = tableOf({ tableId: 'pm', deckType: 'Constructed - Premodern' })
+    expect(filterTables([premodern], { ...INITIAL_TABLE_FILTERS, format: 'Modern' })).toEqual([])
+    expect(dropdownFormats([premodern.deckType!])).toContain('Constructed - Premodern')
+    expect(filterTables([premodern], { ...INITIAL_TABLE_FILTERS, format: 'Constructed - Premodern' })).toHaveLength(1)
+  })
+
+  it('LBY-13: every deck type of the server catalogue is reachable through one chip or the dropdown, and no table sits under two chips', () => {
+    const dropdown = dropdownFormats(DEFAULT_DECK_TYPES)
+    for (const deckType of DEFAULT_DECK_TYPES) {
+      const table = tableOf({ tableId: deckType, deckType, limited: false })
+      const chips = FORMAT_CHIPS.filter(
+        (chip) => filterTables([table], { ...INITIAL_TABLE_FILTERS, format: chip }).length === 1,
+      )
+      expect(chips.length, `${deckType} sits under ${chips.join(', ')}`).toBeLessThanOrEqual(1)
+      expect(chips.length === 1 || dropdown.includes(deckType), `${deckType} is not reachable`).toBe(true)
+    }
+  })
+
+  it('LBY-14: every game type of the catalogue lands in exactly one mode bucket, as a match and as a tournament', () => {
+    for (const gameType of DEFAULT_GAME_TYPES) {
+      for (const isTournament of [false, true]) {
+        const table = tableOf({ gameType: gameType.name, isTournament, seats: seatsOf(gameType.maxPlayers === 2 ? 2 : 4) })
+        const buckets = (['1v1', 'multi', 'tourney'] as const).filter(
+          (mode) => filterTables([table], { ...INITIAL_TABLE_FILTERS, mode }).length === 1,
+        )
+        expect(buckets, `${gameType.name} (tournament: ${isTournament})`).toHaveLength(1)
+      }
+    }
   })
 })
 
@@ -293,11 +336,11 @@ describe('TableFilterBar component', () => {
     )
   })
 
-  it('opens advanced drawer and displays mode, skill and switch filters', () => {
+  it('shows the status and mode segments, and opens the drawer with skill and switch filters', () => {
     const onChange = vi.fn()
     const onReset = vi.fn()
 
-    const { getByText } = render(
+    const { getByText, getByRole } = render(
       <TableFilterBar
         tables={MOCK_TABLES}
         filters={INITIAL_TABLE_FILTERS}
@@ -306,16 +349,26 @@ describe('TableFilterBar component', () => {
       />
     )
 
-    const trigger = getByText(/Filtros|Ajustes/)
+    expect(getByRole('group', { name: 'Modo de juego' })).not.toBeNull()
+    expect(getByRole('group', { name: 'Estado de la mesa' })).not.toBeNull()
+
+    const trigger = getByText('Filtros')
     fireEvent.click(trigger)
 
-    expect(getByText(/Modo de juego|Combate/i)).not.toBeNull()
     expect(getByText(/Nivel de habilidad/i)).not.toBeNull()
     expect(getByText('Privada')).not.toBeNull()
     expect(getByText('Solo privadas')).not.toBeNull()
     expect(getByText(/Solo no puntuadas/i)).not.toBeNull()
     expect(getByText(/Ocultar ignorados/i)).not.toBeNull()
     expect(getByText(/Orden/i)).not.toBeNull()
+  })
+
+  it('LBY-21: each popular format chip carries the colour dot of its family', () => {
+    const { container } = render(
+      <TableFilterBar tables={MOCK_TABLES} filters={INITIAL_TABLE_FILTERS} onChange={vi.fn()} onReset={vi.fn()} />,
+    )
+    const dots = Array.from(container.querySelectorAll('.tfb-format-dot')).map((d) => d.className.replace('tfb-format-dot ', ''))
+    expect(dots).toEqual(['fmt-commander', 'fmt-modern', 'fmt-pioneer', 'fmt-standard', 'fmt-pauper', 'fmt-limited'])
   })
 
   it('formats massive Chaos Draft booster strings cleanly', () => {

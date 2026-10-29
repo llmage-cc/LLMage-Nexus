@@ -138,6 +138,17 @@ async function waitUntil(pred, ms, label, conns) {
   throw new Error(`timeout waiting for ${label}`)
 }
 
+/** waitUntil without the throw: the caller owns the retry cycle. */
+async function waitFor(pred, ms, conns) {
+  const deadline = Date.now() + ms
+  while (Date.now() < deadline) {
+    if (pred()) return true
+    if (conns && conns.every((c) => Date.now() - c.lastViewAt > 25000)) throw new Error('game frozen while waiting for the rollback announce')
+    await sleep(250)
+  }
+  return false
+}
+
 async function holdPriority(A, others) {
   A.hold = true
   await waitUntil(() => A.heldSelect != null, 60000, 'priority for A', [A, ...others])
@@ -145,11 +156,11 @@ async function holdPriority(A, others) {
   return A.turn
 }
 
-async function requestFromA(A, voters, turns) {
+async function requestFromA(A, voters, turns, { report = true } = {}) {
   const since = Date.now()
   const requests = voters.map((v) => v.wait(isRollbackRequest, 15000, 'rollback USER_REQUEST_DIALOG'))
   const res = await A.call('sendPlayerAction', { gameId: A.gameId, action: 'ROLLBACK_TURNS', data: turns })
-  check(`A sends ROLLBACK_TURNS ${turns}`, !!res.ok, res.error ?? '')
+  if (report) check(`A sends ROLLBACK_TURNS ${turns}`, !!res.ok, res.error ?? '')
   const got = await Promise.all(requests)
   return { since, requests: got }
 }
@@ -160,6 +171,46 @@ const vote = (conn, req, accept) =>
     action: accept ? 'ADD_PERMISSION_TO_ROLLBACK_TURN' : 'DENY_PERMISSION_TO_ROLLBACK_TURN',
     data: req.data?.relatedUserId,
   })
+
+/**
+ * Phase 4's voters are B plus the two SIM seats. The server opens the vote by firing one
+ * USER_REQUEST_DIALOG at each voter (GameController.requestPermissionToRollback) and only
+ * completes it when every counted voter answers; nothing retries those dialogs or the
+ * announce. If one callback is lost - the cold/loaded stack drops server->session
+ * callbacks, the same family as the hand-permission watcher - requestsOpen never reaches
+ * 0 and A sees no announce, so a single 20 s wait reddens the layer with no product
+ * symptom. Re-issue the request on a bounded cycle instead of widening the window: the
+ * server lets the requester open a new vote while one is pending (requestPermissionToRollback
+ * overwrites requestsOpen), each attempt sends fresh dialogs - so both SIM seats still have
+ * to answer for the rollback to happen - and the predicate watches the whole phase, so an
+ * announce that arrives late still counts. The budget stays 20 s.
+ */
+async function requestRollbackUntilAnnounced(A, B, conns, turns, { timeoutMs = 20000, cycleMs = 5000 } = {}) {
+  const deadline = Date.now() + timeoutMs
+  const phaseStart = Date.now()
+  let attempts = 0
+  let lastError = null
+  while (Date.now() < deadline) {
+    if (attempts > 0) console.log(`  nota: no rollback announce ${cycleMs / 1000}s after request ${attempts}; re-requesting (intento ${attempts + 1})…`)
+    attempts++
+    try {
+      // The check line belongs to the phase's first request only: a re-request is a retry,
+      // not a new assertion, and its rejection must not leave a FAIL behind if a later
+      // attempt succeeds.
+      const p = await requestFromA(A, [B], turns, { report: attempts === 1 })
+      await vote(B, p.requests[0], true)
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err))
+      continue
+    }
+    const remaining = deadline - Date.now()
+    if (remaining > 0 && await waitFor(() => announceIn(A, phaseStart), Math.min(cycleMs, remaining), conns)) {
+      return { ann: announceIn(A, phaseStart), attempts }
+    }
+  }
+  throw new Error(`timeout waiting for rollback announce with SIM voters (${attempts} requests issued`
+    + `${lastError ? `, last error: ${lastError.message}` : ''})`)
+}
 
 async function simPhase() {
   console.log('\n[phase 4] 2 HUMAN + 2 SIM: the SIM seats accept')
@@ -202,11 +253,10 @@ async function simPhase() {
     }
     await waitUntil(() => A.maxTurn >= 2, 60000, 'turn 2', conns)
     const t = await holdPriority(A, [B])
-    const p = await requestFromA(A, [B], 0)
-    await vote(B, p.requests[0], true)
-    await waitUntil(() => announceIn(A, p.since), 20000, 'rollback announce with SIM voters', conns)
-    const ann = announceIn(A, p.since)
+    const voteRun = await requestRollbackUntilAnnounced(A, B, conns, 0)
+    const ann = voteRun.ann
     check('with B and both SIM seats accepting, the rollback completes', announcedTurn(ann) === t, `${ann.text} (requested at ${t})`)
+    if (voteRun.attempts > 1) console.log(`  nota: the rollback needed ${voteRun.attempts} requests (a voter or the announce was late)`)
     A.release()
   } catch (err) {
     check('phase 4 without exceptions', false, err instanceof Error ? err.message : String(err))

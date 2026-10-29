@@ -4,6 +4,7 @@ import { BOARD_RELAYOUT_EVENT } from './useBandFit'
 
 const SPREAD_GAP = 6
 const BAND_EDGE = 4
+const SPREAD_SETTLE_MS = 250
 
 function pileItems(pile: HTMLElement): HTMLElement[] {
   return (Array.from(pile.children) as HTMLElement[]).filter((c) => !c.classList.contains('stack-group-badge'))
@@ -40,6 +41,15 @@ function spread(pile: HTMLElement): void {
   pile.dataset.spread = ''
 }
 
+function announceRelayout(): void {
+  window.dispatchEvent(new Event(BOARD_RELAYOUT_EVENT))
+}
+
+function announceSettledRelayout(): void {
+  announceRelayout()
+  setTimeout(announceRelayout, SPREAD_SETTLE_MS)
+}
+
 function followers(pile: HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = []
   for (let el = pile.nextElementSibling; el; el = el.nextElementSibling) out.push(el as HTMLElement)
@@ -58,11 +68,21 @@ function collapse(pile: HTMLElement): void {
   unpush(pile)
 }
 
+function leave(pile: HTMLElement): boolean {
+  if (pile.dataset.spread === undefined) return false
+  collapse(pile)
+  announceSettledRelayout()
+  return true
+}
+
 interface StackPileProps {
   className: string
   name: string
   count: number
+  cardIds: string[]
   landName?: string
+  fanDelayMs?: number
+  onFanChange?: (fanned: boolean) => void
   children: ReactNode
 }
 
@@ -75,15 +95,47 @@ interface StackPileProps {
  * the fan reaches past the pile, so a mana rock beside a land pile is never
  * covered.
  */
-export default function StackPile({ className, name, count, landName, children }: StackPileProps) {
+export default function StackPile({ className, name, count, cardIds, landName, fanDelayMs = 0, onFanChange, children }: StackPileProps) {
   const ref = useRef<HTMLDivElement>(null)
+  const fanTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cardKey = cardIds.join('|')
+
+  const cancelFan = useCallback(() => {
+    if (fanTimer.current !== null) clearTimeout(fanTimer.current)
+    fanTimer.current = null
+  }, [])
+
+  const onFanChangeRef = useRef(onFanChange)
+  useLayoutEffect(() => {
+    onFanChangeRef.current = onFanChange
+  })
+
+  const fan = useCallback(
+    (pile: HTMLElement) => {
+      cancelFan()
+      spread(pile)
+      announceSettledRelayout()
+      onFanChangeRef.current?.(true)
+    },
+    [cancelFan],
+  )
+
+  const close = useCallback(
+    (pile: HTMLElement) => {
+      cancelFan()
+      if (leave(pile)) onFanChangeRef.current?.(false)
+    },
+    [cancelFan],
+  )
+
+  useEffect(() => cancelFan, [cancelFan])
 
   const refresh = useCallback(() => {
     const pile = ref.current
     if (pile && pile.dataset.spread !== undefined) spread(pile)
   }, [])
 
-  useLayoutEffect(refresh)
+  useLayoutEffect(() => refresh(), [refresh, cardKey])
 
   useEffect(() => {
     window.addEventListener(BOARD_RELAYOUT_EVENT, refresh)
@@ -102,8 +154,17 @@ export default function StackPile({ className, name, count, landName, children }
       data-count={count}
       data-land-name={landName}
       title={`${name} (×${count})`}
-      onPointerEnter={(e) => spread(e.currentTarget)}
-      onPointerLeave={(e) => collapse(e.currentTarget)}
+      onPointerEnter={(e) => {
+        const pile = e.currentTarget
+        cancelFan()
+        if (fanDelayMs > 0 && e.pointerType === 'mouse') {
+          fanTimer.current = setTimeout(() => fan(pile), fanDelayMs)
+        } else {
+          fan(pile)
+        }
+      }}
+      onPointerLeave={(e) => close(e.currentTarget)}
+      onMouseLeave={(e) => close(e.currentTarget)}
     >
       {children}
       <span className="stack-group-badge land-group-badge">×{count}</span>

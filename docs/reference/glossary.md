@@ -22,7 +22,7 @@ The terms this wiki uses for the client, the proxy, the XMage server, and the de
 | Term | Meaning |
 |---|---|
 | **Session** | One account's live connection to the XMage server, held by the proxy. A session survives a browser reload for a grace period. |
-| **Attach** | A second WebSocket for the same account and target joining the existing session instead of opening a new one. Two tabs through one proxy attach; two different proxies cannot. |
+| **Attach** | A second WebSocket for the same account and target joining the existing session instead of opening a new one. Two tabs through one proxy attach; two different proxies cannot. The attaching connection must present the same account password the session logged in with (an empty one on an anonymous server); a different password is refused with wrong password and the original session keeps the game. |
 | **Multi-tenant** | One proxy process serving many independent accounts, each with its own session. |
 | **Grace period** | How long a session stays alive after its last socket closes: 180 seconds by default. A reconnecting browser re-attaches inside it. |
 | **Leave grace** | The shorter wait, 45 seconds by default, used when the page announced it was closing. A reload returns well inside it. |

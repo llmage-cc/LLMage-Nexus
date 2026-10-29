@@ -169,7 +169,7 @@
 }
 
 .llm-message-meta {
-  font-size: var(--fs-4xs);
+  font-size: var(--fs-3xs);
   font-style: italic;
   color: var(--fg-3);
   margin-bottom: var(--sp-0h);

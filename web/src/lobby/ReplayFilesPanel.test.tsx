@@ -62,7 +62,7 @@ beforeEach(async () => {
   await switchLanguage('es')
   setState({
     error: null,
-    capabilities: { llm: true, p1: false, replayScrubber: true, replaySidecar: true, serverVersion: '1.4.62-V1', playerTypes: [] },
+    capabilities: { llm: true, p1: false, replayScrubber: true, serverVersion: '1.4.62-V1', playerTypes: [] },
   })
   vi.mocked(commands.getFinishedMatches).mockResolvedValue(matches)
   vi.mocked(commands.getReplayFiles).mockResolvedValue(filesResult)
@@ -200,7 +200,7 @@ describe('ReplayFilesPanel', () => {
   })
 
   it('renders nothing without the llm capability (fork-only persistence)', () => {
-    setState({ capabilities: { llm: false, p1: false, replayScrubber: false, replaySidecar: false, serverVersion: '1.4.62-V1', playerTypes: [] } })
+    setState({ capabilities: { llm: false, p1: false, replayScrubber: false, serverVersion: '1.4.62-V1', playerTypes: [] } })
     const { container } = render(<ReplayFilesPanel />)
     expect(container.querySelector('.replay-files-panel')).toBeNull()
   })

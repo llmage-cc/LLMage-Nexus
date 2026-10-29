@@ -59,9 +59,12 @@ Request format:
 
 **Multi-tenant:** every WebSocket connection owns its own XMage session
 (`SessionImpl`); one proxy process serves many users at once. A second connection
-that sends `connect` with the **same account** (`host|username`) attaches to the
-existing session (several tabs/windows = one session) instead of opening a new
-one. Different accounts are isolated sessions: server→client events of a session
+that sends `connect` with the **same account** (same server host and port, username
+ignoring case) attaches to the existing session (several tabs/windows = one session)
+instead of opening a new one. The attach needs the **same password** as the login that
+opened the session: a different or missing one is answered with `errorCode: "PASSWORD"`
+and attaches nothing (the proxy keeps only a salted SHA-256 of the password). Different
+accounts are isolated sessions: server→client events of a session
 only reach that session's connections.
 
 The `connect` result carries `data.attached`: `true` when the connection
@@ -77,8 +80,9 @@ carries `data.streamId` (see the resumable stream below) and, on an attach,
 that same stream gets every later frame replayed in order before the live stream
 (`resumed: true`): a `SIDEBOARD`, a game 2 `START_GAME`, a `GAME_OVER` or chat sent
 while the client was away is not lost. A newer plain `GAME_UPDATE` of a game
-replaces the older one in the log; frames are kept 60 s once delivered and
-without limit (up to 2000 frames / 16 MB) while no client is attached. When the
+replaces the older one in the log; a delivered frame is kept 60 s, even behind a frame
+no client has received yet, and a frame no client has received is kept until the limits
+(2000 frames / 16 MB). When the
 requested `seq` is no longer available the attach answers `resumed: false` and the
 client rejoins its game (`joinGame` replay below). Clients drop a frame whose
 `seq` they already processed.
@@ -139,7 +143,7 @@ session starts.
 
 **Restore ids across restarts:** the server hands a user's session to any login
 that presents the session id as its `restoreSessionId`, even from another address.
-The proxy remembers, per `host|username`, the id of the account's last live
+The proxy remembers, per `host|username` (host and account name compared case-insensitively), the id of the account's last live
 session and presents it on the next login; the store is bounded and kept on disk
 (`--restoreIds`, default `<tmpdir>/mage-proxy-restore-<wsPort>.json`, `none`
 disables it; entries older than 10 minutes are dropped, by which time the server
@@ -179,16 +183,17 @@ per-connection lock (`Gateway.send`).
 the server's own `ServerState` — never from assumptions about the target address:
 
 ```json
-{"capabilities": {"llm": true, "p1": false, "replayScrubber": true, "replaySidecar": true,
+{"capabilities": {"llm": true, "p1": false, "replayScrubber": true,
                   "serverVersion": "1.4.62-V1", "playerTypes": ["HUMAN", "COMPUTER_LLM", ...]}}
 ```
 
 `llm` = the server advertises `COMPUTER_LLM`; `p1` = it advertises `COMPUTER_P1`;
-`replayScrubber`/`replaySidecar` ride the `llm` signal (the fork-only
-`Replays.seekTo` and sidecar metadata have no signal of their own in this
-release); `serverVersion` is the server's version text or `"unknown"`. A failed
-connect carries none — a missing block means "old proxy / stock server", and
-every LLM-gated feature stays hidden.
+`replayScrubber` rides the `llm` signal (the fork-only `Replays.seekTo` has no
+signal of its own in this release); `serverVersion` is the server's version text
+or `"unknown"`. Replay sidecar metadata needs no flag: `getReplayFiles` reads the
+proxy's own replay directory and is ungated on any server. A failed connect
+carries none — a missing block means "old proxy / stock server", and every
+LLM-gated feature stays hidden.
 
 `capabilities.replayScrubber` additionally gates the fork-only `replaySeek` verb
 (see the Replay subsection of the action catalog): it is the server-side signal
@@ -225,8 +230,8 @@ meanwhile (double gating).
 
 | Action | Args | Description |
 |---|---|---|
-| `createTable` | `{name, gameType, deckType, winsNeeded, playerTypes, password, llmConfigs?, ...}` | Create a table. `llmConfigs` carries one entry per `COMPUTER_LLM` seat in `playerTypes` order (see below); rejected typed when the server lacks `capabilities.llm` |
-| `createTournamentTable` | `{name, tournamentType, matchType, playerTypes, password, llmConfigs?, ...}` | Create a tournament table (same `llmConfigs` contract as `createTable`) |
+| `createTable` | `{name, gameType, deckType, winsNeeded, playerTypes, password, llmConfigs?, llmChatPublic?, ...}` | Create a table. `llmConfigs` carries one entry per `COMPUTER_LLM` seat in `playerTypes` order (see below); rejected typed when the server lacks `capabilities.llm` |
+| `createTournamentTable` | `{name, tournamentType, matchType, playerTypes, password, llmConfigs?, llmChatPublic?, ...}` | Create a tournament table (same `llmConfigs` and `llmChatPublic` contract as `createTable`) |
 | `joinTable` | `{roomId, tableId, playerName, playerType, skill, deck, password}` | Join a table (`playerType: "COMPUTER_LLM"` is rejected typed when the server lacks `capabilities.llm`) |
 | `joinTournamentTable` | `{roomId, tableId, playerName, playerType, skill, deck, password}` | Join a tournament table before the tournament starts (same LLM gate as `joinTable`) |
 | `leaveTable` | `{tableId}` | Leave a table |
@@ -269,6 +274,14 @@ Fields: `model`, `apiEndpoint`, `apiKey`, `useClientKey`, `clientKeyTag`,
 `modelContextWindow`, `summarizeTargetChars`, `summarizeTargetRatio`,
 `summarizeKeepExchanges`.
 
+`apiDialect` is parsed as well (since 2026-10-29): the web lobby's per-seat **API Dialect**
+select emits `chat-completions` / `openai-responses` / `anthropic-messages` verbatim and
+`parseEntry` sets it verbatim, while an absent field (or the literal `default` sentinel, which
+the lobby omits) leaves the server default (`xmage.llm[2].api_dialect`, default
+`chat-completions`). The proxy deliberately holds no allowlist: the engine's
+`ApiDialect.fromWire` validates the value and fails fast at seat construction, so an unknown
+dialect surfaces there instead of being silently normalised here.
+
 Validated at the protocol edge, Fail Fast, answered `ok:false,
 errorCode:"INVALID_ARGUMENT"` with the real reason BEFORE any server RPC:
 
@@ -283,6 +296,26 @@ errorCode:"INVALID_ARGUMENT"` with the real reason BEFORE any server RPC:
   `clientKeyTag` — the browser tags every client-key seat so the server can name
   which locally-stored key to use; the key itself never travels.
 - Wrong field types are rejected with the field name (`llmConfigs[<seat>].<field>`).
+
+#### Public LLM chat (`llmChatPublic`)
+
+`createTable` and `createTournamentTable` take an optional boolean
+`llmChatPublic`. It rides to the server as `MatchOptions.llmChatPublic` and
+decides who can read the LLM seats' chat and reasoning DURING live play: each
+player always sees their own LLM seats; opponents and spectators only when the
+flag is set.
+Replays always carry the conversation, so a replay frame reports
+`llmChatPublic: true` regardless of the table's flag.
+
+When the client omits the field the proxy owns the default
+(`MatchOptionsParser.resolveLlmChatPublic`): a seat list with an LLM seat and
+NO human seat is a public showcase (`true`) — that is what makes the one-click
+"LLM vs LLM" preset watchable — while any list with a `HUMAN` seat stays
+`false`, so an opponent cannot read a human's LLM reasoning mid-game. An
+explicit `llmChatPublic` always wins over the inference. The dev-only `SIM`
+seat is rewritten to `HUMAN` before the rule runs, so `[COMPUTER_LLM, SIM]`
+resolves private. A client whose table has no LLM seat should omit the key
+entirely: such a table has no LLM chat to share.
 
 #### LLM model / personality lists (`fetchModels` / `fetchPersonalities`)
 
@@ -318,6 +351,13 @@ builds the exact provider request body and hands it to the proxy as the fork-onl
 callback, which the proxy forwards as the typed `llm_prompt` frame (see the Events section). The
 browser attaches its own key, POSTs to the provider (directly, or via `/llm-relay`), and returns
 the outcome through these two verbs. The key NEVER travels in either direction.
+
+Because the browser dials it, the seat's `apiEndpoint` is resolved on the **player's** machine: a
+client-key seat pointed at `http://localhost:11434` reaches that player's Ollama, not the proxy's
+or the server's. A server-key seat (`apiKey` on the server, no `useClientKey`) has its endpoint
+dialled by the XMage server JVM instead, where `localhost` is the server's own loopback. Both paths
+pass the same `--allowedModelHosts` check at `createTable` — the allowlist vets the string, not the
+route.
 
 | Action | Args | Description |
 |---|---|---|

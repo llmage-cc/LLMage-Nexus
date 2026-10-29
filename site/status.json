@@ -1,29 +1,29 @@
 {
-  "generatedAt": "2026-09-30T11:28:00.269Z",
+  "generatedAt": "2026-10-29T16:13:01.553Z",
   "commit": null,
   "runUrl": null,
   "project": {
     "name": "XMage Nexus",
-    "tagline": "Modern, polished web client for XMage (React 19 + TypeScript + WebSocket proxy).",
-    "version": "0.4.7",
+    "tagline": "Unofficial MTG client for the XMage rules engine (React 19 + TypeScript + WebSocket proxy).",
+    "rulesEngineUrl": "https://github.com/magefree/mage",
+    "version": "0.7.0",
     "repo": "Adamychen/xmage-nexus",
     "playUrl": "https://web.xmage-nexus.com",
     "stack": "XMage Server 1.4.62-V1 · Mage.Proxy (Java 17) · React 19 + Vite + TS"
   },
   "release": {
-    "version": "0.4.7",
-    "date": "2026-10-14",
-    "tag": "v0.4.7",
+    "version": "0.7.0",
+    "date": "2026-10-28",
+    "tag": "v0.7.0",
     "status": "published",
-    "notes": "v0.4.7: cards are drawn from card data instead of images alone (hand column, battlefield, piles, hover preview) behind a setting, with a gallery and a layout classifier; players can report a bug from the lobby or mid-game and the report carries the game state; the SIM bot becomes dev-only and seats run the server's native AI; an interactive demo ships on GitHub Pages; the proxy journals commander damage and how every game ends; a multiplayer game can be left early. Follows v0.4.4 (2026-10-06), v0.4.5 (2026-10-07) and v0.4.6 (2026-10-09).",
+    "notes": "v0.7.0: the interface is rebuilt for simplicity and for phones. The lobby groups tables by state, one deck editor replaces the stacks screen, the card inspector shows the battlefield state, settings become a searchable side menu and the game side panel v2 lands. Components are reused from v0.6.2 (no Java changes since then).",
     "highlights": [
-      "Rendered cards: battlefield, hand column, piles, grid and hover preview drawn from card data when the setting is on, with a gallery and a layout classifier",
-      "Bug reports from the lobby or mid-game carry the live game state (commander damage, counters, turn) instead of a bare description",
-      "The proxy SIM bot is dev-only (`--sim on`); tables seat the server's native AI (`COMPUTER_MAD` / `COMPUTER_MONTE_CARLO` / `COMPUTER_DRAFT_BOT`)",
-      "Interactive demo on GitHub Pages: the real client on scripted scenarios, no install",
-      "Hand as a scrollable full-card row, a hand column with the side panel closed, and the any-time top-card peek beside the library",
-      "Leave a multiplayer game early instead of waiting for it to end; top-card peek names the real card the wire points at",
-      "Launcher: component downloads no longer hang forever on a stalled connection"
+      "Lobby: tables grouped by state, one aligned line per table, coloured format chips, filters folded away on phones",
+      "One deck editor: piles grouped by type, mana value, colour, identity, rarity, EDH power or freely, with sheets on phones",
+      "Card inspector: battlefield state, Front/Back for double-faced cards, bottom sheet below 760 px",
+      "Settings: searchable side menu with a live board preview, drill-down on phones",
+      "Game side panel v2: tab icons with log, chat, deck tracker, commander and mechanics views",
+      "In-browser demo retired"
     ],
     "downloads": [
       {
@@ -66,13 +66,13 @@
           "cta": "Descargar"
         },
         "hero": {
-          "eyebrow": "Cliente web moderno para XMage",
+          "eyebrow": "Cliente de MTG no oficial para el motor de reglas XMage",
           "title": "XMage en tu navegador, sin instalar Java",
           "subtitle": "Lobby en vivo, tablero con arte en alta resolución, targeting visual, audio y 9 idiomas sobre el motor probado de XMage.",
           "primaryCta": "Descargar para",
           "secondaryCta": "Ver en GitHub",
           "playCta": "Probar ahora",
-          "playNote": "Demo en vivo · abre el cliente y elige tu servidor · sin instalar nada",
+          "playNote": "Partidas reales · abre el cliente y elige tu servidor · sin instalar nada",
           "trust": [
             "React 19 + TypeScript",
             "XMage 1.4.62-V1",
@@ -187,6 +187,8 @@
         "downloadSubtitle": "Juega al instante en el navegador o descarga el launcher de escritorio.",
         "downloadAll": "Todas las versiones →",
         "downloadAllSub": "GitHub Releases",
+        "downloadOthers": "Otros formatos para tu equipo",
+        "downloadFileHint": "El launcher descarga el resto (Java, servidor, proxy) él solo: solo necesitas el archivo de arriba.",
         "downloadPlay": "Jugar en el navegador →",
         "downloadPlaySub": "Probar sin instalar",
         "recommended": "Recomendado",
@@ -229,6 +231,7 @@
         "statusTeaserDesc": "Tests, cobertura, anti-drift y matriz de paridad actualizados automáticamente.",
         "seeStatus": "Ver dashboard técnico",
         "footerNote": "Imágenes de cartas cortesía de Scryfall. No afiliado a Wizards of the Coast. Magic: The Gathering es una marca registrada de Wizards of the Coast.",
+        "rulesEngine": "Motor de reglas por XMage",
         "health": {
           "all": "● Todos los sistemas operativos",
           "fail": "● %n capa(s) en fallo"
@@ -260,13 +263,13 @@
           "cta": "Download"
         },
         "hero": {
-          "eyebrow": "Modern web client for XMage",
+          "eyebrow": "Unofficial MTG client for the XMage rules engine",
           "title": "XMage in your browser, no Java install",
           "subtitle": "Live lobby, HD-art battlefield, visual targeting, audio and 9 languages on top of XMage's battle-tested engine.",
           "primaryCta": "Download for",
           "secondaryCta": "View on GitHub",
           "playCta": "Play now",
-          "playNote": "Live demo · opens the client, pick your server · no install",
+          "playNote": "Real games · opens the client, pick your server · no install",
           "trust": [
             "React 19 + TypeScript",
             "XMage 1.4.62-V1",
@@ -381,6 +384,8 @@
         "downloadSubtitle": "Play instantly in the browser or grab the desktop launcher.",
         "downloadAll": "All versions →",
         "downloadAllSub": "GitHub Releases",
+        "downloadOthers": "Other formats for your system",
+        "downloadFileHint": "The launcher fetches the rest (Java, server, proxy) by itself: you only need the file above.",
         "downloadPlay": "Play in your browser →",
         "downloadPlaySub": "Try without installing",
         "recommended": "Recommended",
@@ -423,6 +428,7 @@
         "statusTeaserDesc": "Tests, coverage, anti-drift and the parity matrix, updated automatically.",
         "seeStatus": "View technical dashboard",
         "footerNote": "Card images courtesy of Scryfall. Not affiliated with Wizards of the Coast. Magic: The Gathering is a trademark of Wizards of the Coast.",
+        "rulesEngine": "Rules engine by XMage",
         "health": {
           "all": "● All systems operational",
           "fail": "● %n layer(s) failing"
@@ -453,7 +459,7 @@
     {
       "name": "coverage",
       "label": "Coverage gate",
-      "status": "pass"
+      "status": "pending"
     },
     {
       "name": "typecheck",
@@ -473,16 +479,13 @@
     {
       "name": "fake-e2e",
       "label": "E2E (fake, no stack)",
-      "status": "pending"
+      "status": "pending",
+      "note": "not run on push: the same suite runs sharded in Web client CI, and nightly on this dashboard"
     },
     {
       "name": "proxy",
       "label": "Proxy (java)",
-      "status": "pass",
-      "total": 189,
-      "passed": 189,
-      "failed": 0,
-      "durationMs": null
+      "status": "pending"
     },
     {
       "name": "integration",
@@ -491,12 +494,7 @@
       "note": "nightly / on demand"
     }
   ],
-  "coverage": {
-    "lines": 85.98,
-    "functions": 81.44,
-    "branches": 75.78,
-    "statements": 83.67
-  },
+  "coverage": null,
   "coverageThresholds": {
     "lines": 70,
     "functions": 70,
@@ -537,21 +535,21 @@
       "name": "Visual Polish, Audio & Deck Builder",
       "status": "done",
       "date": "2026-09-03",
-      "desc": "Web Audio engine (22 sfx, 4 buses incl. adaptive generative music), VFX (donut color pie, bars, shake, spell-weight slam, hit sparks, destroy/exile/token deaths, low-life vignette, foil + 3D-tilt preview, cinematic end screen with match stats), selectable playmats (7 static + 2 animated, one tinted by colour identity), in-app deck builder (Scryfall full syntax t:creature c:red cmc<=3 o:haste, help, 9-lang, curve+donut, vertical CMC sort, plain/dck/arena export+clipboard, file drag-drop, goldfish T1-3)."
+      "desc": "Web Audio engine (22 sfx, 4 buses incl. adaptive generative music), VFX (donut color pie, bars, shake, spell-weight slam, hit sparks, destroy/exile/token deaths, countered-spell shatter, transform flip, bounce swirl, life-gain motes, library riffle, flicker, monarch/initiative passing, elimination crack, dice rolls, phasing, mulligan deal, day/night sky, sacrifice, spell copies, planeswalker ultimates, revealed-card flip, mana spent flying to the stack, goad badge, library running out, blocker lunge, low-life vignette, foil + 3D-tilt preview, cinematic end screen with match stats), selectable playmats (7 static + 2 animated, one tinted by colour identity), in-app deck builder (Scryfall full syntax t:creature c:red cmc<=3 o:haste, help, 9-lang, curve+donut, vertical CMC sort, plain/dck/arena export+clipboard, file drag-drop, goldfish T1-3). Deck editor reworked 2026-10-28: one editor with Piles and List views, free piles saved in the .dck LAYOUT with each copy placed on its own, Separate/Together copies, a sideboard band and a phone layout."
     },
     {
       "id": 4,
       "name": "Desktop Packaging (Tauri)",
       "status": "done",
       "date": "2026-09-19",
-      "desc": "Tauri launcher (Windows/macOS/Linux) with server + proxy + jlinked JRE on first run and signed auto-updater (latest.json); published as v0.1.0 (2026-09-10), v0.2.0 (2026-09-19) and v0.3.0 (2026-09-27). Clean-machine install validation (SmartScreen/Gatekeeper) still tracked in plan5 V7."
+      "desc": "Tauri launcher (Windows/macOS/Linux) with server + proxy + jlinked JRE on first run and signed auto-updater (latest.json); published as v0.1.0 (2026-09-10), v0.2.0 (2026-09-19), v0.3.0 (2026-09-27), v0.4.0 (2026-09-30), v0.4.1 (2026-10-01, beta + XDHS flavors), v0.4.2 (2026-10-02, signed macOS bundle) and v0.4.3 (2026-10-04, XMage 1.4.62-V1 with rebuilt components). Clean-machine install validation (SmartScreen/Gatekeeper) still tracked in ROADMAP §4.1 V7."
     },
     {
       "id": 5,
       "name": "Advanced Formats & Tournaments",
       "status": "done",
       "date": "2026-09-13",
-      "desc": "Commander pod (PodBoard 2x2 render clamp 4 — server supports FFA 3-10 — + TurnOrderRing + CommanderDamageMatrix), Booster Draft & Sealed (8-player, DraftScreen + ConstructScreen), Swiss/SE brackets (TournamentBracket/Panel) + Replay entry from the match history (view-only) with a full transport bar (`ReplayControls`: previous / play-pause / next / skip / stop, slider, Space/←/→/Esc). Live 2026-09-13: Sealed Elimination end-to-end (audit-sealed-2, joinTournament discovery, auto-submit, 40-card game to Finished) + tournament wizard with real data (19 types). Draft picks and sealed ConstructScreen submit via web UI validated live 2026-09-14."
+      "desc": "Commander pod (PodBoard 2x2 render clamp 4 — server supports FFA 3-10 — + TurnOrderRing + CommanderDamageMatrix), Booster Draft & Sealed (8-player, DraftScreen + ConstructScreen), Swiss/SE brackets (TournamentBracket/Panel) + Replay entry from the match history (view-only; transport controls pending). Live 2026-09-13: Sealed Elimination end-to-end (audit-sealed-2, joinTournament discovery, auto-submit, 40-card game to Finished) + tournament wizard with real data (19 types). Draft picks and sealed ConstructScreen submit via web UI validated live 2026-09-14."
     },
     {
       "id": 6,
@@ -571,6 +569,13 @@
     },
     {
       "category": "Connectivity & Lobby",
+      "feature": "Dual Server Flavors (beta.xmage.today + mage.xdhs.net)",
+      "official": "no",
+      "nexus": "yes",
+      "phase": "Completed"
+    },
+    {
+      "category": "Connectivity & Lobby",
       "feature": "Real-time Table & User Broadcasts",
       "official": "yes",
       "nexus": "yes",
@@ -585,7 +590,7 @@
     },
     {
       "category": "Connectivity & Lobby",
-      "feature": "1v1 Table Creation (Human/AI)",
+      "feature": "1v1 Table Creation (Human/AI) — wizard fits the viewport at 100% zoom; edit the selected deck from the Seats step",
       "official": "yes",
       "nexus": "yes",
       "phase": "Completed"
@@ -605,6 +610,13 @@
       "phase": "Completed"
     },
     {
+      "category": "Connectivity & Lobby",
+      "feature": "Lobby grouped by table state with coloured format chips",
+      "official": "no",
+      "nexus": "yes",
+      "phase": "Completed"
+    },
+    {
       "category": "Deck Management",
       "feature": "Predefined / JSON Deck Loading",
       "official": "yes",
@@ -613,21 +625,28 @@
     },
     {
       "category": "Deck Management",
-      "feature": "Full In-App Deck Builder (Scryfall)",
+      "feature": "Full In-App Deck Builder (Scryfall): one editor with Piles and List views; piles grouped by type, mana value, colour, colour identity, EDH power, rarity or freely (each copy placed on its own) and saved in the .dck LAYOUT; sideboard band. Every XMage DragCardGrid grouping is covered",
       "official": "yes",
       "nexus": "yes",
       "phase": "Completed"
     },
     {
       "category": "Deck Management",
-      "feature": "Text / Arena / Standard Import & Export (import wizard: format detection, bulk printing resolution, legality review)",
+      "feature": "Text / Arena / Standard Import & Export (file picker first, detected format marked in the select, bulk printing resolution, legality review)",
       "official": "yes",
       "nexus": "yes",
       "phase": "Completed"
     },
     {
+      "category": "Deck Management",
+      "feature": "One deck editor with piles grouped by type, mana value, colour, identity, rarity, EDH power or free",
+      "official": "no",
+      "nexus": "yes",
+      "phase": "Completed"
+    },
+    {
       "category": "In-Game Board",
-      "feature": "Hand, Battlefield (HD Art)",
+      "feature": "Hand, Battlefield (HD Art) — card overlay toggles: hand cost pips, P/T badge, summoning-sickness indicator",
       "official": "yes",
       "nexus": "yes",
       "phase": "Completed"
@@ -665,6 +684,20 @@
       "feature": "Control Opponent's Turn (Mindslaver) + Switch Hands",
       "official": "yes",
       "nexus": "partial",
+      "phase": "Completed"
+    },
+    {
+      "category": "In-Game Board",
+      "feature": "Card inspector with battlefield state (P/T trend, damage, loyalty, counters, status chips, attachments)",
+      "official": "no",
+      "nexus": "yes",
+      "phase": "Completed"
+    },
+    {
+      "category": "In-Game Board",
+      "feature": "Game side panel v2 with tab icons (stack, log, chat, deck tracker, commander, mechanics, LLM)",
+      "official": "no",
+      "nexus": "yes",
       "phase": "Completed"
     },
     {
@@ -745,6 +778,13 @@
       "phase": "Completed"
     },
     {
+      "category": "Presentation & Audio",
+      "feature": "Searchable settings side menu with a live board preview and phone drill-down",
+      "official": "no",
+      "nexus": "yes",
+      "phase": "Completed"
+    },
+    {
       "category": "Distribution",
       "feature": "Desktop & Web Deployment",
       "official": "no",
@@ -753,7 +793,7 @@
     },
     {
       "category": "Advanced Formats",
-      "feature": "Commander / EDH (server FFA 3-10; board render clamp 4)",
+      "feature": "Commander / EDH (server FFA 3-10; board render clamp 4; per-kind bands, focus on one opponent's board, and an opt-in main board with a side panel of scaled board copies)",
       "official": "yes",
       "nexus": "yes",
       "phase": "Completed"
@@ -797,10 +837,16 @@
       "status": "pass",
       "desc": "CreateTable formats (gameTypes/deckTypes) are exhaustive vs Mage.Server/config/config.xml — no drift when offline/fake.",
       "note": "Guard: web/src/state/serverStateCoverage.test.ts + scripts/server-state-schema.mjs"
+    },
+    {
+      "name": "specCoverage",
+      "status": "pass",
+      "desc": "Every behaviour rule in docs/specs/ lists exactly the test files whose titles carry its id; unknown ids and stale 'none yet' markers fail.",
+      "note": "Guard: web/src/specCoverage.test.ts (format: docs/specs/README.md)"
     }
   ],
   "engineGaps": {
-    "totalMissing": 140,
+    "totalMissing": 141,
     "entries": [
       {
         "view": "PermanentView",
@@ -849,8 +895,8 @@
       {
         "key": "card",
         "label": "Card / Permanent",
-        "emitted": 93,
-        "modeled": 93,
+        "emitted": 94,
+        "modeled": 94,
         "unmodeled": []
       },
       {
@@ -868,8 +914,8 @@
         "unmodeled": []
       }
     ],
-    "totalEmitted": 156,
-    "totalModeled": 156,
+    "totalEmitted": 157,
+    "totalModeled": 157,
     "totalUnmodeled": 0,
     "status": "pass"
   }

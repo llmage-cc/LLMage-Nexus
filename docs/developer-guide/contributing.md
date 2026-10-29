@@ -42,7 +42,7 @@ The installer builds the engine into the local Maven repository, copies the plug
 | `node scripts/test.mjs [layer...]` | Run test layers |
 | `node scripts/build.mjs [proxy]` | Build the server, plugins, and proxy; with `proxy`, repackage only the proxy |
 
-Client scripts run through `npm --prefix web run <script>`: `dev`, `test`, `test:coverage`, `typecheck`, `lint`, `build`, `test:e2e`, and `build:demo`. The MCP server has its own `npm --prefix mcp` scripts.
+Client scripts run through `npm --prefix web run <script>`: `dev`, `test`, `test:coverage`, `typecheck`, `lint`, `build`, and `test:e2e`. The MCP server has its own `npm --prefix mcp` scripts.
 
 ## What to run for a change
 

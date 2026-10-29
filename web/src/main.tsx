@@ -25,18 +25,10 @@ preloadInitialLocale()
 // views and fill in when the load lands.
 scheduleBootWarm([loadImageIndex, ensureBundledDecksLoaded])
 
-async function start() {
-  if (__DEMO__) {
-    const { seedDemoSession } = await import('./demo/boot')
-    await seedDemoSession()
-  }
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <ErrorBoundary>
-        <App />
-      </ErrorBoundary>
-    </StrictMode>,
-  )
-}
-
-void start()
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+  </StrictMode>,
+)

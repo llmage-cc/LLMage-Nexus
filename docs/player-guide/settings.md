@@ -1,20 +1,27 @@
 # Settings
 
-Settings is one modal with five sections — Language, Interface, Board, Sound & effects, and
-Gameplay — and most changes are saved as you make them. There is no Apply button and no server-side
-profile: the values are stored in this browser and apply to whoever uses it.
+Settings is one modal with a searchable side menu. It opens on **Gameplay** and groups the five
+sections under two headings — **Game** (Gameplay, Board) and **App** (Interface, Language, Sound &
+effects). Most changes are saved as you make them; there is no Apply button and no server-side
+profile. The values are stored in this browser and apply to whoever uses it.
 
 > **Who this is for:** a player adjusting how Nexus looks, sounds, or handles priority.
 
 ## Opening settings
 
 The gear button appears on the login screen and in the lobby. During a game, open the menu and
-choose **Settings**; it opens directly on the **Gameplay** tab. Everywhere else the modal opens on
-**Language**.
+choose **Settings**. The modal opens on **Gameplay** everywhere.
 
-Click a section in the left column to switch tabs. Escape or a click outside the dialog closes it.
-The link at the bottom, **Review first-time setup**, reopens the connection wizard for the proxy and
-XMage server addresses.
+Type in **Search settings…** to filter every option by name or hint: each result names the section
+it lives in and a **Go** button opens it. With the box empty, click a section in the side menu; each
+row shows that section's current value, and **Review first-time setup** at the bottom reopens the
+connection wizard for the proxy and XMage server addresses.
+
+The **Board** section has four tabs — **Layout**, **Cards**, **Overlays** and **Table** — drawn over
+a live preview of the board that follows the option under the pointer.
+
+On a phone the modal opens as the list of sections and drills into one. Escape or a click outside
+closes it.
 
 ## Language
 
@@ -43,6 +50,9 @@ denser than Latin text.
 **Automatic CJK boost** adds another 15% when the interface is set to 日本語 or 简体中文. It is on
 by default and has no effect in other languages. It stacks with the manual scale: 150% plus the
 boost gives roughly 172%.
+
+**Theme** defaults to **Dark**: **Dark**, **Light**, or **System** to follow the operating system.
+The whole client switches; the game board stays dark.
 
 ## Board
 
@@ -107,7 +117,7 @@ anywhere; if it stays silent, check **Sound effects** and the master slider.
 
 ## Gameplay
 
-The Gameplay tab controls priority, mana payment, and automation. It opens directly from the
+The Gameplay section controls priority, mana payment, and automation. It opens directly from the
 in-game menu.
 
 ![Gameplay settings with automation presets, mana payment toggles, and phase stops](../media/player-guide/settings-gameplay.png)
@@ -174,7 +184,7 @@ The client has no separate accessibility tab, but several controls in this modal
 
 The settings dialog is keyboard operable, and Escape closes it. Several interface animations honour
 the browser's reduced-motion preference; board animation has its own toggle under **Sound &
-effects**. There is no separate high-contrast theme.
+effects**. The Theme setting covers dark and light; there is no separate high-contrast theme.
 
 ## Where the values live
 

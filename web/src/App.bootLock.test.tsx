@@ -101,8 +101,10 @@ describe('App boot reconnect honors the deployment lock', () => {
     const args = vi.mocked(doConnect).mock.calls[0]
     expect(args[2]).toBe('locked-target.example.com')
     expect(args[3]).toBe(15999)
-    // saveConn was not called (same values — nothing to rewrite)
-    expect(mockStorage['mage-web-conn']).toBe(JSON.stringify({ ...savedConn, serverHost: 'locked-target.example.com', port: 15999 }))
+    // saveConn was not called (same values — nothing to rewrite). The stored record never
+    // carries the account password (LBY-17), so the seeded one is not part of the expectation.
+    const { password: _pw, ...storedConn } = savedConn
+    expect(mockStorage['mage-web-conn']).toBe(JSON.stringify({ ...storedConn, serverHost: 'locked-target.example.com', port: 15999 }))
   })
 
   it('no saved connection / setup not done: no connect fires', async () => {

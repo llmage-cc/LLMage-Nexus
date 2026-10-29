@@ -28,7 +28,7 @@ re-exposes it as JSON over WebSocket for the web client. Standalone Maven module
   (`PlayerType.COMPUTER_LLM`, `LLMPlayerConfig`, `P1DeckPool`). The **stock**
   upstream 1.4.62 artifacts lack them, so never point the build at those; a
   XMage release bump is that one version line + recompile, not a code edit.
-  Override for another server release with `-Dmage.version=` (XDHS: `1.5.8`).
+  Override for another server release with `-Dmage.version=` (XDHS: `1.6.1`).
 - The only fork-side code we carry is the test-mode propagation in
   `Mage.Server/src/main/java/mage/server/TableController.java`
   (`skipInitShuffling` / `skipStartingPlayerChoice`) plus the P1 cheat channel

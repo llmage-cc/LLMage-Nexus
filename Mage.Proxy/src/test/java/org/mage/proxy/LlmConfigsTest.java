@@ -90,7 +90,7 @@ class LlmConfigsTest {
     void mapsTheWireFieldsIntoLlmPlayerConfig() {
         JsonObject a = args("{\"llmConfigs\":[{"
                 + "\"model\":\"deepseek-v4\",\"apiEndpoint\":\"http://localhost:11434/v1/chat/completions\","
-                + "\"apiKey\":\"secret\",\"reasoningEffort\":\"high\","
+                + "\"apiKey\":\"secret\",\"reasoningEffort\":\"high\",\"apiDialect\":\"openai-responses\","
                 + "\"reasoningEffortLevels\":[\"high\",\"medium\"],"
                 + "\"thinkingEnabled\":true,\"temperatureEnabled\":true,\"temperature\":0.7,"
                 + "\"maxTokens\":4096,\"timeoutSeconds\":120,\"streamingEnabled\":false,"
@@ -107,6 +107,7 @@ class LlmConfigsTest {
         assertEquals("deepseek-v4", c.getModel());
         assertEquals("http://localhost:11434/v1/chat/completions", c.getApiEndpoint());
         assertEquals("secret", c.getApiKey());
+        assertEquals("openai-responses", c.getApiDialect());
         assertEquals("high", c.getReasoningEffort());
         assertEquals(Arrays.asList("high", "medium"), c.getReasoningEffortLevels());
         assertEquals(Boolean.TRUE, c.isThinkingEnabled());
@@ -153,6 +154,49 @@ class LlmConfigsTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> LlmConfigs.parse(a, seats(PlayerType.COMPUTER_LLM), LOCAL_ONLY));
         assertTrue(ex.getMessage().contains("maxTokens"), ex.getMessage());
+    }
+
+    // ── API dialect ──
+
+    @Test
+    void mapsTheDialectVerbatimWithNoProxyAllowlist() {
+        // The engine validates the dialect and fails fast on an unknown one, so the proxy must
+        // pass any value through unchanged instead of keeping a second, drifting allowlist.
+        JsonObject a = args("{\"llmConfigs\":[{\"apiDialect\":\"openai-responses\"}]}");
+        LLMPlayerConfig c = LlmConfigs.parse(a, seats(PlayerType.COMPUTER_LLM), LOCAL_ONLY).get(0);
+        assertEquals("openai-responses", c.getApiDialect());
+    }
+
+    @Test
+    void absentOrNullDialectLeavesTheServerDefault() {
+        JsonObject absent = args("{\"llmConfigs\":[{\"model\":\"m1\"}]}");
+        assertNull(LlmConfigs.parse(absent, seats(PlayerType.COMPUTER_LLM), LOCAL_ONLY)
+                .get(0).getApiDialect(), "an omitted field means the server default");
+        JsonObject explicitNull = args("{\"llmConfigs\":[{\"apiDialect\":null}]}");
+        assertNull(LlmConfigs.parse(explicitNull, seats(PlayerType.COMPUTER_LLM), LOCAL_ONLY)
+                .get(0).getApiDialect(), "a JSON null means the server default");
+    }
+
+    @Test
+    void defaultDialectSentinelIsTreatedAsAbsent() {
+        JsonObject a = args("{\"llmConfigs\":[{\"apiDialect\":\"default\"}]}");
+        LLMPlayerConfig c = LlmConfigs.parse(a, seats(PlayerType.COMPUTER_LLM), LOCAL_ONLY).get(0);
+        assertNull(c.getApiDialect(), "\"default\" is the dialog sentinel, not an override");
+    }
+
+    @Test
+    void oneLlmSeatCarriesTheDialectAndNonLlmSeatsStillYieldAnEmptyList() {
+        JsonObject a = args("{\"playerTypes\":[\"HUMAN\",\"COMPUTER_LLM\"],"
+                + "\"llmConfigs\":[{\"apiDialect\":\"anthropic-messages\"}]}");
+        List<LLMPlayerConfig> out = LlmConfigs.parse(a,
+                seats(PlayerType.HUMAN, PlayerType.COMPUTER_LLM), LOCAL_ONLY);
+        assertEquals(1, out.size());
+        assertEquals("anthropic-messages", out.get(0).getApiDialect());
+
+        JsonObject noLlm = args("{\"playerTypes\":[\"HUMAN\",\"COMPUTER_MAD\"],"
+                + "\"llmConfigs\":[{\"apiDialect\":\"anthropic-messages\"}]}");
+        assertTrue(LlmConfigs.parse(noLlm,
+                seats(PlayerType.HUMAN, PlayerType.COMPUTER_MAD), LOCAL_ONLY).isEmpty());
     }
 
     // ── Endpoint validation ──
@@ -295,7 +339,7 @@ class LlmConfigsTest {
 
         @Override
         public ServerCapabilities capabilities() {
-            return ServerCapabilities.forTest(true, false, true, true, "1.4.62-V1",
+            return ServerCapabilities.forTest(true, false, true, "1.4.62-V1",
                     java.util.Arrays.asList("HUMAN", "COMPUTER_LLM"));
         }
 

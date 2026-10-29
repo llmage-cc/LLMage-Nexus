@@ -70,7 +70,7 @@ class LlmModelCommandsTest {
         }
 
         static ServerCapabilities llmServer() {
-            return ServerCapabilities.forTest(true, false, true, true, "1.4.62-V1", SEAT_ORDER);
+            return ServerCapabilities.forTest(true, false, true, "1.4.62-V1", SEAT_ORDER);
         }
 
         @Override

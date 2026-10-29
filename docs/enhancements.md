@@ -24,8 +24,7 @@ Replay file (2026-10-15): **Save replay** in the bar downloads the snapshots as
 with no server connection (`startReplay` puts the last snapshot in the store with `gameId: null`,
 `RewindBar` is then always open and its Close button leaves the replay). Files are validated
 (`parseReplayFile`: format, version, at most 40 unique-key snapshots). Still open: a per-turn delta
-to shrink files (a `GAME_UPDATE` is 200-800 KB), loading a replay in the demo, and exporting a
-moment as an image.
+to shrink files (a `GAME_UPDATE` is 200-800 KB) and exporting a moment as an image.
 
 ## 2. Draft pick helper
 

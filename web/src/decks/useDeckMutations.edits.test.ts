@@ -51,6 +51,8 @@ function setup(deck: DeckV2 | null, opts: { metaMap?: Map<string, CardStripMeta>
 
 const key = (c: DeckCard) => `${c.setCode}:${c.cardNumber}:${c.cardName}`
 
+type MetaUpdater = (prev: Map<string, CardStripMeta>) => Map<string, CardStripMeta>
+
 const initialError = getState().error
 beforeEach(() => setState({ error: null }))
 afterEach(() => {
@@ -191,10 +193,19 @@ describe('useDeckMutations: search and drag', () => {
 
     expect(s.persisted().cards).toEqual([{ cardName: 'Lightning Bolt', setCode: 'M10', cardNumber: '146', amount: 1 }])
     expect(s.persisted().coverCard).toEqual(s.persisted().cards[0])
-    const meta: Map<string, CardStripMeta> = s.setMetaMap.mock.lastCall![0]
+    const meta = (s.setMetaMap.mock.lastCall![0] as MetaUpdater)(new Map())
     expect(meta.get('M10/146')).toMatchObject({ manaCost: '{R}', typeLine: 'Instant' })
     expect(meta.get('lightning bolt')).toBe(meta.get('M10/146'))
     expect(getCachedCardName('Lightning Bolt', 'es')).toBe('Rayo')
+  })
+
+  it('DCK-11: adding from search keeps the metadata that arrived before the update is applied', () => {
+    const s = setup(makeDeck())
+    act(() => s.m.handleAddFromSearch(searchBolt))
+    const arrived: CardStripMeta = { typeLine: 'Creature — Bear', cmc: 2 }
+    const meta = (s.setMetaMap.mock.lastCall![0] as MetaUpdater)(new Map([['grizzly bears', arrived]]))
+    expect(meta.get('grizzly bears')).toBe(arrived)
+    expect(meta.get('M10/146')).toMatchObject({ typeLine: 'Instant' })
   })
 
   it('dropping from main to sideboard (and back) moves one copy', () => {
@@ -285,5 +296,32 @@ describe('useDeckMutations: printings and files', () => {
     await act(() => s.m.handleDropFile({ text: async () => 'this is not a deck' } as File))
     expect(s.schedulePersist).not.toHaveBeenCalled()
     expect(getState().error).toBe('No se pudieron reconocer cartas. Formato esperado: "4 Lightning Bolt"')
+  })
+})
+
+describe('useDeckMutations: one printing split across repeated lines', () => {
+  const mountainFirst: DeckCard = { cardName: 'Mountain', setCode: 'LEA', cardNumber: '292', amount: 4 }
+  const mountainLast: DeckCard = { cardName: 'Mountain', setCode: 'LEA', cardNumber: '292', amount: 52 }
+  const mountainKey = key(mountainFirst)
+  const copies = (cards: DeckCard[]) => cards.filter((c) => key(c) === mountainKey).reduce((s, c) => s + c.amount, 0)
+
+  it('inc adds exactly one copy to the row the builder shows', () => {
+    const s = setup(makeDeck({ cards: [mountainFirst, bolt, mountainLast] }))
+    act(() => s.m.handleInc(mountainKey))
+    expect(copies(s.persisted().cards)).toBe(57)
+  })
+
+  it('dec removes exactly one copy from the row the builder shows', () => {
+    const s = setup(makeDeck({ cards: [mountainFirst, bolt, mountainLast] }))
+    act(() => s.m.handleDec(mountainKey))
+    expect(copies(s.persisted().cards)).toBe(55)
+  })
+
+  it('dec on the last copy of a split row removes only that copy', () => {
+    const s = setup(makeDeck({
+      cards: [{ ...mountainFirst, amount: 1 }, bolt, { ...mountainLast, amount: 1 }],
+    }))
+    act(() => s.m.handleDec(mountainKey))
+    expect(copies(s.persisted().cards)).toBe(1)
   })
 })

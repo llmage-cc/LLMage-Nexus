@@ -5,7 +5,7 @@ import { withFakeServer } from './support/fake-backend'
 import { llmageScenario } from '../fixtures/scenarios/llmageGate'
 import { STOCK_FAKE_CAPABILITIES } from '../fixtures/fake'
 import { gotoLogin } from './support/proxy-config'
-import { dismissSetupWizard, installCapture, type CaptureBuffers } from './support/start-game'
+import { dismissSetupWizard, installCapture, openCreateDialog, type CaptureBuffers } from './support/start-game'
 import { parseSent, sentOf } from './support/frames'
 
 /**
@@ -40,7 +40,7 @@ async function openSeatsStep(page: Page, username: string): Promise<void> {
   await page.getByRole('button', { name: /Conectar|Connect/i }).click()
   await expect(page.getByRole('heading', { name: /XMage Nexus|Lobby/i })).toBeVisible({ timeout: 25_000 })
 
-  await page.getByRole('button', { name: /Nueva/i }).first().click()
+  await openCreateDialog(page)
   await expect(page.getByRole('heading', { name: /Nueva mesa|Crear Mesa/i })).toBeVisible()
   await page.locator('button.wizard-step', { hasText: /Multijugador/i }).click()
   // The seats stage is up once its seat nodes render (the creator's "you" node is

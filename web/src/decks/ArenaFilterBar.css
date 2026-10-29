@@ -123,8 +123,8 @@
 }
 
 .mana-orb-btn {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   border: 2px solid var(--veil-5);
   background: var(--ink-3);
@@ -276,15 +276,6 @@
   padding-inline-start: var(--sp-1h);
   font-size: var(--fs-2xs);
   font-weight: 700;
-}
-
-.arena-grid-size-slider {
-  width: 130px;
-  padding: var(--sp-2) 0;
-  border: 0;
-  background: transparent;
-  accent-color: var(--gold-500);
-  cursor: pointer;
 }
 
 .filter-advanced-panel {

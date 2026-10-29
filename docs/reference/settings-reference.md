@@ -6,7 +6,7 @@ The settings dialog groups the client options into five sections. This page is t
 
 ## Where settings live
 
-- **Settings dialog.** Open it from the login screen, the lobby, or the game screen. The left rail has Language, Interface, Board, Sound & effects, and Gameplay.
+- **Settings dialog.** Open it from the login screen, the lobby, or the game screen. A searchable side menu lists Gameplay and Board under Game, and Interface, Language and Sound & effects under App; the modal opens on Gameplay. The Board section is split into four tabs: Layout, Cards, Overlays and Table.
 - **In-game menu.** The ⋯ menu repeats the mana-payment switches, the auto-answer list, and the choice-memory list, so you can change them without leaving a game.
 - **Player context menu.** The hand-request permission lives here, not in the settings dialog.
 
@@ -27,6 +27,7 @@ The interface supports Spanish, English, German, French, Italian, Portuguese, Ru
 |---|---|---|---|
 | Interface size | 100 percent | Scales the whole interface. The stepper moves through 90, 100, 115, 130, and 150 percent and then in 10 percent steps, clamped to 50–200 percent. `Ctrl`/`Cmd` + `+`, `-`, and `0` change the same value. | `mage-web-appearance` |
 | Automatic CJK boost | On | Adds 15 percent on top of the chosen scale when the interface language is Japanese or Simplified Chinese. The switch is disabled in every other language. | `mage-web-appearance` |
+| Theme | Dark | Dark, Light, or System (the operating system decides); the game board stays dark. | `mage-web-appearance` |
 
 The scale is applied as a CSS zoom on the document root, so dialogs, cards, and the board grow together. A manual scale and the CJK boost stack: 150 percent plus the boost renders at roughly 172 percent.
 
@@ -144,7 +145,7 @@ Stored in `mage-web-phase-stops`.
 | Storage | Contents |
 |---|---|
 | `nexus_lang`, `nexus_card_lang` | Interface and card language. |
-| `mage-web-appearance` | Layout, scale, CJK boost, card and tap style, hand mode, overlays, P/T badge, sickness marker, playmat, sleeve. |
+| `mage-web-appearance` | Layout, theme, scale, CJK boost, card and tap style, hand mode, overlays, P/T badge, sickness marker, playmat, sleeve. |
 | `mage-web-settings` | Animation effects and speed. |
 | `mage-web-audio`, `mage-web-music` | Sound, music, volumes, priority cue. |
 | `mage-web-mana-payment`, `mage-web-phase-stops`, `mage-web-smart-stops`, `mage-web-gameplay-preset` | Gameplay automation. |

@@ -1,5 +1,6 @@
 import { bundledCorpusDecks, loadBundledCorpus } from '../decks/bundledDecks'
 import { SAMPLE_DECKS_GROUP } from '../decks/deckOrder'
+import type { DeckStackPiles } from '../decks/stackPiles'
 
 export interface DeckCard {
   cardName: string
@@ -22,6 +23,7 @@ export interface Deck {
    * pickers (`decks/deckOrder.ts`).
    */
   group?: string
+  stackPiles?: DeckStackPiles
 }
 
 export const STABLE_DECK: Deck = {

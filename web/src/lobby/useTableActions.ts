@@ -10,9 +10,8 @@ import { AI_OPPONENT_DECK, type Deck } from './decks'
 import { normalizeSeatType } from './CreateTable/constants'
 import { tournamentJoinNeedsDeck } from './CreateTable/tableKind'
 import { isUserIgnored } from './ignoreList'
-import { tableOwnerName } from './TableFilterBar'
 import { prepareDeckForXMage } from '../decks/deckNormalize'
-import { isDirectTournamentJoin, withTimeout } from './lobbyUtils'
+import { canRejoinGame, isDirectTournamentJoin, tableOwnerName, withTimeout } from './lobbyUtils'
 
 export function useTableActions(conn: ConnectionInfo | null) {
   const [joiningTable, setJoiningTable] = useState<TableView | null>(null)
@@ -31,7 +30,7 @@ export function useTableActions(conn: ConnectionInfo | null) {
     setState({ error: null })
     setNotice(ignoredOwnerNotice(t))
     setJoinPassword(presetPassword)
-    const seat = (t.seats ?? []).find((s) => !s.playerName)
+    const seat = (t.seats ?? []).find((s) => !s.playerName && (!s.playerType || s.playerType === 'HUMAN'))
     if (!seat) {
       setState({ error: translateError(tStatic('errors','table_no_seats')) })
       return
@@ -205,6 +204,14 @@ export function useTableActions(conn: ConnectionInfo | null) {
         // y el lobby abre el cuadro; no hay staging de mesa que mostrar.
         if (!t.isTournament) setWatchingTable(t)
         setNotice(tStatic('lobby','watch_btn'))
+      } else if (t.tableState !== 'DUELING' && t.tableState !== 'SIDEBOARDING') {
+        // The server only accepts a table watch once the table is DUELING; a
+        // table still in staging is refused. That is not a failure for the
+        // spectator: enter the waiting room anyway and let the lobby promotion
+        // subscribe to the game when the host starts it. Tournament tables keep
+        // the error path (their bracket comes from SHOW_TOURNAMENT).
+        if (!t.isTournament) setWatchingTable(t)
+        setNotice(tStatic('lobby','watch_btn'))
       } else {
         const code = (res as { errorCode?: string }).errorCode
         const raw = res.error || code || tStatic('errors','generic_error')
@@ -218,8 +225,16 @@ export function useTableActions(conn: ConnectionInfo | null) {
     }
   }
 
-  /** Reincorporarse como jugador a una partida en curso (recarga/staging perdido). */
+  /** Rejoin a game in progress as a player (reload / lost staging). */
   const resumeGame = async (t: TableView) => {
+    // With no seat of its own and no open human seat (an all-bot table, e.g. the
+    // `LLM AI vs LLM AI` preset) the server's joinGame cannot work; the spectator
+    // board can. Every "Join match" path goes through here.
+    const isRunning = t.tableState === 'DUELING' || t.tableState === 'SIDEBOARDING'
+    if (isRunning && !canRejoinGame(t, conn?.username)) {
+      await watchTable(t)
+      return
+    }
     const gameId = t.games?.[0]
     if (!gameId) {
       setState({ error: translateError(tStatic('errors','generic_error')) })
@@ -250,6 +265,7 @@ export function useTableActions(conn: ConnectionInfo | null) {
 
   const removeTable = async (t: TableView) => {
     const confirmed = await confirmDialog(tStatic('lobby', 'staging_remove_table_confirm', { name: t.tableName }), {
+      title: tStatic('lobby', 'staging_remove_table'),
       okLabel: tStatic('lobby', 'staging_remove_table'),
       danger: true,
     })

@@ -68,6 +68,7 @@ const WHITELIST = new Set<string>([
   // LLM is an acronym in every locale — nothing to translate.
   'game.tab_llm',
   'game.visual_feed',
+  'game.chat_lobby_short',
   'lobby.create_option_booster_draft',
   'lobby.create_option_elimination',
   'lobby.create_option_sealed',
@@ -142,6 +143,7 @@ const WHITELIST = new Set<string>([
   'keywords.echo_name',
   'keywords.opus_name',
   'keywords.partner_name',
+  'keywords.station_name',
   'keywords.warp_name',
 ])
 
@@ -190,12 +192,14 @@ describe('i18n coverage guard', () => {
 
   it('other languages do not regress beyond their measured baseline of English-identical values', () => {
     const base = flatten(en)
-    // Measured after the v0.4.7 upstream merge (2026-10-14): upstream added new
-    // untranslated keys across all locales (join-notification, chat-lobby toggle,
-    // rendered-card/hand-column labels, seat-type names). Baselines are raw
-    // identical-after-whitelist counts; any new key that is legitimately identical
-    // to English (cognates, proper nouns, acronyms) belongs in WHITELIST.
-    const baseline: Record<string, number> = { de: 58, fr: 63, it: 24, pt: 22, ja: 8, ru: 6, zhs: 8 }
+    // Re-measured after the v0.7.0 upstream merge (2026-10-29): the 108-commit wave
+    // added keys across all locales (join-notification, lobby/chat-lobby toggles,
+    // seat-type names, deck-editor piles, settings side menu) and some of them are
+    // still English in ja/ru/zhs. Baselines are raw identical-after-whitelist counts,
+    // re-measured wholesale instead of patched per key; any new key that is
+    // legitimately identical to English (cognates, proper nouns, acronyms) belongs
+    // in WHITELIST.
+    const baseline: Record<string, number> = { de: 36, fr: 63, it: 18, pt: 20, ja: 11, ru: 7, zhs: 10 }
     for (const [lang, max] of Object.entries(baseline)) {
       const flat = flatten(locales[lang])
       let identicalAfterWhitelist = 0

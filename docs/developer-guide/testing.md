@@ -67,7 +67,7 @@ A failure writes screenshots, a trace, the WebSocket frames, page errors, and a 
 
 ## The fake server and fixtures
 
-`web/fixtures/fake.ts` implements the proxy contract over Node's `ws`. It answers actions with result envelopes and emits callbacks from a scenario, using the same types as the client. `web/fixtures/fakeCore.ts` holds the transport-free core, shared with the in-browser demo, which is why fixtures imported by `src/` must not use Node APIs.
+`web/fixtures/fake.ts` implements the proxy contract over Node's `ws`. It answers actions with result envelopes and emits callbacks from a scenario, using the same types as the client. `web/fixtures/fakeCore.ts` holds the transport-free core the wrapper drives.
 
 Scenarios live in `web/fixtures/scenarios/`. Each one describes a match: hands, lands, the prompts the server will send, and the effects of the answers. A mini-engine (`humanGame.ts`) drives human-versus-AI games; other scenarios model drafts, tournaments, chat, deck issues, and specific mechanics.
 

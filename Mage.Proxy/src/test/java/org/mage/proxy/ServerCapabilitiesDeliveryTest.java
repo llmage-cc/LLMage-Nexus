@@ -124,7 +124,7 @@ class ServerCapabilitiesDeliveryTest {
         client = new ProxyClient(gateway.getConfig(), gateway);
         set(client, "session", new LlmSession());
         set(client, "connected", true);
-        set(client, "capabilities", ServerCapabilities.forTest(true, false, true, true, "1.4.62-V1",
+        set(client, "capabilities", ServerCapabilities.forTest(true, false, true, "1.4.62-V1",
                 Arrays.asList("HUMAN", "COMPUTER_LLM")));
         WebSocket page = conn();
         client.attach(page, "c2", null, -1);
@@ -162,7 +162,7 @@ class ServerCapabilitiesDeliveryTest {
     @Test
     void aNewLoginResetsTheCapabilitiesUntilTheServerProvesThemAgain() throws Exception {
         client = new ProxyClient(gateway.getConfig(), gateway);
-        set(client, "capabilities", ServerCapabilities.forTest(true, false, true, true, "1.4.62-V1",
+        set(client, "capabilities", ServerCapabilities.forTest(true, false, true, "1.4.62-V1",
                 Arrays.asList("HUMAN", "COMPUTER_LLM")));
         java.lang.reflect.Method reset = ProxyClient.class.getDeclaredMethod("resetSessionState");
         reset.setAccessible(true);

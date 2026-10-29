@@ -15,7 +15,6 @@ if (process.env.NODE_ENV === 'production') process.env.NODE_ENV = 'test'
 
 export default defineConfig({
   plugins: [react()],
-  define: { __DEMO__: false },
   test: {
     environment: 'jsdom',
     setupFiles: ['src/test-setup.ts'],

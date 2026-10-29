@@ -67,7 +67,7 @@ afterEach(() => {
 })
 
 const LLM_CAPS: Capabilities = {
-  llm: true, p1: false, replayScrubber: false, replaySidecar: false,
+  llm: true, p1: false, replayScrubber: false,
   serverVersion: '1.4.62-V1', playerTypes: ['HUMAN', 'SIM', 'COMPUTER_LLM'],
 }
 
@@ -181,7 +181,7 @@ describe('submit: constructed tournament with native AI', () => {
     expect(vi.mocked(cmds.joinTournamentTable).mock.calls[0][0].playerName).toBe('Computer')
   })
 
-  it('if a bot cannot join, the just-created table is removed', async () => {
+  it('LBY-6: if a bot cannot join, the just-created table is removed', async () => {
     const m = await constructedTourneyWithBots(2)
     vi.mocked(cmds.joinTournamentTable).mockResolvedValueOnce({ ok: false, error: 'boom' } as any)
     await act(() => m.form().submit())
@@ -192,7 +192,7 @@ describe('submit: constructed tournament with native AI', () => {
     expect(m.onClose).not.toHaveBeenCalled()
   })
 
-  it('cancelling the deck check of a bot removes the table', async () => {
+  it('LBY-6: cancelling the deck check of a bot removes the table', async () => {
     const m = await constructedTourneyWithBots(1)
     vi.mocked(requestDeckValidation)
       .mockImplementationOnce(async (deck) => deck) // human
@@ -204,7 +204,7 @@ describe('submit: constructed tournament with native AI', () => {
     expect(m.onClose).not.toHaveBeenCalled()
   })
 
-  it('if the human cannot join, the table is removed', async () => {
+  it('LBY-6: if the human cannot join, the table is removed', async () => {
     const m = await constructedTourneyWithBots(1)
     vi.mocked(cmds.joinTournamentTable)
       .mockResolvedValueOnce({ ok: true } as any)
@@ -215,7 +215,7 @@ describe('submit: constructed tournament with native AI', () => {
     expect(m.onClose).not.toHaveBeenCalled()
   })
 
-  it('cancelling the human deck check creates nothing', async () => {
+  it('LBY-6: cancelling the human deck check creates nothing', async () => {
     const m = await constructedTourneyWithBots(1)
     vi.mocked(requestDeckValidation).mockResolvedValueOnce(null)
     await act(() => m.form().submit())
@@ -253,7 +253,7 @@ describe('submit: match with native AI', () => {
     expect(m.onClose).toHaveBeenCalled()
   })
 
-  it('cancelling the bot deck check does not create the table', async () => {
+  it('LBY-6: cancelling the bot deck check does not create the table', async () => {
     const m = await duelVsBot()
     vi.mocked(requestDeckValidation)
       .mockImplementationOnce(async (deck) => deck)
@@ -409,6 +409,27 @@ describe('LLM seats — capabilities gate + config plumbing', () => {
     expect(sent.llmConfigs).toEqual([{ model: 'first' }, { model: 'second' }])
     // the LLM seat still joins (the server instantiates the player on join)
     expect(vi.mocked(cmds.joinTable).mock.calls.map(([a]) => a.playerType)).toEqual(['COMPUTER_LLM', 'COMPUTER_LLM', 'HUMAN'])
+  })
+
+  it('a create rejection off the endpoint allowlist surfaces the proxy reason as copy, not the generic failure', async () => {
+    setState({ capabilities: LLM_CAPS } as never)
+    const m = await mount()
+    act(() => m.form().setNumPlayers(2))
+    act(() => m.form().setSeatType(0, 'COMPUTER_LLM'))
+    act(() => m.form().setSeatLlmConfig(0, { model: 'gpt-4o', apiEndpoint: 'https://api.openai.com/v1/chat/completions' }))
+    vi.mocked(cmds.createTable).mockResolvedValueOnce({
+      ok: false,
+      errorCode: 'INVALID_ARGUMENT',
+      error: "llmConfigs[0]: LLM endpoint host 'api.openai.com' is not in the model-endpoint allowlist (--allowedModelHosts)",
+    } as never)
+
+    await act(() => m.form().submit())
+
+    const error = m.form().error ?? ''
+    expect(error).toContain('api.openai.com')
+    expect(error).toContain('--allowedModelHosts')
+    expect(error).not.toMatch(/^(No se pudo crear la mesa|Could not create table)$/)
+    expect(cmds.joinTable).not.toHaveBeenCalled()
   })
 
   it('submit omits llmConfigs entirely when there is no LLM seat', async () => {
@@ -667,7 +688,135 @@ describe('LLM vs LLM all-bot preset (discoverability fix)', () => {
   })
 })
 
-describe('cancel discards the unsubmitted draft (parity 2026-10-10, gap 2 half)', () => {
+describe('Share LLM Chat Live', () => {
+  // The LLM-vs-LLM preset stamps the curated bundled deck; submit resolves it
+  // again through the corpus, so it must be present (as in the preset tests).
+  const burn: Deck = {
+    id: 'burn-g4',
+    name: PRESET_DEFAULT_DECK_NAME,
+    cards: [{ cardName: 'Lightning Bolt', setCode: '', cardNumber: '', amount: 4 }],
+    sideboard: [],
+  }
+
+  it('all-bot LLM table: checked by default (proxy rule) and the payload carries true', async () => {
+    setState({ capabilities: LLM_CAPS } as never)
+    setBundledCorpusForTests([burn])
+    const m = await mount()
+    act(() => m.form().setNumPlayers(2))
+    act(() => m.form().applyLlmVsLlm())
+
+    expect(m.form().hasLlmSeat).toBe(true)
+    expect(m.form().llmChatPublicOverride).toBeNull()
+    expect(m.form().llmChatPublic).toBe(true)
+
+    await act(() => m.form().submit())
+    const sent = vi.mocked(cmds.createTable).mock.calls[0][0]
+    expect(sent.playerTypes).toEqual(['COMPUTER_LLM', 'COMPUTER_LLM'])
+    expect(sent.llmChatPublic).toBe(true)
+  })
+
+  it('LLM + HUMAN table: unchecked by default and the payload carries false', async () => {
+    setState({ capabilities: LLM_CAPS } as never)
+    const m = await mount()
+    act(() => m.form().setDeckType('Constructed - Modern'))
+    act(() => m.form().setNumPlayers(2))
+    act(() => m.form().setHumanSeat(true))
+    act(() => m.form().setSeatType(0, 'COMPUTER_LLM'))
+
+    expect(m.form().hasLlmSeat).toBe(true)
+    expect(m.form().llmChatPublic).toBe(false)
+
+    await act(() => m.form().submit())
+    const sent = vi.mocked(cmds.createTable).mock.calls[0][0]
+    expect(sent.playerTypes).toEqual(['HUMAN', 'COMPUTER_LLM'])
+    expect(sent.llmChatPublic).toBe(false)
+  })
+
+  it('a toggle is an explicit override in both directions', async () => {
+    setState({ capabilities: LLM_CAPS } as never)
+    setBundledCorpusForTests([burn])
+    const m = await mount()
+    act(() => m.form().setNumPlayers(2))
+    act(() => m.form().applyLlmVsLlm())
+    // public showcase turned private by hand
+    act(() => m.form().setLlmChatPublic(false))
+    expect(m.form().llmChatPublic).toBe(false)
+    await act(() => m.form().submit())
+    expect(vi.mocked(cmds.createTable).mock.calls[0][0].llmChatPublic).toBe(false)
+    cleanup()
+
+    // and a human table opting in explicitly
+    const human = await mount()
+    act(() => human.form().setDeckType('Constructed - Modern'))
+    act(() => human.form().setNumPlayers(2))
+    act(() => human.form().setSeatType(0, 'COMPUTER_LLM'))
+    expect(human.form().llmChatPublic).toBe(false)
+    act(() => human.form().setLlmChatPublic(true))
+    expect(human.form().llmChatPublic).toBe(true)
+    await act(() => human.form().submit())
+    const sent = vi.mocked(cmds.createTable).mock.calls.at(-1)![0]
+    expect(sent.playerTypes).toEqual(['HUMAN', 'COMPUTER_LLM'])
+    expect(sent.llmChatPublic).toBe(true)
+  })
+
+  it('no LLM seat: the control is not offered and the key never reaches the wire', async () => {
+    const m = await mount()
+    act(() => m.form().setNumPlayers(2))
+    expect(m.form().hasLlmSeat).toBe(false)
+    expect(m.form().llmChatPublic).toBe(false)
+
+    await act(() => m.form().submit())
+    expect(vi.mocked(cmds.createTable).mock.calls[0][0]).not.toHaveProperty('llmChatPublic')
+  })
+
+  it('SIM + LLM with no human seat stays private: the proxy maps SIM to HUMAN', async () => {
+    setState({ capabilities: LLM_CAPS } as never)
+    const m = await mount()
+    act(() => m.form().setHumanSeat(false))
+    act(() => m.form().setNumPlayers(2))
+    act(() => m.form().setSeatType(0, 'COMPUTER_LLM'))
+    act(() => m.form().setSeatType(1, 'SIM'))
+
+    expect(m.form().hasLlmSeat).toBe(true)
+    expect(m.form().llmChatPublic).toBe(false)
+
+    await act(() => m.form().submit())
+    const sent = vi.mocked(cmds.createTable).mock.calls[0][0]
+    expect(sent.playerTypes).toEqual(['COMPUTER_LLM', 'SIM'])
+    expect(sent.llmChatPublic).toBe(false)
+  })
+
+  it('the LLM vs LLM preset clears a stale override so the showcase stays public', async () => {
+    setState({ capabilities: LLM_CAPS } as never)
+    setBundledCorpusForTests([burn])
+    const m = await mount()
+    act(() => m.form().setNumPlayers(2))
+    act(() => m.form().setSeatType(0, 'COMPUTER_LLM'))
+    act(() => m.form().setLlmChatPublic(false))
+    expect(m.form().llmChatPublic).toBe(false)
+
+    act(() => m.form().applyLlmVsLlm())
+    expect(m.form().llmChatPublicOverride).toBeNull()
+    expect(m.form().llmChatPublic).toBe(true)
+  })
+
+  it('constructed tournament: the createTournamentTable payload carries the resolved value', async () => {
+    setState({ capabilities: LLM_CAPS } as never)
+    const m = await mount()
+    act(() => m.form().setTableCategory('tourney'))
+    act(() => m.form().setTournamentCategory('constructed'))
+    act(() => m.form().setNumPlayers(2))
+    act(() => m.form().applySeatTypeToAll('COMPUTER_LLM'))
+
+    expect(m.form().llmChatPublic).toBe(false) // human seat + LLM seat
+    await act(() => m.form().submit())
+    const sent = vi.mocked(cmds.createTournamentTable).mock.calls[0][0]
+    expect(sent.playerTypes).toEqual(['HUMAN', 'COMPUTER_LLM'])
+    expect(sent.llmChatPublic).toBe(false)
+  })
+})
+
+describe('cancel discards the unsubmitted draft', () => {
   it('cancel: the persisted draft is dropped — reopen starts from the defaults, not the tournament preset', async () => {
     const onClose = vi.fn()
     const first = renderHook(() => useCreateTableForm(onClose))
@@ -826,7 +975,7 @@ describe('useDeckChoices — default SIM deck is the real preset deck', () => {
 
 describe('COMPUTER_P1 training-deck picker — capabilities gate + deck plumbing', () => {
   const P1_CAPS: Capabilities = {
-    llm: false, p1: true, replayScrubber: false, replaySidecar: false,
+    llm: false, p1: true, replayScrubber: false,
     serverVersion: '1.4.62-V1', playerTypes: ['HUMAN', 'SIM', 'COMPUTER_P1'],
   }
   const P1_POOL = {

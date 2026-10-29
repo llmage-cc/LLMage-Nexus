@@ -29,11 +29,11 @@ export default function FeedbackDialog() {
   const handPick = !forceGrid && myHand ? handPickIds(prompt, new Set(Object.keys(myHand))) : null
 
   return (
-    <>
+    <div className="chrome-surface">
       {/* Fidelity-checker marker (the pending prompt is painted). */}
       <span data-prompt-method={prompt.method} data-prompt-mode={prompt.mode} hidden aria-hidden="true" />
       {renderPrompt(form, handPick !== null, () => setExpandedPrompt(prompt))}
-    </>
+    </div>
   )
 }
 

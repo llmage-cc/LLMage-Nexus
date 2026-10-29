@@ -292,3 +292,7 @@
     display: none;
   }
 }
+
+.deck-carousel-spacer {
+  flex: 0 0 auto;
+}

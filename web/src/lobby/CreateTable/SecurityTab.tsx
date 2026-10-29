@@ -23,6 +23,7 @@ export default function SecurityTab({ form }: { form: CreateTableForm }) {
             type={form.showPassword ? 'text' : 'password'}
             value={form.password}
             onChange={(e) => form.setPassword(e.target.value)}
+            maxLength={64}
             placeholder={t('lobby','placeholder_password')}
           />
           <IconButton label={form.showPassword ? t('lobby','create_password_hide') : t('lobby','create_password_show')} size="lg" onClick={() => form.setShowPassword(!form.showPassword)}>
@@ -104,6 +105,22 @@ export default function SecurityTab({ form }: { form: CreateTableForm }) {
         label={t('lobby','create_field_rollback')}
         description={t('lobby','create_desc_rollback')}
       />
+
+      {/* A table with no LLM seat has no LLM chat to share, so
+          the control is not offered. With an LLM seat the checkbox starts on the
+          rule the proxy applies by itself (LLM seats and no human seat ⇒ public)
+          and a toggle is an explicit override the proxy honours. */}
+      {form.hasLlmSeat && (
+        <Checkbox
+          card
+          checked={form.llmChatPublic}
+          onChange={form.setLlmChatPublic}
+          icon="chat"
+          label={t('lobby','create_field_llm_chat_public')}
+          description={t('lobby','create_desc_llm_chat_public')}
+          inputTestId="llm-chat-public"
+        />
+      )}
     </div>
   )
 }

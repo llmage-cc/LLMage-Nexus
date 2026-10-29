@@ -1,7 +1,6 @@
 import { fakeOnly } from './support/fake-mode'
 import { test, expect } from './fixtures'
-import { DECK } from '../fixtures/deck-names'
-import { startGame } from './support/start-game'
+import { quickStartGame } from './support/start-game'
 import { withFakeServer } from './support/fake-backend'
 import { makeBaseScenario } from '../fixtures/fake'
 import { makeCard, makeGameView, makePlayer, makePermanent } from '../src/__fixtures__/gameViews'
@@ -80,16 +79,14 @@ function connectCount(page: Page): number {
  * dialled the proxy at all, which is why the assertions below also check the `connect`
  * being attempted, not only what ends up painted.
  *
- * Every other reload spec gets here through `startGame`, whose `login()` dismisses the
+ * Every other reload spec gets here through `startGame` or `quickStartGame`, whose `login()` dismisses the
  * wizard with "skip" (which does set the flag), so the gate was invisible from the
  * test suite. This spec removes it on purpose.
  */
-test('recargar con sesión guardada y el asistente sin terminar reabre la partida', async ({ page }) => {
+test('LBY-12: a reload with a saved session and an unfinished wizard reopens the game', async ({ page }) => {
   await withFakeServer(() => reloadScenario(), async () => {
-    const session = await startGame(page, {
+    const session = await quickStartGame(page, {
       prefix: 'rel',
-      tableName: RELOAD_TABLE,
-      deck: DECK.advanced,
       skipAsks: true,
     })
     await expect(page.locator('.game-board')).toBeVisible({ timeout: 30_000 })
@@ -105,7 +102,7 @@ test('recargar con sesión guardada y el asistente sin terminar reabre la partid
     // its own and the wizard stays away. 60 s because the dev-bundle boot, the /config
     // probe and the WS handshake queue behind whatever else the CI host is running —
     // the property under test is the app's behaviour, not the runner's speed (a fixed
-    // 20 s poll on a raw frame count was red in client CI run 519 when the reload
+    // 20 s poll on a raw frame count was red in one client CI run when the reload
     // landed late, with the board one poll away from being painted).
     await expect(page.locator('.game-board')).toBeVisible({ timeout: 60_000 })
     await expect(page.getByTestId('setup-wizard')).toBeHidden({ timeout: 60_000 })

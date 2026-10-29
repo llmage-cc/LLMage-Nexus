@@ -44,7 +44,13 @@ test.describe('Import wizard', () => {
       await page.locator('[data-testid="import-format-select"]').selectOption('Modern')
       if (shots) await page.screenshot({ path: `${shots}/2-setup.png` })
       await page.locator('[data-testid="import-resolve-btn"]').click()
-      await expect(page.locator('[data-testid="import-step-review"]')).toBeVisible()
+      // La revisión es el único paso que espera red: resuelve la impresión de
+      // cada carta (catálogo XMage + meta de Scryfall) por la cola global de
+      // Scryfall (150 ms entre peticiones, 3 en vuelo), detrás del arte del
+      // galería. Medido ~3.5 s en caja ociosa; con el default de 5 s del
+      // expect revienta en cuanto la ruta tarda (cargado, 4 workers). El
+      // presupuesto explícito es el del paso, no el global del expect.
+      await expect(page.locator('[data-testid="import-step-review"]')).toBeVisible({ timeout: 20_000 })
       await expect(page.locator('[data-testid="import-unresolved"]')).toContainText('Smash to Smithereens')
       if (shots) await page.screenshot({ path: `${shots}/3-review.png` })
       await page.locator('[data-testid="import-create-btn"]').click()

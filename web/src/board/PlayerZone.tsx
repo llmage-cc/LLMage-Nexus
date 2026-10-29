@@ -25,6 +25,8 @@ export interface PlayerZoneProps {
   compactPod?: boolean
   className?: string
   showHand?: boolean
+  kindColumns?: boolean
+  pileCards?: boolean
   /** Force the own-side rendering (player-zone) even when the seat is not
    *  `controlled` in the frame — a replay viewing perspective. Defaults to the
    *  seat's own `controlled` flag. */

@@ -7,7 +7,7 @@ const FAKE_MODE = process.env.E2E_BACKEND !== 'real'
 // e2e/support/fake-backend.ts), so tests are independent of each other and can
 // be spread across workers. real: 1 serial worker (the stack is unique).
 const E2E_WORKERS =
-  Number(process.env.E2E_WORKERS) || Math.max(1, Math.min(4, cpus().length - 1))
+  Number(process.env.E2E_WORKERS) || Math.max(1, Math.min(6, cpus().length - 1))
 
 // DEDICATED port for the fake e2e dev server (same lesson as the
 // FixtureServer's own port):

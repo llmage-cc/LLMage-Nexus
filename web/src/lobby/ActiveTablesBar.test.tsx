@@ -176,4 +176,34 @@ describe('ActiveTablesBar', () => {
     )
     expect(container.querySelector('[data-testid="btn-remove-table"]')).toBeNull()
   })
+
+  it('all-bot dueling table: offers Spectate instead of a dead Join match', () => {
+    const botsOnly: TableView = {
+      ...MOCK_DUELING_TABLE,
+      tableId: 'tab-bots',
+      tableName: 'LLM AI vs LLM AI',
+      seats: [
+        { playerName: 'LLM AI', seatIndex: 0, playerType: 'COMPUTER_LLM' },
+        { playerName: 'LLM AI 2', seatIndex: 1, playerType: 'COMPUTER_LLM' },
+      ],
+    }
+    const onResume = vi.fn()
+    const onWatch = vi.fn()
+    const { container } = render(
+      <ActiveTablesBar
+        tables={[botsOnly]}
+        username="Alice"
+        onOpenStaging={vi.fn()}
+        onStart={vi.fn()}
+        onWatch={onWatch}
+        onResume={onResume}
+      />,
+    )
+    expect(container.querySelector('[data-testid="btn-resume"]')).toBeNull()
+    const spectateBtn = container.querySelector('[data-testid="btn-spectate"]') as HTMLButtonElement
+    expect(spectateBtn).not.toBeNull()
+    fireEvent.click(spectateBtn)
+    expect(onWatch).toHaveBeenCalledWith(botsOnly)
+    expect(onResume).not.toHaveBeenCalled()
+  })
 })

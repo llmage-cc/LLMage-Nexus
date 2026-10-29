@@ -48,8 +48,8 @@ triage. See `web/INTERACTION_COVERAGE.md`.
   compiles against the fork's own `1.4.62` artifacts, which carry the fork-only
   `COMPUTER_LLM`/`LLMPlayerConfig` symbols (the stock `1.4.62` artifacts lack them).
   A second proxy flavor is built against the
-  **XDHS fork** (xenohedron/mage, tag `1.5.8-XDHS-r1`) for `mage.xdhs.net`:
-  `mage-proxy-1.5.8.jar` + `patches/xdhs/*.patch` + `-Dmage.version=1.5.8`
+  **XDHS fork** (xenohedron/mage, tag `1.6.1-XDHS-r2`) for `mage.xdhs.net`:
+  `mage-proxy-1.6.1.jar` + `patches/xdhs/*.patch` + `-Dmage.version=1.6.1`
   (see `patches/xdhs/README.md`; launcher component `proxy-xdhs`, host script
   `scripts/deploy/host-xdhs.sh`). The proxy's default server is **`beta.xmage.today:17171`** (current official server; `beta.xmage.de` is obsolete).
   If the remote server changes release (strict version check `MAGE_VERSION_RELEASE_INFO_MUST_BE_SAME`),
@@ -353,12 +353,8 @@ for `mechanics.spec.ts`, so a fixture change must be checked against every spec 
   ("Proxy is still loading card data") as an integration red.
 - **No CI ships with this repository**: the dashboard is built with `scripts/gen-dashboard.mjs` and
   `site/` is deployed by hand to any static host (GitHub Pages also works from a branch).
-- **Interactive demo** (`site/demo/`, built by `scripts/dashboard-ci.mjs`): the real web client with
-  `vite build --mode demo` (`npm --prefix web run build:demo`, `__DEMO__` true), talking to the
-  e2e `FakeServerCore` in the browser through `web/src/demo/DemoSocket.ts` — no proxy, no Java.
-  `src/demo/` holds the seed (`boot.ts`), invented roster/tables/EDHREC page (`data.ts`), the 12
-  scenarios (`scenarios.ts`, picked by `?scenario=<id>`) and the tour menu (`DemoTour.tsx`).
-  `node scripts/verify-demo.mjs web/dist-demo` tours it and boots every scenario; a failing demo is
-  not published and fails the run after the deploy. Scripted, not the XMage engine: say so in copy.
+- **Interactive demo — retired**: the in-browser demo (`site/demo/`, `build:demo`, `src/demo/`,
+  `verify-demo.mjs`) was retired upstream in v0.7.0 and is not part of this tree; `site/` publishes
+  only the status dashboard. The e2e `FakeServerCore` lives in `web/fixtures/` for the tests.
 - `site/content.json` is the dashboard's canonical roadmap/feature/guard source — keep it in sync
   with `ROADMAP.md` when phases or the feature matrix change.

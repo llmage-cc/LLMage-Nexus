@@ -1,3 +1,4 @@
+import { useId, type ReactNode } from 'react'
 import './Toggle.css'
 
 interface SwitchProps {
@@ -5,14 +6,22 @@ interface SwitchProps {
   onChange: (next: boolean) => void
   title?: string
   disabled?: boolean
+  id?: string
+  'aria-describedby'?: string
+  'aria-labelledby'?: string
+  'data-testid'?: string
 }
 
-export function Switch({ checked, onChange, title, disabled }: SwitchProps) {
+export function Switch({ checked, onChange, title, disabled, id, 'aria-describedby': describedBy, 'aria-labelledby': labelledBy, 'data-testid': testId }: SwitchProps) {
   return (
     <button
       type="button"
       role="switch"
+      id={id}
+      data-testid={testId}
       aria-checked={checked}
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
       title={title}
       disabled={disabled}
       className={`ui-toggle ${checked ? 'on' : ''}`}
@@ -27,14 +36,24 @@ export function Switch({ checked, onChange, title, disabled }: SwitchProps) {
 }
 
 interface Props extends SwitchProps {
-  label: React.ReactNode
+  label: ReactNode
+  hint?: ReactNode
 }
 
-export default function Toggle({ label, title, disabled, ...switchProps }: Props) {
+export default function Toggle({ label, title, disabled, hint, ...switchProps }: Props) {
+  const hintId = useId()
+  const hasHint = hint != null && hint !== false && hint !== ''
   return (
-    <label className={`ui-toggle-row${disabled ? ' is-disabled' : ''}`} title={title}>
-      <span className="ui-toggle-label">{label}</span>
-      <Switch disabled={disabled} {...switchProps} />
-    </label>
+    <div className="ui-toggle-field">
+      <label className={`ui-toggle-row${disabled ? ' is-disabled' : ''}`} title={title}>
+        <span className="ui-toggle-label">{label}</span>
+        <Switch
+          disabled={disabled}
+          aria-describedby={hasHint ? hintId : undefined}
+          {...switchProps}
+        />
+      </label>
+      {hasHint && <p id={hintId} className="ui-toggle-hint">{hint}</p>}
+    </div>
   )
 }

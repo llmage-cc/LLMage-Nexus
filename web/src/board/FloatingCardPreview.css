@@ -24,6 +24,7 @@
   width: 320px;
   height: 448px;
   flex-shrink: 0;
+  zoom: var(--card-preview-zoom, 1);
 }
 
 .floating-card-main .floating-card-inner {
@@ -97,6 +98,7 @@ html.fx-off .floating-card-foil {
 }
 
 .floating-card-keywords {
+  zoom: var(--card-preview-zoom, 1);
   width: 240px;
   max-height: 448px;
   overflow-y: auto;
@@ -122,6 +124,13 @@ html.fx-off .floating-card-foil {
   padding: var(--sp-2) var(--sp-2h);
   box-shadow: 0 4px 16px var(--shade-3);
   backdrop-filter: blur(10px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .floating-card-kw-box {
+    backdrop-filter: none;
+    background: rgb(var(--ink-2-rgb));
+  }
 }
 
 .floating-card-kw-box.cat-combat {
@@ -151,10 +160,6 @@ html.fx-off .floating-card-foil {
   align-items: center;
   gap: var(--sp-1h);
   margin-bottom: var(--sp-1);
-}
-
-.kw-box-icon {
-  font-size: var(--fs-sm);
 }
 
 .kw-box-name {
@@ -343,6 +348,13 @@ html.fx-off .floating-card-foil {
   backdrop-filter: blur(4px);
   z-index: 10;
   animation: pulseFlip 2s infinite ease-in-out;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .floating-card-flip-badge {
+    backdrop-filter: none;
+    background: rgb(var(--ink-rgb));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

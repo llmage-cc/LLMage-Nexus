@@ -1,17 +1,82 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { useActiveFlights, markFlightLanded, normalizeFlightRect, type FlightRecord } from './flightManager'
+import { useActiveFlights, markFlightLanded, normalizeFlightRect, FLIGHT_CARD_ASPECT, ENTER_LAND_AT, type FlightRecord } from './flightManager'
 import { useCardImageUrl } from '../cards/useCardImageUrl'
+import { soundManager } from '../audio/soundManager'
+import type { CardView, PermanentView } from '../net/types'
+import { spawnImpact } from './impactFx'
 import { artCropUrl } from './compactCard'
 import { restingRect } from './restingRect'
 import './FlyingCardOverlay.css'
 
 const CARD_BACK_URL = 'https://cards.scryfall.io/back.png'
 
+const ENTER_RISE_AT = 0.27
+const ENTER_HOLD_AT = 0.5
+const ENTER_SETTLE_AT = ENTER_LAND_AT
+const ENTER_SHOW_MAX_H = 440
+const ENTER_RISE_EASE = 'cubic-bezier(0.2, 0.7, 0.4, 1)'
+const ENTER_DROP_EASE = 'cubic-bezier(0.55, 0, 1, 0.45)'
+const CAST_FLY_EASE = 'cubic-bezier(0.4, 0, 0.2, 1)'
+const ENTER_SETTLE_EASE = 'cubic-bezier(0.2, 0.6, 0.4, 1)'
+const CONTROL_GRAB_AT = 0.28
+const CONTROL_PULL_EASE = 'cubic-bezier(0.55, 0, 0.25, 1)'
+const ANIMATE_RISE_EASE = 'cubic-bezier(0.45, 0, 0.3, 1)'
+const ENTER_SHOW_SHADOW = '0 60px 110px var(--shade-5), 0 0 40px rgb(var(--brand-rgb) / 0.7)'
+const ENTER_SHOW_SHADOW_RARE = '0 60px 120px var(--shade-5), 0 0 64px rgb(var(--gold-rgb) / 0.9)'
+
+/** Legendarios y míticos: al entrar muestran un brillo de foil al quedarse en el centro. */
+function enterRank(card: CardView | PermanentView): 'mythic' | 'legendary' | null {
+  if (String(card.rarity ?? '').toUpperCase() === 'MYTHIC') return 'mythic'
+  if ((card.superTypes ?? []).some((t) => String(t).toUpperCase() === 'LEGENDARY')) return 'legendary'
+  return null
+}
+
 function unitDirection(fromRect: DOMRect, toRect: DOMRect): { x: number; y: number } {
   const dx = toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2)
   const dy = toRect.top + toRect.height / 2 - (fromRect.top + fromRect.height / 2)
   const len = Math.hypot(dx, dy)
   return len > 0 ? { x: dx / len, y: dy / len } : { x: 0, y: 0 }
+}
+
+/** Entrada al campo con peso, en tres tiempos: la carta sube hasta el centro de
+ *  la pantalla y crece para mostrarse, se queda un instante, y luego cae
+ *  acelerando hasta su sitio, donde asienta antes de quedar plana. Un hechizo
+ *  lanzado usa la misma subida y pausa, pero el último tramo vuela a la pila. */
+function liftAndDropKeyframes(p: {
+  fromCx: number; fromCy: number; toCx: number; toCy: number
+  w: number; h: number; endW: number; endH: number
+  startRot: number; endRot: number; restShadow: string; showShadow: string
+  arrival: 'drop' | 'fly'
+}): Keyframe[] {
+  const showH = Math.min(window.innerHeight * 0.5, ENTER_SHOW_MAX_H)
+  const showW = showH * FLIGHT_CARD_ASPECT
+  const showCx = window.innerWidth / 2
+  const showCy = window.innerHeight / 2
+  const pose = (cx: number, cy: number, w: number, h: number, rot: number, scale: number) =>
+    `translate3d(${cx - w / 2}px, ${cy - h / 2}px, 0) rotate(${rot}deg) scale(${scale})`
+  const shown = { width: `${showW}px`, height: `${showH}px`, boxShadow: p.showShadow, opacity: 1,
+    transform: pose(showCx, showCy, showW, showH, 0, 1) }
+  const rise: Keyframe[] = [
+    { offset: 0, easing: ENTER_RISE_EASE, width: `${p.w}px`, height: `${p.h}px`, boxShadow: p.restShadow, opacity: 0.9,
+      transform: pose(p.fromCx, p.fromCy, p.w, p.h, p.startRot, 1) },
+    { offset: ENTER_RISE_AT, easing: 'linear', ...shown },
+  ]
+  if (p.arrival === 'fly') {
+    return [
+      ...rise,
+      { offset: ENTER_HOLD_AT, easing: CAST_FLY_EASE, ...shown },
+      { offset: 1, width: `${p.endW}px`, height: `${p.endH}px`, boxShadow: p.restShadow, opacity: 0.95,
+        transform: pose(p.toCx, p.toCy, p.endW, p.endH, p.endRot, 1) },
+    ]
+  }
+  return [
+    ...rise,
+    { offset: ENTER_HOLD_AT, easing: ENTER_DROP_EASE, ...shown },
+    { offset: ENTER_SETTLE_AT, easing: ENTER_SETTLE_EASE, width: `${p.endW}px`, height: `${p.endH}px`, boxShadow: p.restShadow, opacity: 0.95,
+      transform: pose(p.toCx, p.toCy, p.endW, p.endH, p.endRot, 0.97) },
+    { offset: 1, width: `${p.endW}px`, height: `${p.endH}px`, boxShadow: p.restShadow, opacity: 0.95,
+      transform: pose(p.toCx, p.toCy, p.endW, p.endH, p.endRot, 1) },
+  ]
 }
 
 function FlyingCardItem({ flight }: { flight: FlightRecord }) {
@@ -41,6 +106,11 @@ function FlyingCardItem({ flight }: { flight: FlightRecord }) {
       return
     }
 
+    const entering = flight.variant === 'enter' || flight.variant === 'land'
+    const lifted = entering || flight.lift === true
+    const restShadow = getComputedStyle(el).boxShadow
+    const rank = entering ? enterRank(flight.card) : null
+
     const keyframes = (): Keyframe[] => {
       const w = fromRect.width
       const h = fromRect.height
@@ -61,11 +131,31 @@ function FlyingCardItem({ flight }: { flight: FlightRecord }) {
       const dx = toCx - fromCx
       const dy = toCy - fromCy
       const dist = Math.hypot(dx, dy)
-      const straight = flight.variant === 'land'
-      const arcLift = straight ? 0 : Math.min(110, dist * 0.22)
       // Tilt 3D sutil en vuelos largos: la carta "gira en la mano" mientras cruza.
-      const tilt = straight ? 0 : dist > 80 ? 14 : dist > 40 ? 8 : 0
+      const tilt = dist > 80 ? 14 : dist > 40 ? 8 : 0
+
+      if (lifted) {
+        return liftAndDropKeyframes({
+          fromCx, fromCy, toCx, toCy, w, h, endW, endH, startRot, endRot, restShadow,
+          showShadow: rank === 'mythic' ? ENTER_SHOW_SHADOW_RARE : ENTER_SHOW_SHADOW,
+          arrival: entering ? 'drop' : 'fly',
+        })
+      }
+
       const midRot = (startRot + endRot) / 2
+
+      if (flight.variant === 'control') {
+        // Seized where it stood, then hauled across by the tether: it lifts a little and is pulled in.
+        const pose = (cx: number, cy: number, cw: number, ch: number, rot: number, scale: number) =>
+          `translate3d(${cx - cw / 2}px, ${cy - ch / 2}px, 0) rotate(${rot}deg) scale(${scale})`
+        return [
+          { offset: 0, width: `${w}px`, height: `${h}px`, opacity: 0.95, transform: pose(fromCx, fromCy, w, h, startRot, 1) },
+          { offset: CONTROL_GRAB_AT, easing: CONTROL_PULL_EASE, width: `${w}px`, height: `${h}px`, opacity: 1, transform: pose(fromCx, fromCy, w, h, startRot, 1.08) },
+          { offset: 1, width: `${endW}px`, height: `${endH}px`, opacity: 0.95, transform: pose(toCx, toCy, endW, endH, endRot, 1) },
+        ]
+      }
+
+      const arcLift = Math.min(110, dist * 0.22)
 
       return [
         { width: `${w}px`, height: `${h}px`, transform: `translate3d(${fromCx - w / 2}px, ${fromCy - h / 2}px, 0) rotate(${startRot}deg) rotateY(0deg)`, opacity: 0.9 },
@@ -76,11 +166,16 @@ function FlyingCardItem({ flight }: { flight: FlightRecord }) {
 
     const timing: KeyframeAnimationOptions = {
       duration,
-      easing: 'cubic-bezier(0.3, 0.9, 0.35, 1)',
+      easing: lifted || flight.variant === 'control' ? 'linear' : flight.variant === 'animate' ? ANIMATE_RISE_EASE : 'cubic-bezier(0.3, 0.9, 0.35, 1)',
       fill: 'forwards',
     }
 
     const anim = el.animate(keyframes(), timing)
+    // El golpe suena cuando la caída toca el suelo (fin del tramo de caída).
+    const landSound = entering ? setTimeout(() => {
+      soundManager.play('card_land', 'game')
+      if (rank === 'mythic') spawnImpact('enter-ring', toRect)
+    }, duration * ENTER_SETTLE_AT) : null
 
     // Retarget: si el destino real se mueve durante el vuelo (reacomodo del fan
     // de la mano, scroll del stack, resoluciones simultáneas), re-ancla el tramo
@@ -126,6 +221,7 @@ function FlyingCardItem({ flight }: { flight: FlightRecord }) {
 
     return () => {
       if (rafId) cancelAnimationFrame(rafId)
+      if (landSound) clearTimeout(landSound)
       anim.cancel()
       fade?.cancel()
     }
@@ -144,16 +240,29 @@ function FlyingCardItem({ flight }: { flight: FlightRecord }) {
     return () => anim.cancel()
   }, [flight, cropUrl])
 
-  const dir = flight.trail ? unitDirection(flight.fromRect, flight.toRect) : null
+  const turns = flight.reveal || flight.conceal
+  useLayoutEffect(() => {
+    if (!turns || !elRef.current) return
+    const elapsed = Math.min(flight.duration, Math.max(0, performance.now() - flight.startTime))
+    for (const el of elRef.current.querySelectorAll('.flying-card-face, .flying-card-back-cover')) {
+      if (typeof el.getAnimations !== 'function') continue
+      for (const anim of el.getAnimations()) anim.currentTime = elapsed
+    }
+  }, [flight, imgUrl, turns])
+
+  const dir = flight.trail || flight.variant === 'control' ? unitDirection(flight.fromRect, flight.toRect) : null
+  const rank = enterRank(flight.card)
+  const rankClass = rank && (flight.variant === 'enter' || flight.variant === 'land') ? ` flight-${rank}` : ''
   const flightStyle = {
     '--flight-dur': `${flight.duration}ms`,
     ...(dir ? { '--trail-ux': dir.x, '--trail-uy': dir.y } : null),
+    ...(flight.tint ? { '--flight-tint': flight.tint } : null),
   } as React.CSSProperties
 
   return (
     <div
       ref={elRef}
-      className={`flying-card-item${flight.variant ? ` flight-${flight.variant}` : ''}${flight.trail ? ` flight-trail-${flight.trail}` : ''}`}
+      className={`flying-card-item${flight.variant ? ` flight-${flight.variant}` : ''}${flight.trail ? ` flight-trail-${flight.trail}` : ''}${rankClass}${flight.reveal ? ' flight-reveal' : ''}${flight.conceal ? ' flight-conceal' : ''}`}
       data-flight-id={flight.flightId}
       style={flightStyle}
     >
@@ -161,7 +270,7 @@ function FlyingCardItem({ flight }: { flight: FlightRecord }) {
         <img src={CARD_BACK_URL} alt="" className="flying-card-img" draggable={false} />
       ) : imgUrl ? (
         <>
-          <img src={imgUrl} alt={flight.card.name || 'Card'} className="flying-card-img" />
+          <img src={imgUrl} alt={flight.card.name || 'Card'} className={`flying-card-img${turns ? ' flying-card-face' : ''}`} />
           {cropUrl && (
             <img
               ref={cropRef}
@@ -175,8 +284,9 @@ function FlyingCardItem({ flight }: { flight: FlightRecord }) {
           )}
         </>
       ) : (
-        <div className="flying-card-fallback">{flight.card.name || 'Magic Card'}</div>
+        <div className={`flying-card-fallback${turns ? ' flying-card-face' : ''}`}>{flight.card.name || 'Magic Card'}</div>
       )}
+      {turns && <img src={CARD_BACK_URL} alt="" className="flying-card-img flying-card-back-cover" draggable={false} />}
       <div className="flying-card-glow" />
     </div>
   )

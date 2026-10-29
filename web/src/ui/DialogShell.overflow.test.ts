@@ -32,11 +32,11 @@ describe('dialog height is a share of the screen', () => {
   // unreachable). The invariant that matters survives: every popup
   // is capped by a vh share of the screen, none is left unbounded, and none is
   // hardcoded in px.
-  it('caps every dialog by a viewport-height share', () => {
+  it('DLG-10: caps every dialog by a viewport-height share', () => {
     expect(styles).toContain('--dlg-max-h: min(calc(780px / var(--ui-zoom)), 90vh, calc((100dvh - var(--dlg-viewport-gutter)) / var(--ui-zoom)))')
   })
 
-  it('leaves no popup unbounded (every max-height is viewport-relative, none in px)', () => {
+  it('DLG-10: leaves no popup unbounded (every max-height is viewport-relative, none in px)', () => {
     for (const file of popups) {
       const css = readFileSync(fileURLToPath(new URL(`../${file}`, import.meta.url)), 'utf8')
       for (const m of css.matchAll(/max-height:\s*([^;]+);/g)) {

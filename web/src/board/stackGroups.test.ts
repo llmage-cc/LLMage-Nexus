@@ -80,6 +80,15 @@ describe('stackGroupKeyOf', () => {
 })
 
 describe('groupStackables', () => {
+  it('TGT-6: keeps excluded ids (targets, busy) out of a collapsed pile for every kind', () => {
+    const tokens: [string, PermanentView][] = ['a', 'b', 'c', 'd'].map((id) => [id, token('Clue')])
+    const creatures: [string, PermanentView][] = ['a', 'b', 'c', 'd'].map((id) => [id, creatureToken('Soldier')])
+    for (const [entries, kind] of [[tokens, 'other'], [creatures, 'creatures']] as const) {
+      const { groups, solos } = groupStackables(entries, kind, { excludeIds: new Set(['b']) })
+      expect(groups[0].items.map(([id]) => id)).toEqual(['a', 'c', 'd'])
+      expect(solos.map(([id]) => id)).toEqual(['b'])
+    }
+  })
   it('splits lands into a tapped pile and an untapped pile, keeping order within each', () => {
     const { groups, solos } = groupStackables(
       entries([
@@ -140,6 +149,22 @@ describe('groupStackables', () => {
     expect(groups).toHaveLength(1)
     expect(groups[0].items).toHaveLength(3)
     expect(solos).toHaveLength(2)
+  })
+
+  it('BRD-20: token piles hold at most five, a leftover single token stays solo', () => {
+    const twelve = groupStackables(entries(Array.from({ length: 12 }, () => token('Treasure'))), 'other')
+    expect(twelve.groups.map((g) => g.items.length)).toEqual([5, 5, 2])
+    expect(new Set(twelve.groups.map((g) => g.key)).size).toBe(3)
+    expect(twelve.solos).toHaveLength(0)
+
+    const six = groupStackables(entries(Array.from({ length: 6 }, () => creatureToken('Soldier'))), 'creatures')
+    expect(six.groups.map((g) => g.items.length)).toEqual([5])
+    expect(six.solos.map(([id]) => id)).toEqual(['c5'])
+  })
+
+  it('BRD-20: land piles are not split', () => {
+    const { groups } = groupStackables(entries(Array.from({ length: 8 }, () => land('Forest'))), 'lands')
+    expect(groups.map((g) => g.items.length)).toEqual([8])
   })
 
   it('a divergent creature token stays solo while its siblings stack', () => {

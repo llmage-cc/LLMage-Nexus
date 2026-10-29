@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  API_DIALECTS,
+  API_DIALECT_DEFAULT,
   LLM_CONFIG_SECTIONS,
   LLM_PROVIDERS,
   PROVIDER_OTHER,
@@ -8,6 +10,7 @@ import {
   endpointSelectTransition,
   endpointSelectValue,
   llmConfigsForSeats,
+  llmConfigValue,
   llmSeatEndpointProblem,
 } from './llmConfig'
 import { clearSeatKeys, hasSeatKey } from './llmSeatKeys'
@@ -30,7 +33,7 @@ describe('LLM_CONFIG_SECTIONS (field schema)', () => {
   it('covers the full frozen field set, no more no less', () => {
     const keys = LLM_CONFIG_SECTIONS.flatMap((s) => s.fields.map((f) => f.key))
     expect(keys).toEqual([
-      'model', 'apiEndpoint', 'apiKey', 'reasoningEffort', 'thinkingEnabled', 'temperatureEnabled',
+      'model', 'apiEndpoint', 'apiKey', 'apiDialect', 'reasoningEffort', 'thinkingEnabled', 'temperatureEnabled',
       'temperature', 'maxTokens', 'timeoutSeconds',
       'streamingEnabled', 'verboseLogging', 'deckAssessmentEnabled', 'concedeEnabled', 'askReason',
       'personalityEnabled', 'personalityName', 'botName',
@@ -50,7 +53,20 @@ describe('LLM_CONFIG_SECTIONS (field schema)', () => {
     expect(cfg.temperature).toBe(0.7)
     expect(cfg.timeoutSeconds).toBe(600)
     expect(cfg.summarizeKeepExchanges).toBe(5)
-    expect(Object.keys(cfg)).toHaveLength(26)
+    // apiDialect's visible default is the sentinel, but a fresh seat materialises
+    // '' so the wire omits the key (server default) instead of sending "default".
+    expect(cfg.apiDialect).toBe('')
+    expect(Object.keys(cfg)).toHaveLength(27)
+  })
+
+  it('apiDialect offers the default plus the three engine dialects', () => {
+    const field = LLM_CONFIG_SECTIONS.flatMap((s) => s.fields).find((f) => f.key === 'apiDialect')
+    expect(field?.type).toBe('select')
+    expect(field?.options).toEqual(API_DIALECTS)
+    expect(field?.options).toEqual(['default', 'chat-completions', 'openai-responses', 'anthropic-messages'])
+    // The select shows the sentinel for a stored '' without storing it.
+    expect(llmConfigValue({ apiDialect: '' }, field!)).toBe('default')
+    expect(llmConfigValue({ apiDialect: 'anthropic-messages' }, field!)).toBe('anthropic-messages')
   })
 
   it('does not offer transcriptDir: a server-filesystem path is not a seat field', () => {
@@ -165,6 +181,35 @@ describe('convertLlmConfigForWire — submit semantics', () => {
     expect(wire).not.toHaveProperty('apiEndpoint')
     expect(wire).not.toHaveProperty('botName')
     expect(wire.personalityName).toBe('Grumpy Pro')
+  })
+})
+
+describe('convertLlmConfigForWire — apiDialect (per-seat provider dialect)', () => {
+  it('the default dialect is OMITTED: empty string and the UI sentinel both mean server default', () => {
+    for (const apiDialect of ['', '   ', API_DIALECT_DEFAULT, ' default ', undefined, null]) {
+      const wire = convertLlmConfigForWire({ apiDialect })
+      expect(wire).not.toHaveProperty('apiDialect')
+    }
+  })
+
+  it('a fresh seat config never sends a dialect', () => {
+    expect(convertLlmConfigForWire(defaultLlmConfig())).not.toHaveProperty('apiDialect')
+  })
+
+  it('each explicit dialect is sent verbatim (trimmed, never mapped)', () => {
+    for (const dialect of ['chat-completions', 'openai-responses', 'anthropic-messages']) {
+      expect(convertLlmConfigForWire({ apiDialect: dialect }).apiDialect).toBe(dialect)
+      expect(convertLlmConfigForWire({ apiDialect: `  ${dialect}  ` }).apiDialect).toBe(dialect)
+    }
+  })
+
+  it('the dialect rides llmConfigsForSeats alongside the other seat fields', () => {
+    const out = llmConfigsForSeats(
+      ['HUMAN', 'COMPUTER_LLM', 'COMPUTER_LLM'],
+      [undefined, { apiDialect: 'anthropic-messages', model: 'claude' }, { apiDialect: '' }],
+    )
+    expect(out?.[0]).toMatchObject({ apiDialect: 'anthropic-messages', model: 'claude' })
+    expect(out?.[1]).not.toHaveProperty('apiDialect')
   })
 })
 

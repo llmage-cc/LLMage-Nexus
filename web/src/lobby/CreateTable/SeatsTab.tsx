@@ -4,7 +4,7 @@ import ChipButton from '../../ui/ChipButton'
 import Chip from '../../ui/Chip'
 import Icon from '../../ui/Icon'
 import { deckRef, type Deck } from '../decks'
-import { HUMAN_SEAT, LLM_SEAT, isHumanSeatType, isLlmSeatType, isP1SeatType, isSimSeatType, normalizeSeatType, seatDeckIsEmpty, seatTypeLabel, simSeatsEnabled } from './constants'
+import { HUMAN_SEAT, LLM_SEAT, P1_SEAT, isHumanSeatType, isLlmSeatType, isP1SeatType, isSimSeatType, normalizeSeatType, seatDeckIsEmpty, seatTypeLabel, simSeatsEnabled } from './constants'
 import type { CreateTableForm } from './useCreateTableForm'
 import Field from '../../ui/Field'
 import Button from '../../ui/Button'
@@ -292,6 +292,14 @@ function SeatEditor({ form, idx, seatNumber, findSeatDeck }: { form: CreateTable
           })}
         </div>
       </Field>
+      {/* The policy runtime is not provisioned on this deployment, so a P1 seat
+          creates and joins but never plays. The limit is stated where the option is advertised;
+          provisioning it is an operator decision, not a UI control. */}
+      {form.playerTypes.includes(P1_SEAT) && (
+        <span className="wizard-hint-box" data-testid={`p1-runtime-note-${idx}`}>
+          <Icon name="info" size={11} /> {t('lobby','create_p1_runtime_note')}
+        </span>
+      )}
       {human ? (
         <span className="wizard-hint-box"><Icon name="user" size={11} /> {t('lobby','create_seat_human_waiting')}</span>
       ) : (

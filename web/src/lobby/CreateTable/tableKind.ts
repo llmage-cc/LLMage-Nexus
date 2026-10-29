@@ -182,7 +182,7 @@ export function validateDraftSets(
 ): DraftSetsError {
   const parsed = parseLimitedSetCodes(raw)
   if (parsed.length === 0) return 'draft_no_sets'
-  if (!opts?.cube && !opts?.random && parsed.length > 1 && parsed.length < boosters) {
+  if (!opts?.cube && !opts?.random && parsed.length > 1 && parsed.length !== boosters) {
     return 'draft_sets_count_mismatch'
   }
   return null
@@ -211,6 +211,8 @@ export interface TournamentArgsInput {
   playerTypesFinal: string[]
   /** One entry per COMPUTER_LLM seat in playerTypesFinal order (see llmConfigsForSeats). */
   llmConfigs?: (Record<string, unknown> | null)[] | undefined
+  /** Public LLM chat; omitted (undefined) when the table has no LLM seat. */
+  llmChatPublic?: boolean | undefined
   password: string
   spectatorsAllowed: boolean
   wins: number
@@ -232,7 +234,7 @@ export function buildCreateTournamentArgs(a: TournamentArgsInput): Record<string
     .map((s) => s.trim())
     .filter(Boolean)
   return {
-    name: a.name || `${a.username}'s table`,
+    name: a.name.trim() || `${a.username}'s table`,
     tournamentType: a.tournamentType,
     gameType: a.gameType,
     deckType: a.draft ? 'Limited' : a.deckType,
@@ -240,6 +242,7 @@ export function buildCreateTournamentArgs(a: TournamentArgsInput): Record<string
     ...(a.limitedOptions ? { limitedOptions: a.limitedOptions } : {}),
     playerTypes: a.playerTypesFinal.length > 0 ? a.playerTypesFinal : ['HUMAN'],
     ...(a.llmConfigs && a.llmConfigs.length > 0 ? { llmConfigs: a.llmConfigs } : {}),
+    ...(a.llmChatPublic !== undefined ? { llmChatPublic: a.llmChatPublic } : {}),
     password: a.password.trim() || undefined,
     watchingAllowed: a.spectatorsAllowed,
     spectatorsAllowed: a.spectatorsAllowed,
@@ -267,6 +270,8 @@ export interface MatchArgsInput {
   seatSkills: number[]
   /** One entry per COMPUTER_LLM seat in playerTypesFinal order (see llmConfigsForSeats). */
   llmConfigs?: (Record<string, unknown> | null)[] | undefined
+  /** Public LLM chat; omitted (undefined) when the table has no LLM seat. */
+  llmChatPublic?: boolean | undefined
   password: string
   skillLevel: 'BEGINNER' | 'CASUAL' | 'SERIOUS'
   rated: boolean
@@ -300,12 +305,13 @@ export function buildCreateMatchArgs(a: MatchArgsInput): CreateTableArgs {
     .map((s) => s.trim())
     .filter(Boolean)
   return {
-    name: a.name || `${a.username}'s table`,
+    name: a.name.trim() || `${a.username}'s table`,
     gameType: a.gameType,
     deckType: a.deckType,
     winsNeeded: a.wins,
     playerTypes: a.playerTypesFinal,
     ...(a.llmConfigs && a.llmConfigs.length > 0 ? { llmConfigs: a.llmConfigs } : {}),
+    ...(a.llmChatPublic !== undefined ? { llmChatPublic: a.llmChatPublic } : {}),
     password: a.password.trim() || undefined,
     skillLevel: a.skillLevel,
     rated: a.rated,

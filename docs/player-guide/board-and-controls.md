@@ -20,7 +20,7 @@ Your side sits at the bottom and the opponent you are looking at sits at the top
 
 Above the board, the divider carries the turn number, phase name, and phase bar; its centre holds the turn-order ring, or an opponent switcher when the table has more players than the layout shows.
 
-The right end of the strip holds the drawer tabs — **Stack**, **Log**, **Chat**, **Deck**, **Commander**, **Mechanics**, and **LLM** — plus the **⋯** game menu. One drawer panel opens at a time: rules log, table chat, deck tracker, commander damage, mechanics tray, or the LLM conversation when the game has an LLM seat. The menu holds concede, leave, rollback, the mana options, saved auto-answers, the rules wiki, and fullscreen.
+The right end of the strip holds the drawer tabs as icons — **Stack**, **Log**, **Chat**, **Deck**, **Commander**, **Mechanics**, and **LLM** — each with its name as a tooltip and the open panel's name written at the top of the panel, plus the **⋯** game menu. One drawer panel opens at a time: rules log, table chat, deck tracker, commander damage, mechanics tray, or the LLM conversation when the game has an LLM seat. The menu holds concede, leave, rollback, the mana options, saved auto-answers, the rules wiki, and fullscreen.
 
 ## Board layouts
 
@@ -80,7 +80,7 @@ Combat runs from a bar above the hand, with the board fully visible.
 ![Declaring attackers: the combat bar above the hand and an eligible attacker highlighted](../media/player-guide/board-combat.png)
 
 1. **Declare attackers.** Click each creature you want to attack with. Attackers tap and nudge toward the defender, with an arrow at the player, planeswalker, or battle they attack. When the server offers it, **Attack All** declares every legal attacker at once. **Confirm attackers** submits.
-2. **Declare blockers.** Click a creature, then the attacker it blocks. Multi-blocks are allowed wherever the rules allow them. **Confirm blockers** submits.
+2. **Declare blockers.** Click a creature, then the attacker it blocks. The prompt lists only creatures that can legally block at least one attacking group; a creature already declared as a blocker stays listed so it can be un-declared, and when no creature can legally block any attacking group the prompt is skipped entirely. Multi-blocks are allowed wherever the rules allow them. **Confirm blockers** submits.
 3. **Damage order.** When several blockers gang-block one attacker, the order dialog opens with the blockers in the server's order; move rows with the arrows and confirm.
 
 A creature that attacked stays visibly tapped in the combat group after the window closes, so you can read the attack from the board; vigilance attackers do not tap. First and double strike resolve as two damage steps, with the board updated between them.
@@ -102,6 +102,10 @@ Most decisions arrive in the dock above the hand, not in a window that hides the
 Card selection opens a full-screen grid with search; scry, surveil, Ponder, and Brainstorm open a two-list order dialog; blocker damage uses the same order dialog with only the blockers. A pile split, a vote, a planeswalker ability, a trigger order, and a name, type, amount, or X choice each get a dedicated small dialog.
 
 Information the server reveals to you opens its own viewer: **Looked at**, **Revealed**, and **Companion** panels list the cards and stay open until you close them. A card there is clickable when it is playable from that zone, which is how a companion's pay-{3} and an exile-with-permission card are cast. A card peeked from the top of your library shows next to the library; hover to read it, click it when playable.
+
+## The card inspector
+
+Right-click any card — on the board, in a pile or in hand — to open the inspector: art, name, mana cost, type line and rules text, with Front/Back for a double-faced card that marks the face currently in play. An **On the battlefield** block reads the permanent's live state: power and toughness with an up or down arrow against the printed values, damage taken and toughness left, loyalty with its starting value, battle defense, one chip per counter, and status chips for tapped, summoning sick, phased out, token and copy. Attachment lines link to what the permanent is attached to and list what is attached to it; each opens the other card's inspector. Escape or a click outside closes it, and below 760 px it is a bottom sheet.
 
 ## Deck tracker
 

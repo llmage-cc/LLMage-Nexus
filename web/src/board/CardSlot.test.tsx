@@ -1,24 +1,26 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { act, StrictMode } from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import CardSlot from './CardSlot'
-import { clearFlights, getActiveFlights, markFlightLanded } from './flightManager'
-import { getPreviousCardPosition } from './cardPositionRegistry'
 import type { PermanentView } from '../net/types'
 import type { FeedbackPrompt } from '../game/feedback'
 import { getState, setState, setSetting } from '../state/store'
 import { perfClear, perfEntries } from '../system/perfProbe'
+import { MTG_KEYWORDS } from '../data/mtgKeywords'
 
 vi.mock('./cardPositionRegistry', () => ({
-  getPreviousCardPosition: vi.fn(() => null),
+  getPreviousCardPosition: vi.fn(() => undefined),
   getPreviousCardZone: vi.fn(() => undefined),
-  getPreviousCardSize: vi.fn(() => ({ w: 100, h: 140, compact: false })),
   recordCardPosition: vi.fn(),
 }))
 
 vi.mock('../cards/cardImages', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../cards/cardImages')>()
   return { ...mod, awaitImageUrl: vi.fn(async () => 'https://img.test/art.jpg') }
+})
+
+afterEach(() => {
+  cleanup()
 })
 
 describe('CardSlot face-down permanents', () => {
@@ -140,7 +142,7 @@ describe('CardSlot', () => {
     const { container } = render(<CardSlot card={card} />)
     const badge = container.querySelector('.designation-badge.is-paired')
     expect(badge).not.toBeNull()
-    expect(badge?.getAttribute('title')).toContain('Grizzly Bears')
+    expect(badge?.getAttribute('aria-label')).toContain('Grizzly Bears')
   })
 
   it('is keyboard operable when clickable: Tab + Enter triggers the same action as click', () => {
@@ -174,7 +176,7 @@ describe('CardSlot', () => {
     expect(slot.getAttribute('tabindex')).toBeNull()
   })
 
-  it('inside the game region Space does not activate the card (Space passes priority), Enter does', () => {
+  it('KEY-2: inside the game region Space does not activate the card (Space passes priority), Enter does', () => {
     const onClick = vi.fn()
     const card = {
       id: 'kb3',
@@ -204,7 +206,7 @@ describe('CardSlot', () => {
     const badge = container.querySelector('.designation-badge.is-classlevel')
     expect(badge).not.toBeNull()
     expect(badge?.textContent).toContain('2')
-    expect(badge?.getAttribute('title')).toContain('2/3')
+    expect(badge?.getAttribute('aria-label')).toContain('2/3')
   })
 
   it('renders case solved and prepared badges from live engine lines', () => {
@@ -230,8 +232,8 @@ describe('CardSlot', () => {
     const { container } = render(<CardSlot card={card} />)
     const badge = container.querySelector('.designation-badge.is-evidence')
     expect(badge).not.toBeNull()
-    expect(badge?.getAttribute('title')).toContain('6')
-    expect(badge?.getAttribute('title')).toContain('9')
+    expect(badge?.getAttribute('aria-label')).toContain('6')
+    expect(badge?.getAttribute('aria-label')).toContain('9')
   })
 
   it('renders harnessed and protector badges with the protector name in title', () => {
@@ -245,7 +247,7 @@ describe('CardSlot', () => {
     expect(container.querySelector('.designation-badge.is-harnessed')).not.toBeNull()
     const badge = container.querySelector('.designation-badge.is-protector')
     expect(badge).not.toBeNull()
-    expect(badge?.getAttribute('title')).toContain('Grizzly Bears')
+    expect(badge?.getAttribute('aria-label')).toContain('Grizzly Bears')
   })
 
   it('renders a room-door badge from sniffed unlock broadcasts', () => {
@@ -265,7 +267,7 @@ describe('CardSlot', () => {
     const badge = container.querySelector('.designation-badge.is-room')
     expect(badge).not.toBeNull()
     expect(badge?.textContent).toBe('L')
-    expect(badge?.getAttribute('title')).toContain('L')
+    expect(badge?.getAttribute('aria-label')).toContain('L')
   })
 
   it('renders no room-door badge on non-Room cards with a colliding name', () => {
@@ -327,8 +329,8 @@ describe('CardSlot', () => {
     const { container } = render(<CardSlot card={card} />)
     const badge = container.querySelector('.sickness-badge') as HTMLElement
     expect(badge).not.toBeNull()
-    expect(badge.getAttribute('title')).toContain('Enfermedad de invocación')
-    expect(badge.getAttribute('aria-label')).toBe(badge.getAttribute('title'))
+    expect(badge.getAttribute('aria-label')).toContain('Enfermedad de invocación')
+    expect(badge.getAttribute('title')).toBeNull()
   })
 
   it('no pinta el badge de enfermedad de invocación si la criatura está girada', () => {
@@ -413,7 +415,7 @@ describe('CardSlot target feedback (C1)', () => {
 
   afterEach(() => setState({ feedback: null }))
 
-  it('a required target gets the beacon and no optional class', () => {
+  it('TGT-2: a required target gets the beacon and no optional class', () => {
     setState({ feedback: choice(true) })
     const slot = render(<CardSlot card={target} isTarget />).container.querySelector('.card-slot')!
     expect(slot.classList.contains('targetable')).toBe(true)
@@ -421,7 +423,7 @@ describe('CardSlot target feedback (C1)', () => {
     expect(slot.classList.contains('target-optional')).toBe(false)
   })
 
-  it('an optional target keeps the static border: no beacon', () => {
+  it('TGT-2: an optional target keeps the static border: no beacon', () => {
     setState({ feedback: choice(false) })
     const slot = render(<CardSlot card={target} isTarget />).container.querySelector('.card-slot')!
     expect(slot.classList.contains('targetable')).toBe(true)
@@ -429,7 +431,7 @@ describe('CardSlot target feedback (C1)', () => {
     expect(slot.classList.contains('target-beacon')).toBe(false)
   })
 
-  it('a chosen target drops the beacon and gets the chosen class', () => {
+  it('TGT-2: a chosen target drops the beacon and gets the chosen class', () => {
     setState({ feedback: choice(true) })
     const slot = render(<CardSlot card={target} isTarget isChosen />).container.querySelector('.card-slot')!
     expect(slot.classList.contains('chosen')).toBe(true)
@@ -437,7 +439,7 @@ describe('CardSlot target feedback (C1)', () => {
     expect(slot.classList.contains('target-optional')).toBe(false)
   })
 
-  it('a click on a required target stops the beacon while the echo is pending', () => {
+  it('TGT-2, TGT-3: a click on a required target stops the beacon while the echo is pending', () => {
     setState({ feedback: choice(true) })
     const view = render(<CardSlot card={target} isTarget onClick={vi.fn()} />)
     const slot = view.container.querySelector('.card-slot')!
@@ -447,7 +449,7 @@ describe('CardSlot target feedback (C1)', () => {
     expect(slot.classList.contains('target-beacon')).toBe(false)
   })
 
-  it('a target without a GAME_TARGET prompt counts as required', () => {
+  it('TGT-2: a target without a GAME_TARGET prompt counts as required', () => {
     const slot = render(<CardSlot card={target} isTarget />).container.querySelector('.card-slot')!
     expect(slot.classList.contains('target-beacon')).toBe(true)
   })
@@ -500,7 +502,7 @@ describe('CardSlot acuse optimista (plan4 §5.4)', () => {
     expect(view.container.querySelector('.card-slot')!.className).not.toContain('casting-press')
   })
 
-  it('pinta is-chosen-pending al elegir objetivo, no reenvía el mismo target y reconcilia con isChosen', () => {
+  it('TGT-3: marks is-chosen-pending on a target click, does not resend the same target and reconciles with isChosen', () => {
     const onClick = vi.fn()
     const card = makeSlotCard('ack-2')
     const view = render(<CardSlot card={card} isTarget onClick={onClick} />)
@@ -779,7 +781,7 @@ describe('CardSlot sicknessStyle (issue #12)', () => {
     // Geometry is not measured here: jsdom returns zero rects. The "covers the
     // whole card" contract lives in `cardOverlayCss.test.ts` (`inset: 0`) and was
     // checked in a real browser (elementFromPoint returns the card).
-    expect(veil.getAttribute('aria-hidden')).toBe('true')
+    expect(veil.querySelector('.sickness-veil-icon')?.getAttribute('aria-label')).toContain('Enfermedad de invocación')
     expect(veil.querySelector('svg')).not.toBeNull()
   })
 
@@ -835,105 +837,227 @@ describe('CardSlot ptBadgeMode con base desconocida', () => {
   })
 })
 
-// Los timers y suscripciones del vuelo/entrada siguen vivos cuando el slot se va. Si disparan
-// después del desmontaje, el dispatch entra en react-dom, que resuelve la prioridad leyendo
-// `window.event`: con jsdom ya desmontado eso es `ReferenceError: window is not defined` y vitest
-// lo cuenta como error no capturado — la run de cobertura moría con 421/421 ficheros y 4129/4129
-// tests verdes. Estos tests reproducen ese estado exacto: desmontar primero, tirar el global para
-// que cualquier dispatch reviente, y después soltar el aterrizaje y los timers. Verdes significan
-// "no se despachó nada", no "el error se tragó".
-describe('CardSlot: nada se despacha después del desmontaje', () => {
-  const realRect = Element.prototype.getBoundingClientRect
+describe('CardSlot keywordIcons', () => {
+  const beast = (rules: string[]) =>
+    ({ id: 'kw1', name: 'Keyword Beast', cardTypes: ['Creature'], power: '4', toughness: '4', rules }) as unknown as PermanentView
 
-  const rectAt = (left: number, top: number): DOMRect =>
-    ({ x: left, y: top, width: 100, height: 140, left, top, right: left + 100, bottom: top + 140, toJSON: () => ({}) }) as DOMRect
-
-  const flightCard = (id: string) =>
-    ({ id, name: 'Grizzly Bears', cardTypes: ['Creature'], power: '2', toughness: '2' }) as unknown as PermanentView
-
-  const withoutWindow = (run: () => void) => {
-    const saved = (globalThis as { window?: Window }).window
-    delete (globalThis as { window?: Window }).window
+  const withSet = (set: 'coins' | 'outline' | 'emoji', card: PermanentView) => {
+    setSetting('keywordIcons', set)
     try {
-      expect(run).not.toThrow()
+      return render(<CardSlot card={card} showPt />)
     } finally {
-      Object.defineProperty(globalThis, 'window', { configurable: true, enumerable: true, writable: true, value: saved })
+      setSetting('keywordIcons', 'coins')
     }
   }
 
-  /** Monta un slot que arranca un vuelo real (hay posición previa en otra zona). */
-  const mountFlying = (id: string) => {
-    vi.mocked(getPreviousCardPosition).mockReturnValue(rectAt(400, 300))
-    const view = render(<CardSlot card={flightCard(id)} />)
-    const slot = view.container.querySelector('.card-slot')!
-    expect(slot.classList.contains('flight-hidden'), 'el vuelo debe arrancar ocultando la carta real').toBe(true)
-    const flightId = getActiveFlights().find((f) => f.cardId === id)?.flightId
-    expect(flightId, 'el fixture debe dejar un vuelo activo').toBeTruthy()
-    return { view, flightId: flightId! }
-  }
-
-  beforeEach(() => {
-    vi.useFakeTimers()
-    clearFlights()
-    Element.prototype.getBoundingClientRect = () => rectAt(8, 8)
+  it('coins (default): draws the seven keywords as solid glyphs instead of emoji', () => {
+    const { container } = withSet('coins', beast(['Flying, deathtouch, lifelink, haste']))
+    const badges = [...container.querySelectorAll('.keyword-badge')]
+    expect(badges).toHaveLength(4)
+    for (const b of badges) {
+      expect(b.classList.contains('icons-coins')).toBe(true)
+      expect(b.querySelector('svg')).not.toBeNull()
+    }
+    expect(container.querySelector('.keyword-badge.kw-flying')).not.toBeNull()
   })
 
-  afterEach(() => {
-    Element.prototype.getBoundingClientRect = realRect
-    vi.mocked(getPreviousCardPosition).mockReturnValue(null)
-    clearFlights()
-    vi.useRealTimers()
+  it('outline: switches the same badges to the line set', () => {
+    const { container } = withSet('outline', beast(['Trample, hexproof, indestructible']))
+    const badges = [...container.querySelectorAll('.keyword-badge')]
+    expect(badges).toHaveLength(3)
+    for (const b of badges) expect(b.classList.contains('icons-outline')).toBe(true)
   })
 
-  it('suelta el aterrizaje del vuelo: ni el callback ni el backstop despachan tras el desmontaje', () => {
-    const { view, flightId } = mountFlying('flight-unmount-1')
-    view.unmount()
+  it('draws a glyph for every badge keyword and never an emoji', () => {
+    const { container } = withSet('outline', beast(['Menace, shadow, ward {2}']))
+    const badges = [...container.querySelectorAll('.keyword-badge')]
+    expect(badges.length).toBeGreaterThanOrEqual(2)
+    for (const b of badges) {
+      expect(b.classList.contains('is-glyph')).toBe(true)
+      expect(b.querySelector('svg')).not.toBeNull()
+    }
+  })
 
-    withoutWindow(() => {
-      markFlightLanded(flightId)
-      // Los backstops del vuelo (340 + 120 / 340 + 240) también disparan `land()`.
-      vi.advanceTimersByTime(800)
+  it('emoji: shows the keyword emoji instead of a glyph', () => {
+    const { container } = withSet('emoji', beast(['Flying, menace']))
+    const badges = [...container.querySelectorAll('.keyword-badge')]
+    expect(badges).toHaveLength(2)
+    for (const b of badges) {
+      expect(b.classList.contains('icons-emoji')).toBe(true)
+      expect(b.querySelector('svg')).toBeNull()
+      expect(b.querySelector('.kw-coin-emoji')).not.toBeNull()
+    }
+    const flyingEmoji = MTG_KEYWORDS.find((k) => k.id === 'flying')?.icon
+    expect(flyingEmoji).toBeTruthy()
+    expect(container.querySelector('.keyword-badge.kw-flying .kw-coin-emoji')?.textContent).toBe(flyingEmoji)
+  })
+
+  it('shows one badge when the server icon and the rules both say Flying', () => {
+    const card = { ...beast(['Flying']), cardIcons: [{ cardIconType: 'ABILITY_FLYING', text: '', hint: 'Flying' }] } as unknown as PermanentView
+    const { container } = render(<CardSlot card={card} showPt />)
+    expect(container.querySelectorAll('.keyword-badge.kw-flying')).toHaveLength(1)
+    expect(container.querySelector('.card-icon.ability')).toBeNull()
+  })
+
+  it('draws mutate as a glyph badge with its own tooltip instead of a separate mutated badge', () => {
+    const card = { ...beast(['Flying']), mutated: true } as unknown as PermanentView
+    const { container } = render(<CardSlot card={card} showPt />)
+    const badge = container.querySelector('.keyword-badge.mutated-badge') as HTMLElement
+    expect(badge).not.toBeNull()
+    expect(badge.querySelector('svg')).not.toBeNull()
+    expect(container.querySelectorAll('.mutated-badge')).toHaveLength(1)
+    fireEvent.pointerEnter(badge)
+    const title = document.querySelector('.badge-tip-title')?.textContent
+    fireEvent.pointerLeave(badge)
+    expect(title).toMatch(/Mut/)
+  })
+
+  it('shows a tooltip with the keyword name and rules summary on hover', () => {
+    const { container } = render(<CardSlot card={beast(['Flying'])} showPt />)
+    const badge = container.querySelector('.keyword-badge.kw-flying') as HTMLElement
+    fireEvent.pointerEnter(badge)
+    const tip = document.querySelector('.badge-tip')
+    expect(tip).not.toBeNull()
+    expect(tip?.querySelector('.badge-tip-title')?.textContent).toBeTruthy()
+    fireEvent.pointerLeave(badge)
+    expect(document.querySelector('.badge-tip')).toBeNull()
+  })
+})
+
+describe('CardSlot designation gained', () => {
+  const NOT_MONSTROUS = "ICON_BAD{this} isn't monstrous"
+  const MONSTROUS = 'ICON_GOOD{this} is monstrous'
+  const SUSPECTED = "Suspected (has menace and can't block)"
+  const card = (rules: string[]) =>
+    ({ id: 'g1', name: 'Polukranos, World Eater', cardTypes: ['Creature'], rules }) as unknown as PermanentView
+
+  it('does not animate a designation on the first render', () => {
+    const { container } = render(<CardSlot card={card(['Trample', MONSTROUS])} />)
+    const badge = container.querySelector('.designation-badge.is-monstrous')
+    expect(badge).not.toBeNull()
+    expect(badge?.classList.contains('designation-gained')).toBe(false)
+    expect(container.querySelector('.card-slot')?.classList.contains('fx-designation-swell')).toBe(false)
+  })
+
+  it('pops and swells when a card becomes monstrous', () => {
+    const { container, rerender } = render(<CardSlot card={card(['Trample', NOT_MONSTROUS])} />)
+    rerender(<CardSlot card={card(['Trample', MONSTROUS])} />)
+    const badge = container.querySelector('.designation-badge.is-monstrous')
+    expect(badge?.classList.contains('designation-gained')).toBe(true)
+    expect(badge?.classList.contains('designation-gained--monstrous')).toBe(true)
+    expect(container.querySelector('.card-slot')?.classList.contains('fx-designation-swell')).toBe(true)
+  })
+
+  it('pops a newly added suspected badge without swelling', () => {
+    const { container, rerender } = render(<CardSlot card={card(['Deathtouch'])} />)
+    rerender(<CardSlot card={card(['Deathtouch', SUSPECTED])} />)
+    const badge = container.querySelector('.designation-badge.is-suspected')
+    expect(badge?.classList.contains('designation-gained--suspected')).toBe(true)
+    expect(container.querySelector('.card-slot')?.classList.contains('fx-designation-swell')).toBe(false)
+  })
+})
+
+describe('CardSlot keyword aura', () => {
+  const creature = (over: Record<string, unknown> = {}) =>
+    ({
+      id: 'ka1',
+      name: 'Aura Beast',
+      cardTypes: ['Creature'],
+      power: '3',
+      toughness: '3',
+      rules: ['Flying, trample'],
+      ...over,
+    }) as unknown as PermanentView
+
+  it('draws the aura of the main keyword on a battlefield permanent', () => {
+    const { container } = render(<CardSlot card={creature()} keywordAura />)
+    expect(container.querySelectorAll('.kw-aura.kw-aura--flying[data-kw-aura="flying"]')).toHaveLength(1)
+  })
+
+  it('draws no aura unless the battlefield asks for one', () => {
+    const { container } = render(<CardSlot card={creature()} />)
+    expect(container.querySelector('.kw-aura')).toBeNull()
+  })
+
+  it('draws no aura when the setting is off, and marks it vivid when set to vivid', () => {
+    setSetting('keywordAura', 'off')
+    try {
+      const off = render(<CardSlot card={creature()} keywordAura />)
+      expect(off.container.querySelector('.kw-aura')).toBeNull()
+      off.unmount()
+    } finally {
+      setSetting('keywordAura', 'subtle')
+    }
+    setSetting('keywordAura', 'vivid')
+    try {
+      const vivid = render(<CardSlot card={creature()} keywordAura />)
+      expect(vivid.container.querySelector('.kw-aura.is-vivid')).not.toBeNull()
+    } finally {
+      setSetting('keywordAura', 'subtle')
+    }
+  })
+
+  it('honours a per-demo override of the setting', () => {
+    const { container } = render(<CardSlot card={creature()} keywordAura demo={{ artUrl: null, keywordAura: 'off' }} />)
+    expect(container.querySelector('.kw-aura')).toBeNull()
+  })
+
+  it('picks the highest-priority aura keyword', () => {
+    const { container } = render(<CardSlot card={creature({ rules: ['Hexproof, indestructible'] })} keywordAura />)
+    expect(container.querySelector('[data-kw-aura]')?.getAttribute('data-kw-aura')).toBe('indestructible')
+  })
+
+  it('draws the indestructible aura even when it is beyond the visible badge cap', () => {
+    const icon = (cardIconType: string) => ({ cardIconType, text: '', hint: cardIconType })
+    const card = creature({
+      rules: ['Indestructible'],
+      cardIcons: [
+        icon('ABILITY_FLYING'),
+        icon('ABILITY_FIRST_STRIKE'),
+        icon('ABILITY_VIGILANCE'),
+        icon('ABILITY_REACH'),
+        icon('ABILITY_DEFENDER'),
+      ],
     })
-
-    expect(vi.getTimerCount(), 'el desmontaje no debe dejar ni el timer de 180 ms ni backstops').toBe(0)
+    const { container } = render(<CardSlot card={card} keywordAura />)
+    expect(container.querySelectorAll('.keyword-badge:not(.keyword-badge-more)')).toHaveLength(5)
+    expect(container.querySelector('.keyword-badge-more')?.textContent).toBe('+1')
+    expect(container.querySelector('[data-kw-aura]')?.getAttribute('data-kw-aura')).toBe('indestructible')
   })
 
-  it('cancela el timer de 180 ms del aterrizaje al desmontar', () => {
-    const { view, flightId } = mountFlying('flight-unmount-2')
-    act(() => { markFlightLanded(flightId) })
-    const slot = view.container.querySelector('.card-slot')!
-    expect(slot.classList.contains('flight-land'), 'el vuelo debe quedar aterrizando antes del desmontaje').toBe(true)
-
-    view.unmount()
-    withoutWindow(() => vi.advanceTimersByTime(1000))
-
-    expect(vi.getTimerCount(), 'el timer de 180 ms debe morir con el slot').toBe(0)
+  it('draws no aura on a face-down card', () => {
+    const { container } = render(<CardSlot card={creature({ faceDown: true })} keywordAura faceDown />)
+    expect(container.querySelector('.kw-aura')).toBeNull()
   })
 
-  it('cancela el timer de 250 ms de la animación de entrada al desmontar', () => {
-    // Sin posición previa el slot entra con la animación de 250 ms.
-    const view = render(<CardSlot card={flightCard('enter-unmount-1')} />)
-    expect(view.container.querySelector('.card-slot')!.classList.contains('entering')).toBe(true)
-    expect(vi.getTimerCount(), 'la entrada debe dejar su timer armado').toBe(1)
-
-    view.unmount()
-    expect(vi.getTimerCount(), 'el desmontaje debe cancelarlo').toBe(0)
+  it('does not pop a keyword the card already has on its first render', () => {
+    const { container } = render(<CardSlot card={creature()} keywordAura />)
+    expect(container.querySelector('.kw-coin.kw-flying')?.classList.contains('kw-gained')).toBe(false)
+    expect(container.querySelector('.kw-aura-flare')).toBeNull()
   })
 
-  it('el vuelo en curso sobrevive al doble montaje de StrictMode', () => {
-    vi.mocked(getPreviousCardPosition).mockReturnValue(rectAt(400, 300))
-    const view = render(
-      <StrictMode>
-        <CardSlot card={flightCard('flight-strict-1')} />
-      </StrictMode>,
-    )
-    const slot = view.container.querySelector('.card-slot')!
-    expect(slot.classList.contains('flight-hidden'), 'el vuelo debe seguir ocultando la carta tras el remontaje').toBe(true)
+  it('pops the gained coin and flares the aura when a card gains flying', () => {
+    const { container, rerender } = render(<CardSlot card={creature({ rules: [] })} keywordAura />)
+    expect(container.querySelector('.kw-aura')).toBeNull()
+    rerender(<CardSlot card={creature({ rules: ['Flying'] })} keywordAura />)
+    expect(container.querySelector('.kw-coin.kw-flying')?.classList.contains('kw-gained')).toBe(true)
+    expect(container.querySelector('.kw-aura-flare.kw-aura-flare--flying')).not.toBeNull()
+  })
+})
 
-    const flightId = getActiveFlights().find((f) => f.cardId === 'flight-strict-1')?.flightId
-    expect(flightId, 'StrictMode no debe duplicar ni perder el vuelo').toBeTruthy()
-    act(() => { markFlightLanded(flightId!) })
-
-    expect(slot.classList.contains('flight-land'), 'el aterrizaje debe seguir enganchado').toBe(true)
+describe('CardSlot keyword overflow', () => {
+  it('counts every keyword past the five badges shown in the +N badge', () => {
+    const icons = ['ABILITY_FLYING', 'ABILITY_DEATHTOUCH', 'ABILITY_LIFELINK', 'ABILITY_DOUBLE_STRIKE', 'ABILITY_FIRST_STRIKE', 'ABILITY_TRAMPLE', 'ABILITY_HEXPROOF']
+    const card = {
+      id: 'k7',
+      name: 'Many Keywords',
+      cardTypes: ['Creature'],
+      power: '2',
+      toughness: '2',
+      cardIcons: icons.map((cardIconType) => ({ cardIconType, hint: cardIconType })),
+    } as unknown as PermanentView
+    const { container } = render(<CardSlot card={card} />)
+    expect(container.querySelectorAll('.keyword-badge:not(.keyword-badge-more)')).toHaveLength(5)
+    expect(container.querySelector('.keyword-badge-more')?.textContent).toBe('+2')
   })
 })

@@ -30,7 +30,6 @@ export interface Capabilities {
   llm: boolean
   p1: boolean
   replayScrubber: boolean
-  replaySidecar: boolean
   serverVersion: string
   playerTypes: string[]
 }
@@ -49,7 +48,6 @@ export function parseCapabilities(data: unknown): Capabilities | null {
     typeof c.llm !== 'boolean' ||
     typeof c.p1 !== 'boolean' ||
     typeof c.replayScrubber !== 'boolean' ||
-    typeof c.replaySidecar !== 'boolean' ||
     typeof c.serverVersion !== 'string'
   ) {
     return null
@@ -61,7 +59,6 @@ export function parseCapabilities(data: unknown): Capabilities | null {
     llm: c.llm,
     p1: c.p1,
     replayScrubber: c.replayScrubber,
-    replaySidecar: c.replaySidecar,
     serverVersion: c.serverVersion,
     playerTypes,
   }

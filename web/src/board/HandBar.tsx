@@ -8,6 +8,8 @@ import {
   computeHandHoverScale,
   computeHandSideReserve,
   computeCostPipSize,
+  handLandsGap,
+  handRestHeight,
   handRestStripWidth,
   type HandSideReserve,
   HAND_ARC_PLAYABLE_RISE_PX,
@@ -26,7 +28,9 @@ import './drawSlide.css'
 
 const HAND_DRAG_THRESHOLD_PX = 8
 /** Side panels the hand must not cover: the bottom-left player panel (its mana pool row) and the command wheel. */
-const HAND_SIDE_PANELS = '.pz-bottom-row, [data-testid="game-dock"]'
+const HAND_SIDE_PANELS = '.pz-bottom-row, [data-testid="game-dock"], .spotlight-panel'
+const SCALED_COPY = '.spotlight-copy'
+const SPOTLIGHT_MAIN_ROW = '.spotlight-main .pz-bottom-row'
 import './targetZone.css'
 
 /** Printed mana cost as bubbles over the card's top edge (split cards show
@@ -139,7 +143,25 @@ export default function HandBar({
   const [gap, setGap] = useState(0)
   const [sideReserve, setSideReserve] = useState<HandSideReserve>({ left: 0, right: 0 })
   const [hoverScale, setHoverScale] = useState(1.5)
+  const [viewportH, setViewportH] = useState<number | null>(null)
   const arcEntries = useMemo(() => computeHandArc(entries.length, cardW), [entries.length, cardW])
+  const restH = handRestHeight(cardW, arcEntries.map((arc) => ({ rot: arc.rot, rise: arc.rise + HAND_ARC_PLAYABLE_RISE_PX })), 0)
+  const reserveScopeRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (restH === 0) {
+      reserveScopeRef.current?.style.removeProperty('--hand-reserve')
+      return
+    }
+    const el = zoneRef.current
+    const scope = el?.closest<HTMLElement>('.board-wrap')
+    if (!el || !scope || viewportH === null) return
+    reserveScopeRef.current = scope
+    const paddingBottom = parseFloat(getComputedStyle(el).paddingBottom) || 0
+    scope.style.setProperty('--hand-reserve', `${Math.ceil(restH + paddingBottom) + handLandsGap(viewportH)}px`)
+  }, [restH, viewportH])
+
+  useEffect(() => () => { reserveScopeRef.current?.style.removeProperty('--hand-reserve') }, [])
 
   useEffect(() => {
     const el = zoneRef.current
@@ -152,6 +174,7 @@ export default function HandBar({
       if (hostRect.width <= 0) return
       const barRect = el.getBoundingClientRect()
       const panels = Array.from(scope.querySelectorAll<HTMLElement>(HAND_SIDE_PANELS))
+        .filter((panel) => !panel.closest(SCALED_COPY) && !panel.matches(SPOTLIGHT_MAIN_ROW))
         .map((panel) => panel.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.top < barRect.bottom && r.bottom > barRect.top)
       const reserve = computeHandSideReserve({ left: hostRect.left, right: hostRect.right }, panels)
@@ -162,13 +185,16 @@ export default function HandBar({
       setCardW(sizing.cardW)
       setGap(sizing.gap)
       setHoverScale(computeHandHoverScale(sizing.cardW, window.innerHeight))
+      setViewportH(window.innerHeight)
     }
 
     measure()
     window.addEventListener('resize', measure)
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
     ro?.observe(host)
-    scope.querySelectorAll(HAND_SIDE_PANELS).forEach((panel) => ro?.observe(panel))
+    scope.querySelectorAll<HTMLElement>(HAND_SIDE_PANELS).forEach((panel) => {
+      if (!panel.closest(SCALED_COPY)) ro?.observe(panel)
+    })
     const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(measure)
     mo?.observe(scope, { childList: true })
     return () => {
@@ -220,6 +246,8 @@ export default function HandBar({
             style={{ '--rot': `${arc.rot}deg`, '--rise': `${rise}px` } as React.CSSProperties}
             onMouseEnter={onHover ? (e) => onHover(card, e.currentTarget.getBoundingClientRect()) : undefined}
             onMouseLeave={onHover ? () => onHover(null) : undefined}
+            onFocus={onHover ? (e) => onHover(card, e.currentTarget.getBoundingClientRect()) : undefined}
+            onBlur={onHover ? () => onHover(null) : undefined}
             onPointerDown={(e) => {
               if (e.button !== 0 || entries.length < 2) return
               dragRef.current = { id, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, active: false }

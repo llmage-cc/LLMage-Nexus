@@ -38,7 +38,6 @@ function seedReplay(overrides: Record<string, unknown> = {}, capabilities: Parti
       llm: true,
       p1: false,
       replayScrubber: true,
-      replaySidecar: true,
       serverVersion: 'x',
       playerTypes: [],
       ...capabilities,

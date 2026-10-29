@@ -102,17 +102,15 @@ For tests, `sceneBridge` publishes a compact description of the board on `window
 
 Prompts take a separate path from board rendering. `FeedbackDialog` parses each interaction frame into a typed feedback record, and the per-mode components (`AskBar`, `ManaBar`, `TargetBar`, `CombatBar`, `GenericDialog`) render the controls for that kind of question. Adding support for a new server prompt means teaching the parser and one mode component, not editing the board.
 
-## Fake server, recorded frames and demo mode
+## Fake server and recorded frames
 
-The web client is developed and tested without Java. A fixture server implements the same WebSocket contract as the proxy, answers the same actions and emits the same event envelopes, driven by declarative scenarios. The Node `FakeServer` and the browser `DemoSocket` share one core, so a scenario behaves identically in a Playwright test and in the demo build.
+The web client is developed and tested without Java. A fixture server implements the same WebSocket contract as the proxy, answers the same actions and emits the same event envelopes, driven by declarative scenarios. The scenario state machine lives in a transport-free core (`web/fixtures/fakeCore.ts`) and the Node wrapper in `fake.ts` adds the `ws` transport, so a scenario behaves identically in a Playwright test and in a recorded session.
 
 Three layers keep that substitute honest:
 
 - The contract schema describes every serializable view field, and the generated TypeScript types come from it.
 - Runtime frames are validated with generated zod schemas, so a fake frame or a recorded frame cannot drift silently.
 - Real frames captured from a live game are committed as fixtures, validated against the schema and replayed through the fake server.
-
-Demo mode is a separate build (`npm run build:demo`) in which the WebSocket constructor is replaced by the in-browser fake socket, a demo session and starter decks are seeded, and a guided tour runs over scripted scenarios. It is a showcase and a UI test vehicle, not a way to play a real game: no proxy and no server are involved.
 
 ## Internationalization
 

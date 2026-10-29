@@ -14,7 +14,7 @@ import type { ReplayState } from '../state/slices/replay'
 vi.mock('./llmTranscript', () => ({ downloadLlmTranscript: vi.fn(() => true) }))
 import { downloadLlmTranscript } from './llmTranscript'
 
-const CAPS = { llm: true, p1: false, replayScrubber: true, replaySidecar: true, serverVersion: 'x', playerTypes: [] }
+const CAPS = { llm: true, p1: false, replayScrubber: true, serverVersion: 'x', playerTypes: [] }
 
 function conv(playerName: string, extra: Partial<LLMConversationView> = {}): LLMConversationView {
   return {

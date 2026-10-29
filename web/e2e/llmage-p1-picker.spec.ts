@@ -6,7 +6,7 @@ import { withFakeServer } from './support/fake-backend'
 import { llmageScenario } from '../fixtures/scenarios/llmageGate'
 import { STOCK_FAKE_CAPABILITIES } from '../fixtures/fake'
 import { gotoLogin } from './support/proxy-config'
-import { dismissSetupWizard, pickFormatOption } from './support/start-game'
+import { dismissSetupWizard, openCreateDialog, pickFormatOption } from './support/start-game'
 
 /**
  * COMPUTER_P1 training-deck picker E2E.
@@ -44,7 +44,7 @@ async function openSeatsStep(page: Page, username: string, deckType?: string): P
   await page.getByRole('button', { name: /Conectar|Connect/i }).click()
   await expect(page.getByRole('heading', { name: /XMage Nexus|Lobby/i })).toBeVisible({ timeout: 25_000 })
 
-  await page.getByRole('button', { name: /Nueva/i }).first().click()
+  await openCreateDialog(page)
   await expect(page.getByRole('heading', { name: /Nueva mesa|Crear Mesa/i })).toBeVisible()
   if (deckType) await pickFormatOption(page, 'format-deck-type', deckType)
   await page.locator('button.wizard-step', { hasText: /Multijugador/i }).click()

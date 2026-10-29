@@ -10,7 +10,7 @@ import AvatarImage from './AvatarImage'
 import PingBadge from './PingBadge'
 import RankBadge from './RankBadge'
 import Icon from '../ui/Icon'
-import { useTranslation } from '../i18n'
+import { useTranslation, plural } from '../i18n'
 import type { LobbyTab } from './lobbyUtils'
 
 interface Props {
@@ -27,16 +27,15 @@ interface Props {
   tableCount: number
   activeTableCount?: number
   onGoToActiveTable?: () => void
-  onCreate: () => void
-  onCreateTournament: () => void
   onOpenAbout: () => void
+  onOpenWiki: () => void
   hasNews: boolean
 }
 
 export default function LobbyHeader({
   conn, myUser, onlineCount, confirmDisconnect, onConfirmDisconnect,
   onOpenSettings, onOpenReport, onOpenProfile, activeTab, onTabChange,
-  tableCount, activeTableCount = 0, onGoToActiveTable, onCreate, onCreateTournament, onOpenAbout, hasNews,
+  tableCount, activeTableCount = 0, onGoToActiveTable, onOpenAbout, onOpenWiki, hasNews,
 }: Props) {
   const { t, lang } = useTranslation()
   const navRef = useRef<HTMLElement>(null)
@@ -71,38 +70,66 @@ export default function LobbyHeader({
           <h1 className="lobby-main-heading">XMage Nexus</h1>
           <span className="conn-info">
             <span className="conn-status-dot" />
-            {conn?.serverHost}:{conn?.port} · {onlineCount} {t('lobby', onlineCount === 1 ? 'online_count_one' : 'online_count')}
+            <span className="conn-info-text">
+              {conn?.serverHost}:{conn?.port} · {onlineCount} {plural('lobby', 'online_count', onlineCount)}
+            </span>
           </span>
         </div>
       </div>
 
-      <nav className="lobby-top-nav" aria-label="Main navigation" ref={navRef}>
-        {indicator && (
-          <span
-            className="top-nav-indicator"
-            aria-hidden="true"
-            style={{ transform: `translate(${indicator.x}px, ${indicator.y}px)`, width: indicator.w, height: indicator.h }}
-            data-testid="top-nav-indicator"
-          />
-        )}
-        <button
-          type="button"
-          className="top-nav-btn top-nav-create"
-          onClick={onCreate}
-          title={t('lobby.nav_new')}
-        >
-          <Icon name="plus" size={14} />
-          <span>{t('lobby.nav_new')}</span>
-        </button>
-        <Button
-          variant="ghost"
-          className="top-nav-btn"
-          icon="trophy"
-          onClick={onCreateTournament}
-          title={t('lobby.nav_new_tournament')}
-        >
-          <span>{t('lobby.nav_new_tournament')}</span>
-        </Button>
+      <div className="lobby-top-center">
+        <nav className="lobby-top-nav" aria-label={t('lobby', 'nav_aria_main')} ref={navRef}>
+          {indicator && (
+            <span
+              className="top-nav-indicator"
+              aria-hidden="true"
+              style={{ transform: `translate(${indicator.x}px, ${indicator.y}px)`, width: indicator.w, height: indicator.h }}
+              data-testid="top-nav-indicator"
+            />
+          )}
+          <button
+            type="button"
+            className={`top-nav-btn ${activeTab === 'tables' ? 'active' : ''}`}
+            onClick={() => onTabChange('tables')}
+            title={`${t('lobby.nav_tables')} (${tableCount})`}
+          >
+            <Icon name="swords" size={14} />
+            <span>{t('lobby.nav_tables')}</span>
+            {tableCount > 0 && <span className="top-nav-count">{tableCount}</span>}
+          </button>
+          <button
+            type="button"
+            className={`top-nav-btn ${activeTab === 'decks' ? 'active' : ''}`}
+            onClick={() => onTabChange('decks')}
+            title={t('lobby.nav_decks')}
+          >
+            <Icon name="layers" size={14} />
+            <span>{t('lobby.nav_decks')}</span>
+          </button>
+          <button
+            type="button"
+            className={`top-nav-btn ${activeTab === 'matches' ? 'active' : ''}`}
+            onClick={() => onTabChange('matches')}
+            title={t('lobby.nav_history')}
+            data-testid="top-nav-matches"
+          >
+            <Icon name="scrollText" size={14} />
+            <span>{t('lobby.nav_history')}</span>
+          </button>
+          <button
+            type="button"
+            className={`top-nav-btn ${activeTab === 'ranking' ? 'active' : ''}`}
+            onClick={() => onTabChange('ranking')}
+            title={t('lobby.nav_ranking')}
+            data-testid="top-nav-ranking"
+          >
+            <Icon name="trophy" size={14} />
+            <span>{t('lobby.nav_ranking')}</span>
+          </button>
+        </nav>
+      </div>
+
+      <div className="lobby-user-actions">
         {activeTableCount > 0 && (
           <button
             type="button"
@@ -112,54 +139,16 @@ export default function LobbyHeader({
           >
             <span className="top-nav-active-pulse" />
             <Icon name="chair" size={14} />
-            <span>{t('lobby', 'active_table_header_btn')}{activeTableCount > 1 ? ` (${activeTableCount})` : ''}</span>
+            <span className="top-nav-active-label">{t('lobby', 'active_table_header_btn')}{activeTableCount > 1 ? ` (${activeTableCount})` : ''}</span>
           </button>
         )}
         <button
           type="button"
-          className={`top-nav-btn ${activeTab === 'tables' ? 'active' : ''}`}
-          onClick={() => onTabChange('tables')}
-          title={`${t('lobby.nav_tables')} (${tableCount})`}
-        >
-          <Icon name="swords" size={14} />
-          <span>{t('lobby.nav_tables')}{tableCount > 0 ? ` (${tableCount})` : ''}</span>
-        </button>
-        <button
-          type="button"
-          className={`top-nav-btn ${activeTab === 'decks' ? 'active' : ''}`}
-          onClick={() => onTabChange('decks')}
-          title={t('lobby.nav_decks')}
-        >
-          <Icon name="layers" size={14} />
-          <span>{t('lobby.nav_decks')}</span>
-        </button>
-        <button
-          type="button"
-          className={`top-nav-btn ${activeTab === 'matches' ? 'active' : ''}`}
-          onClick={() => onTabChange('matches')}
-          title={t('lobby.nav_history')}
-          data-testid="top-nav-matches"
-        >
-          <Icon name="scrollText" size={14} />
-          <span>{t('lobby.nav_history')}</span>
-        </button>
-        <button
-          type="button"
-          className={`top-nav-btn ${activeTab === 'ranking' ? 'active' : ''}`}
-          onClick={() => onTabChange('ranking')}
-          title={t('lobby.nav_ranking')}
-          data-testid="top-nav-ranking"
-        >
-          <Icon name="trophy" size={14} />
-          <span>{t('lobby.nav_ranking')}</span>
-        </button>
-      </nav>
-
-      <div className="lobby-user-actions">
-        <div
           className="lobby-user-badge"
           onClick={() => onOpenProfile(conn?.username ?? '')}
           title={`${t('lobby', 'view_profile_hint')} ${conn?.username ?? ''}`}
+          aria-label={conn?.username}
+          data-testid="open-profile"
         >
           <AvatarImage avatarId={conn?.avatarId ?? 10} username={conn?.username} size="medium" />
           <div className="lobby-user-col">
@@ -169,7 +158,7 @@ export default function LobbyHeader({
             </div>
             <RankBadge elo={myUser?.constructedRating ?? 1500} compact />
           </div>
-        </div>
+        </button>
         <IconButton label={t('common', 'settings')} icon="settings" size="lg"
           className="lobby-appearance-btn"
           onClick={onOpenSettings}
@@ -182,8 +171,14 @@ export default function LobbyHeader({
           className="lobby-more-menu"
           data-testid="lobby-more-menu"
         >
+          <MenuItem icon="trophy" className="lobby-more-ranking" onClick={() => onTabChange('ranking')} data-testid="open-ranking-menu">
+            {t('lobby.nav_ranking')}
+          </MenuItem>
           <MenuItem icon="bug" onClick={onOpenReport} data-testid="open-report">
             {t('system', 'report_title')}
+          </MenuItem>
+          <MenuItem icon="bookOpen" onClick={onOpenWiki} data-testid="open-wiki">
+            {t('wiki', 'title')}
           </MenuItem>
           <MenuItem icon="info" onClick={onOpenAbout} data-testid="open-about">
             {t('system', 'about_title')}

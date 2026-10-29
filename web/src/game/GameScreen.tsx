@@ -3,15 +3,18 @@ import { createPortal } from 'react-dom'
 import GameBoard from '../board/GameBoard'
 import PodBoard from '../board/PodBoard'
 import ArenaBoard from '../board/ArenaBoard'
+import SpotlightBoard from '../board/SpotlightBoard'
+import { spotlightActive, useSpotlight } from '../board/spotlight'
 import OpponentSwitcherBar from '../board/OpponentSwitcherBar'
 import { DividerSlotContext } from '../board/BoardShell'
 import TurnOrderRing from '../board/TurnOrderRing'
+import { liveOpponentIds, useSeatFocus } from '../board/seatFocus'
 import * as cmds from '../net/commands'
 import RewindBar from './RewindBar'
 import MobileSpectator from './MobileSpectator'
 import { useNarrowScreen } from './useNarrowScreen'
 import { useRewind, viewedSnapshot } from './rewind'
-import { isRollbackVoteBlocking, maybeAutoPass, claimPriorityAnswer, priorityAnswerPending, setStoreError, useGame, useSettings, useStore, clearError } from '../state/store'
+import { clearFeedback, getState, isRollbackVoteBlocking, maybeAutoPass, claimPriorityAnswer, priorityAnswerPending, setStoreError, useGame, useSettings, useStore, clearError } from '../state/store'
 import ErrorBanner from '../ui/ErrorBanner'
 import FeedbackDialog from './FeedbackDialog'
 import UserRequestDialog from './UserRequestDialog'
@@ -44,7 +47,16 @@ import { targetsStackObject } from './stackTargeting'
 import CombatArrowsOverlay from '../board/CombatArrowsOverlay'
 import FeedbackOverlay from '../board/FeedbackOverlay'
 import ImpactOverlay from '../board/ImpactOverlay'
+import CoinFlipOverlay from '../board/CoinFlipOverlay'
+import ShuffleOverlay from '../board/ShuffleOverlay'
+import LibraryPeekOverlay from '../board/LibraryPeekOverlay'
+import DiceRollOverlay from '../board/DiceRollOverlay'
+import DesignationOverlay from '../board/DesignationOverlay'
 import ProjectileOverlay from '../board/ProjectileOverlay'
+import HandRevealOverlay from '../board/HandRevealOverlay'
+import { useDisplayedStack } from '../board/stackHold'
+import { useDisplayedGame } from '../board/damageHold'
+import { useGameTransitions } from '../board/gameTransitionEngine'
 import LowLifeVignette from '../board/LowLifeVignette'
 import TurnRecapStrip from './TurnRecapStrip'
 import { useAttentionAlerts } from './attentionAlerts'
@@ -63,7 +75,7 @@ import { crossZonePlayables } from '../board/crossZone'
 import { resolveTargetHits, targetZoneKindOf } from '../board/targetZones'
 import { combatActorsFrom } from '../state/gameUtils'
 import { effectiveBoardLayout } from '../board/boardLayout'
-import { MAX_BOARD_PLAYERS } from '../board/boardShared'
+import { MAX_BOARD_PLAYERS, spectatorHomeSeat } from '../board/boardShared'
 import { useOverlayGutters } from './useOverlayGutters'
 import { useTranslation } from '../i18n'
 import { soundManager } from '../audio/soundManager'
@@ -126,6 +138,11 @@ export default function GameScreen() {
   const game = rewindView?.game ?? liveGame
   const settings = useSettings()
   const gameId = useStore((s) => s.gameId)
+  // Replay mode: a detached historical view whose whole board changes at once on
+  // every step — suppress the transition FX rather than animating each scrub jump.
+  const replayActive = useStore((s) => s.replay != null)
+  useGameTransitions(replayActive ? null : game, gameId)
+  const displayGame = useDisplayedGame(game, gameId, rewindView != null)
   const feedback = useStore((s) => s.feedback)
   const storeError = useStore((s) => s.error)
   const playableIds = useStore((s) => s.playableIds)
@@ -144,7 +161,8 @@ export default function GameScreen() {
   const [handPromptSlot, setHandPromptSlot] = useState<HTMLElement | null>(null)
   const [busy, setBusy] = useState(false)
   const priorityAnswered = useStore(priorityAnswerPending)
-  const stackCount = Object.keys(game?.stack ?? {}).length
+  const displayStack = useDisplayedStack(game, gameId)
+  const stackCount = Object.keys(displayStack).length
   const prevStackCountRef = useRef(0)
 
   useEffect(() => {
@@ -219,7 +237,7 @@ export default function GameScreen() {
     pendingTargetsRef.current.clear()
   }, [game, feedback])
 
-  const stackTargeted = targetsStackObject(game?.stack, targetIds)
+  const stackTargeted = targetsStackObject(displayStack, targetIds)
   useEffect(() => {
     if (!stackTargeted) return
     if (v2) setDeckOpen(true)
@@ -231,11 +249,16 @@ export default function GameScreen() {
     if (pendingTargetsRef.current.has(id)) return
     pendingTargetsRef.current.add(id)
     perfMark('click', 'target', undefined, { id })
+    const answered = getState().feedback
     const result = await cmds.sendPlayerUUID(id, gameId)
     if (!result.ok) {
       pendingTargetsRef.current.delete(id)
       setStoreError(result.error ?? t('errors', 'send_failed_target'))
+      return
     }
+    // PRM-9: the accepted pick clears the prompt it answered. A hand pick (a discard) has no
+    // other clearing event until the next priority pass, so the dialog stayed open meanwhile.
+    if (getState().feedback === answered) clearFeedback()
   }
 
   const onPlayableClick = async (id: string, e?: React.MouseEvent) => {
@@ -277,7 +300,7 @@ export default function GameScreen() {
   }
 
   const boardProps = {
-    game,
+    game: displayGame,
     targetIds,
     chosenTargetIds,
     onTargetClick,
@@ -339,6 +362,7 @@ export default function GameScreen() {
       if (released) released.blur()
       if (released || !isSpaceShortcutBlocked(e.target)) {
         e.preventDefault()
+        if (e.repeat) return
         // No enviar pass a ciegas si hay un diálogo de maná o target abierto
         if (feedback && feedback.mode !== 'combat') return
         if (rollbackBlocking) return
@@ -370,6 +394,7 @@ export default function GameScreen() {
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return
       if (e.key !== CANCEL_SKIP_SHORTCUT && !skipForShortcut(e.key)) return
       e.preventDefault()
+      if (e.repeat) return
       // Sin diálogos modales abiertos (misma guarda que Space)
       if (feedback && feedback.mode !== 'combat') return
       if (rollbackBlocking) return
@@ -410,6 +435,17 @@ export default function GameScreen() {
       : effectiveBoardLayout(settings.boardLayout, settings.boardLayoutManual ?? false, opps.length, totalPlayers)
   const isArenaLayout = effectiveLayout === 'arena'
   const isPodLayout = effectiveLayout === 'pod'
+  const seatLiveIds = liveOpponentIds(game?.players)
+  const seatFocus = useSeatFocus(seatLiveIds, game)
+  const seatPillsClickable = v2 && isArenaLayout && !isSpectator && seatLiveIds.length >= 2
+  const homeId = me?.playerId ?? spectatorHomeSeat(opps)?.playerId
+  const spotlight = useSpotlight(game, homeId, seatLiveIds, isSpectator ? null : combat?.mode ?? null)
+  const spotlightOn = spotlightActive({
+    enabled: settings.boardSpotlight,
+    arenaLayout: isArenaLayout,
+    isSpectator,
+    liveOppCount: seatLiveIds.length,
+  }) && !!spotlight.mainId
 
   useDockOffset(boardWrapRef, [effectiveLayout, isSpectator, !!game, game?.turn, v2])
   const [turnGlow, clearTurnGlow] = useChangeFlag(game?.turn)
@@ -433,8 +469,14 @@ export default function GameScreen() {
   useOverlayGutters(boardWrapRef, v2 && isArenaLayout, `${isSpectator}|${!!game}|${chromeLeft}|${chromeRight}`)
 
   const stripCenter = (
-        isPodLayout || (v2 && isArenaLayout) ? (
-          <TurnOrderRing players={game?.players ?? []} activePlayerId={game?.activePlayerId ?? ''} />
+        isPodLayout || (v2 && isArenaLayout) || spotlightOn ? (
+          <TurnOrderRing
+            players={game?.players ?? []}
+            activePlayerId={game?.activePlayerId ?? ''}
+            onSeatClick={spotlightOn ? spotlight.select : seatPillsClickable ? seatFocus.select : undefined}
+            selfClickable={spotlightOn}
+            focusedId={spotlightOn ? spotlight.mainId : seatPillsClickable ? seatFocus.focusId : null}
+          />
         ) : topOpps.length > 1 ? (
           <OpponentSwitcherBar
             players={game?.players ?? []}
@@ -488,7 +530,7 @@ export default function GameScreen() {
             onClose={() => setDrawerTab(null)}
             stack={
               <StackZone
-                stack={game?.stack ?? null}
+                stack={displayStack}
                 onCardClick={onTargetClick}
                 targetIds={new Set(targetIds)}
                 onResolveClick={onResolveClick}
@@ -545,7 +587,7 @@ export default function GameScreen() {
 
   if (narrowScreen && isSpectator && !fullBoardOnNarrow) {
     return (
-      <div className="game game--mobile-spectator" ref={gameRootRef} style={{ zoom: inverseZoom(settings.uiScale) }}>
+      <div className="game board-surface game--mobile-spectator" ref={gameRootRef} style={{ zoom: inverseZoom(settings.uiScale) }}>
         <MobileSpectator onFullBoard={() => setFullBoardOnNarrow(true)} />
       </div>
     )
@@ -556,7 +598,7 @@ export default function GameScreen() {
       <ChromeActionsContext.Provider value={v2 ? chromeActions : null}>
       <DividerSlotContext.Provider value={setDividerSlot}>
         <div
-          className={`game${v2 ? ' game--v2' : ''}${rewindView ? ' game--rewind' : ''}`}
+          className={`game board-surface${v2 ? ' game--v2' : ''}${rewindView ? ' game--rewind' : ''}`}
           ref={gameRootRef}
           data-rewind={rewindView ? 'true' : undefined}
           style={{ zoom: inverseZoom(settings.uiScale) }}
@@ -592,20 +634,30 @@ export default function GameScreen() {
                 <div className="playmat-layer" data-playmat={playmatId} data-testid="playmat-layer" style={matStyle} aria-hidden="true" />
               )}
               {isArenaLayout ? (
-                <ArenaBoard {...boardProps} />
+                spotlightOn ? (
+                  <SpotlightBoard {...boardProps} homeId={homeId ?? ''} mainId={spotlight.mainId!} onSelectSeat={spotlight.select} />
+                ) : (
+                  <ArenaBoard {...boardProps} />
+                )
               ) : isPodLayout ? (
                 <PodBoard {...boardProps} />
               ) : (
                 <GameBoard {...boardProps} focusedOpponentId={currentOpp?.playerId} />
               )}
-              <LowLifeVignette game={game} />
-              <TurnRecapStrip />
+              <LowLifeVignette game={displayGame} />
+              {settings.turnRecap && <TurnRecapStrip />}
               <FeedbackOverlay />
               <ImpactOverlay />
+              <CoinFlipOverlay />
+              <ShuffleOverlay />
+              <LibraryPeekOverlay />
+              <DiceRollOverlay />
+              <DesignationOverlay />
               <ProjectileOverlay />
+              <HandRevealOverlay />
               {v2 && stackCount > 0 && (
                 <StackDeck
-                  stack={game?.stack ?? null}
+                  stack={displayStack}
                   open={deckOpen}
                   onOpenChange={setDeckOpen}
                   onCardClick={onTargetClick}
@@ -626,6 +678,7 @@ export default function GameScreen() {
                   onClose={() => setSidePanelTab(null)}
                   hasCommanders={hasCommanders}
                   hasActiveMechanics={hasActiveMechanics}
+                  mechanicsCount={mechanicsCount}
                 />
               )}
               <GameDock

@@ -38,10 +38,19 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
-/** Mismo criterio de caras que `artPreferences.ts`: "A // B" → ["a", "b"]. */
-function faceKeys(cardName: string): string[] {
+const FACE_KEYS_MAX = 20_000
+const faceKeysCache = new Map<string, readonly string[]>()
+
+/** Mismo criterio de caras que `artPreferences.ts`: "A // B" → ["a", "b"].
+ *  Memoized by exact input; the whole cache is dropped once it passes its bound. */
+function faceKeys(cardName: string): readonly string[] {
+  const cached = faceKeysCache.get(cardName)
+  if (cached) return cached
   const parts = cardName.split(' // ').map((p) => p.trim().toLowerCase()).filter(Boolean)
-  return parts.length > 0 ? [...new Set(parts)] : []
+  const keys: readonly string[] = parts.length > 0 ? [...new Set(parts)] : []
+  if (faceKeysCache.size >= FACE_KEYS_MAX) faceKeysCache.clear()
+  faceKeysCache.set(cardName, keys)
+  return keys
 }
 
 /**
@@ -218,5 +227,6 @@ export function resetCustomCardArtCache(): void {
   memory.clear()
   displayNames.clear()
   inflight.clear()
+  faceKeysCache.clear()
   emit()
 }

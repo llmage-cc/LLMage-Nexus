@@ -28,30 +28,28 @@ final class ServerCapabilities {
     final boolean llm;
     final boolean p1;
     final boolean replayScrubber;
-    final boolean replaySidecar;
     final String serverVersion;
     final List<String> playerTypes;
 
-    private ServerCapabilities(boolean llm, boolean p1, boolean replayScrubber, boolean replaySidecar,
+    private ServerCapabilities(boolean llm, boolean p1, boolean replayScrubber,
                                 String serverVersion, List<String> playerTypes) {
         this.llm = llm;
         this.p1 = p1;
         this.replayScrubber = replayScrubber;
-        this.replaySidecar = replaySidecar;
         this.serverVersion = serverVersion;
         this.playerTypes = playerTypes;
     }
 
     /** Test seam: build explicit capabilities without a live session. */
-    static ServerCapabilities forTest(boolean llm, boolean p1, boolean scrubber, boolean sidecar,
+    static ServerCapabilities forTest(boolean llm, boolean p1, boolean scrubber,
                                       String version, List<String> types) {
-        return new ServerCapabilities(llm, p1, scrubber, sidecar, version,
+        return new ServerCapabilities(llm, p1, scrubber, version,
                 types == null ? new ArrayList<String>() : new ArrayList<>(types));
     }
 
     /** The stock-server answer, used when the probe cannot read the session at all. */
     static ServerCapabilities none() {
-        return forTest(false, false, false, false, "unknown", new ArrayList<String>());
+        return forTest(false, false, false, "unknown", new ArrayList<String>());
     }
 
     /**
@@ -68,18 +66,17 @@ final class ServerCapabilities {
         }
         boolean llm = types != null && types.contains(PlayerType.COMPUTER_LLM);
         boolean p1 = types != null && types.contains(PlayerType.COMPUTER_P1);
-        // The scrubber (Replays.seekTo) and the sidecar metadata are LLMage additions with no
-        // signal of their own in this release: the version string is identical on both
-        // server kinds, so both ride the same LLMage signal as llm.
+        // The scrubber (Replays.seekTo) is an LLMage addition with no signal of its own in
+        // this release: the version string is identical on both server kinds, so it rides the
+        // same LLMage signal as llm.
         boolean scrubber = llm;
-        boolean sidecar = llm;
         List<String> names = new ArrayList<>();
         if (types != null) {
             for (PlayerType pt : types) {
                 names.add(pt.name());
             }
         }
-        return new ServerCapabilities(llm, p1, scrubber, sidecar, versionOf(session), names);
+        return new ServerCapabilities(llm, p1, scrubber, versionOf(session), names);
     }
 
     /**
@@ -116,7 +113,6 @@ final class ServerCapabilities {
         caps.addProperty("llm", llm);
         caps.addProperty("p1", p1);
         caps.addProperty("replayScrubber", replayScrubber);
-        caps.addProperty("replaySidecar", replaySidecar);
         caps.addProperty("serverVersion", serverVersion);
         JsonArray types = new JsonArray();
         for (String t : playerTypes) {

@@ -26,6 +26,14 @@ export type MatrixCommander = CommanderInfo & { ownerId: string; ownerName: stri
  *  channel that identifies a commander wherever the object currently is. */
 const COMMANDER_MARKER = /^<b>Commander<\/b>(\s|$)/
 
+/** A double-faced commander is registered by the engine under the id of the whole card, while its
+ *  battlefield permanent carries the id of the face (`PermanentCard` uses the face card's id) and
+ *  the view only reports the whole card as `secondCardFace` (`CardView`: `new CardView(getMainCard())`).
+ *  Slicer and every transformed face resolve to that whole-card id, so one commander stays one column. */
+function commanderObjectId(card: CardView): string {
+  return card.secondCardFace?.id || card.id || ''
+}
+
 function isCommanderObject(card: { rules?: string[] | null } | null | undefined): boolean {
   return (card?.rules ?? []).some((r) => COMMANDER_MARKER.test(String(r)))
 }
@@ -60,7 +68,7 @@ export function commandersOf(player: PlayerView | undefined): CommanderInfo[] {
   }
 
   const push = (card: CardView, isCompanion: boolean) => {
-    const id = card.id
+    const id = commanderObjectId(card)
     if (!id || seen.has(id)) return
     if (!isCommanderObject(card)) return
     seen.add(id)
@@ -90,7 +98,17 @@ export function commandersOf(player: PlayerView | undefined): CommanderInfo[] {
   return out
 }
 
-// ── Memoria de partida (roster de comandantes) ─────────────────────────────────────────
+/** The commanders sitting in a player's command zone right now (a companion only when the engine marked it as the commander). */
+export function commandZoneCommanders(player: PlayerView | undefined): Map<string, CardView> {
+  const out = new Map<string, CardView>()
+  if (!player) return out
+  for (const i of parseCommandList(player.commandList, player.helperCards ?? {})) {
+    if (i.isCommander || (i.isCompanion && isCommanderObject(i.card))) out.set(i.id, i.card)
+  }
+  return out
+}
+
+// ── Memoria de partida (roster de comandantes)─────────────────────────────────────────
 // El daño de comandante NO tiene campo en el view (`PlayerView`/`GameView` no lo exponen):
 // viaja solo en las `rules` del objeto del comandante (CommanderInfoWatcher → cardState
 // info, clave "Commander"+playerUUID, con el TOTAL acumulado por pareja comandante/jugador).
@@ -122,6 +140,12 @@ export function syncCommanderMemory(game: GameView | null | undefined): MatrixCo
   const live: MatrixCommander[] = (game?.players ?? []).flatMap((p) =>
     commandersOf(p).map((c) => ({ ...c, ownerId: p.playerId, ownerName: p.name })),
   )
+  // BRD-18: a player has one copy of each commander, so a live commander with the same owner and
+  // name but another object id is the remembered one that moved (cast from the command zone).
+  // Its old entry would stay as a second column with no damage.
+  const sameCommander = (a: MatrixCommander, b: MatrixCommander) =>
+    a.ownerId === b.ownerId && a.name.trim().toLowerCase() === b.name.trim().toLowerCase()
+  rosterMemory = rosterMemory.filter((r) => !live.some((c) => c.id !== r.id && sameCommander(c, r)))
   for (const c of live) {
     const idx = rosterMemory.findIndex((r) => r.id === c.id)
     if (idx >= 0) rosterMemory[idx] = c
@@ -187,7 +211,7 @@ export function commanderStateCarriers(game: GameView | null | undefined, comman
   for (const player of game.players) {
     for (const perm of Object.values(player.battlefield ?? {})) {
       // Cast commander: the permanent keeps the commander's object id.
-      if (perm?.id === id) carriers.push(perm)
+      if (perm?.id === id || (perm && commanderObjectId(perm) === id)) carriers.push(perm)
       // Mutate host: the commander hides under it and is listed in its mutateView.
       const hidden = perm?.mutateView?.cards?.[id]
       if (hidden) carriers.push(perm, hidden)

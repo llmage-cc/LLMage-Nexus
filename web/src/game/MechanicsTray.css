@@ -10,36 +10,12 @@
 
 .mechanics-tray.empty {
   display: flex;
-  align-items: center;
-  justify-content: center;
   padding: var(--sp-4);
+  overflow-y: auto;
 }
 
-.mechanics-glossary-hint {
-  margin-top: var(--sp-2);
-  text-align: left;
-  font-size: var(--fs-3xs);
-  background: var(--shade-1);
-  padding: var(--sp-2) var(--sp-2h);
-  border-radius: var(--r-sm);
-  border: 1px solid var(--veil-1);
-}
-
-.mechanics-glossary-hint span {
-  font-weight: 700;
-  color: var(--gold-300);
-  display: block;
-  margin-bottom: var(--sp-1);
-}
-
-.mechanics-glossary-hint ul {
-  margin: 0;
-  padding-left: var(--sp-3);
-  color: var(--fg-2);
-}
-
-.mechanics-glossary-hint li {
-  margin-bottom: var(--sp-1);
+.mechanics-tray.empty > .ui-empty {
+  margin: auto;
 }
 
 /* Nav bar / category pills */
@@ -201,7 +177,7 @@
 }
 
 .level-status {
-  font-size: 0.5rem;
+  font-size: var(--fs-3xs);
   font-weight: 800;
   letter-spacing: 0.03em;
   padding: 1px var(--sp-1h);
@@ -275,6 +251,27 @@
   color: var(--ok);
 }
 
+/* The room a venture just entered lights up, so the step through the dungeon reads at a glance. */
+@keyframes dungeonRoomEntered {
+  0% { scale: 0.92; box-shadow: 0 0 0 0 rgb(var(--ember-rgb) / 0.9); filter: brightness(1.8); }
+  35% { scale: 1.05; box-shadow: 0 0 18px 4px rgb(var(--ember-rgb) / 0.8); }
+  100% { scale: 1; box-shadow: 0 0 10px rgb(var(--ok-rgb) / 0.4); filter: none; }
+}
+
+.dungeon-room-node.room-entered {
+  animation: dungeonRoomEntered calc(0.9s / var(--fx-speed, 1)) cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+html.fx-off .dungeon-room-node.room-entered {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dungeon-room-node.room-entered {
+    animation: none;
+  }
+}
+
 .room-step {
   font-weight: 800;
   color: var(--fg-2);
@@ -282,7 +279,7 @@
 
 .current-marker {
   margin-left: auto;
-  font-size: var(--fs-4xs);
+  font-size: var(--fs-3xs);
   font-weight: 800;
   color: var(--ok);
 }
@@ -329,7 +326,7 @@
 
 .dungeon-room-node .dungeon-leads {
   display: block;
-  font-size: var(--fs-4xs);
+  font-size: var(--fs-3xs);
   color: var(--fg-3);
 }
 
@@ -339,7 +336,7 @@
 
 .visited-marker {
   margin-left: auto;
-  font-size: var(--fs-4xs);
+  font-size: var(--fs-3xs);
   font-weight: 800;
   color: var(--ok);
 }
@@ -484,7 +481,7 @@
 }
 
 .badge-ascended {
-  font-size: var(--fs-4xs);
+  font-size: var(--fs-3xs);
   font-weight: 800;
   padding: var(--sp-0h) var(--sp-1h);
   border-radius: var(--r-xs);

@@ -163,7 +163,7 @@ test('watch replay: the viewer does NOT open off the replayGame ACK alone (callb
   test.skip(!FAKE_MODE, FAKE_ONLY)
   // Negative control: the ACK arrives but the server never emits REPLAY_GAME.
   // The viewer must stay closed — proof the flow is callback-driven, not ACK-driven.
-  const ackOnly: LlmageScenarioOptions['onVerb'] = (conn, action, args, requestId) => {
+  const ackOnly: LlmageScenarioOptions['onVerb'] = (conn, action, _args, requestId) => {
     if (action !== 'replayGame') return false
     conn.ok(requestId, action, undefined)
     return true

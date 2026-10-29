@@ -91,9 +91,18 @@ test.describe('Draft', { tag: '@draft' }, () => {
       await expect(page.getByTestId('draft-timeout')).toHaveCount(0)
       await expect(page.getByTestId('draft-pick-card').first()).toHaveAttribute('data-card-id', firstId!)
       await expect(page.getByTestId('draft-pick-new')).toBeVisible()
-      for (const card of await page.getByTestId('draft-card').all()) {
-        await expect(card).toBeDisabled()
-      }
+      // The acknowledgement disables the WHOLE booster until the table comes
+      // back to us (`disabled={!canPick}`, canPick = freshPick && !pickAck && ...
+      // in DraftScreen). Read it in ONE pass: looping `toBeDisabled()` costs one
+      // round-trip per card (~450 ms per poll measured in a CI run), and this
+      // fake returns the turn `nextPickDelayMs: 2_500` after the pick, so the
+      // loop straddled the next round and read the just-enabled booster (nth(8)
+      // enabled for 5 s in that run).
+      const cards = await page.getByTestId('draft-card').evaluateAll((els) =>
+        els.map((el) => ({ id: (el as HTMLElement).dataset.cardId ?? '', disabled: (el as HTMLButtonElement).disabled })),
+      )
+      expect(cards.length, 'the booster is still on screen while we wait').toBeGreaterThan(0)
+      expect(cards.filter((c) => !c.disabled), 'no card is still clickable').toEqual([])
       await page.screenshot({ path: 'e2e/shots/draft-waiting.png' })
       // El resto de la mesa termina: llega el siguiente DRAFT_PICK y vuelve a tocarte.
       await expect(page.getByTestId('draft-timeout').first()).toBeVisible({ timeout: 8_000 })

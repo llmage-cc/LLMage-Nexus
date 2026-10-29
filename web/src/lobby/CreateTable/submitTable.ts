@@ -1,6 +1,6 @@
 import * as cmds from '../../net/commands'
 import { setMyDeck } from '../../state/store'
-import { findPresetDefaultDeck, presetDefaultDeck, type Deck } from '../decks'
+import { PRESET_DEFAULT_DECK_NAME, findPresetDefaultDeck, presetDefaultDeck, type Deck } from '../decks'
 import { requestDeckValidation } from '../DeckIssuesDialog'
 import type { useTranslation } from '../../i18n'
 import { prepareDeckForXMage } from '../../decks/deckNormalize'
@@ -27,10 +27,51 @@ import {
   type TableKindResolution,
 } from './tableKind'
 import { isRandomPacksType } from './RandomPacksSelector'
+import { llmChatPublicArg } from './llmChatPublic'
 import type { CreateTableForm } from './types'
 import type { DeckJson } from '../../net/types'
 
 type Translation = ReturnType<typeof useTranslation>
+
+/**
+ * Typed failure for the create-table join fallback: a bot seat ended up with no
+ * deck of its own (no per-seat choice, no sim deck, no human deck) and the
+ * bundled deck corpus — the last source, the curated preset deck — has not
+ * resolved yet. `presetDefaultDeck()` keeps its fail-fast throw (policy, pinned
+ * by `decks.test.ts`); this class is what a *guarded caller* reports instead of
+ * letting that throw escape as an unhandled rejection in the middle of a join.
+ * `code` is stable for callers and telemetry, `deckName` names what is missing,
+ * and `message` tells the user what to do next.
+ */
+export class PresetDeckUnavailableError extends Error {
+  readonly code = 'preset_deck_unavailable'
+  readonly deckName: string
+
+  constructor(deckName: string) {
+    super(`Built-in decks are still loading: '${deckName}' is not in the bundled corpus yet (or this build ships without it). Wait for the deck list to finish loading, then create the table again.`)
+    this.name = 'PresetDeckUnavailableError'
+    this.deckName = deckName
+  }
+}
+
+/** Result of the join-fallback deck resolution — a deck, or a typed failure. */
+export type PresetJoinDeck =
+  | { ok: true; deck: Deck }
+  | { ok: false; error: PresetDeckUnavailableError }
+
+/**
+ * Last resort for a bot seat's deck at join time: the curated bundled corpus
+ * deck. Returns the typed failure — never a silent default, never the e2e lands
+ * deck — when the corpus has not resolved, so the caller can discard the
+ * half-filled table and keep an actionable error on screen. The caller is
+ * guarded; the fail-fast policy itself stays untouched.
+ */
+export function presetJoinFallbackDeck(): PresetJoinDeck {
+  const deck = findPresetDefaultDeck()
+  return deck
+    ? { ok: true, deck }
+    : { ok: false, error: new PresetDeckUnavailableError(PRESET_DEFAULT_DECK_NAME) }
+}
 
 /** What the create-table flow reads from the form. */
 export type SubmitTableForm = Pick<
@@ -43,7 +84,7 @@ export type SubmitTableForm = Pick<
   | 'rollbackTurnsAllowed' | 'minimumRating' | 'quitRatio' | 'edhPowerLevel' | 'numPlayers'
   | 'seatConfigs' | 'humanSeat' | 'myDeck' | 'simDeck' | 'playerTypesSel' | 'mySkill'
   | 'skipInitShuffling' | 'skipStartingPlayerChoice' | 'showRangeAttack' | 'isDraftLimited'
-  | 'isTournament' | 'compatibilityError'
+  | 'isTournament' | 'compatibilityError' | 'llmChatPublicOverride'
 > & {
   username: string
   tableResolution: TableKindResolution
@@ -189,6 +230,10 @@ async function submitTournament(f: SubmitTableForm, io: SubmitTableIO): Promise<
     limitedOptions,
     playerTypesFinal,
     llmConfigs: llmConfigsForSeats(playerTypesFinal, rawLlmConfigsByFinalSeat(playerTypesFinal, seatConfigs, f.humanSeat)),
+    // The all-LLM showcase stays public by default — the value is the
+    // proxy's own rule unless the user toggled the checkbox; a table with no LLM
+    // seat omits the key entirely (llmChatPublicArg returns undefined).
+    llmChatPublic: llmChatPublicArg(playerTypesFinal, f.llmChatPublicOverride),
     password,
     spectatorsAllowed: f.spectatorsAllowed,
     wins: f.wins,
@@ -266,15 +311,15 @@ async function submitTournament(f: SubmitTableForm, io: SubmitTableIO): Promise<
         ...(finalMyDeck ? { deck: finalMyDeck, deckType, gameType } : {}),
         password: password.trim() || undefined,
       })
-      if (finalMyDeck && f.myDeck) {
-        setMyDeck(f.myDeck)
-      }
       if (!join.ok) {
         const code = join.errorCode
         const raw = join.error || code || t('errors','join_table_failed')
         setError(tError(raw, 'joinTournamentTable', code) ?? raw)
         discardTable(tableId)
         return
+      }
+      if (finalMyDeck) {
+        setMyDeck(finalMyDeck)
       }
     }
   }
@@ -388,6 +433,9 @@ async function submitMatch(f: SubmitTableForm, io: SubmitTableIO): Promise<void>
     playerTypesFinal,
     seatSkills,
     llmConfigs: llmConfigsForSeats(playerTypesFinal, rawLlmConfigsByFinalSeat(playerTypesFinal, seatConfigs, humanSeat)),
+    // Explicit resolved value (proxy rule unless toggled); omitted for a
+    // table without an LLM seat.
+    llmChatPublic: llmChatPublicArg(playerTypesFinal, f.llmChatPublicOverride),
     password,
     skillLevel: f.skillLevel,
     rated: f.rated,
@@ -429,9 +477,22 @@ async function submitMatch(f: SubmitTableForm, io: SubmitTableIO): Promise<void>
     for (const bot of nativeBotSeats) {
       const name = botName(botCounter, nativeBotSeats.length)
       botCounter++
-      // No deck anywhere: never fall back to the e2e lands deck on a live
-      // table — surface the no-deck error instead.
-      const botDeck = nativeBotDecks[bot.idx] ?? finalSimDeck ?? finalMyDeck ?? presetDefaultDeck()
+      // Join fallback: with no per-seat deck, no sim deck and no human deck the
+      // only source left is the curated bundled corpus deck. Guard the caller:
+      // require the corpus to be resolved, then report a typed, actionable error
+      // instead of letting presetDefaultDeck()'s
+      // fail-fast throw escape mid-join, and never seat a silent default. The
+      // table created above is discarded, so the wizard stays open on the error.
+      let botDeck: Deck | undefined = nativeBotDecks[bot.idx] ?? finalSimDeck ?? finalMyDeck
+      if (!botDeck) {
+        const fallback = presetJoinFallbackDeck()
+        if (!fallback.ok) {
+          setError(fallback.error.message)
+          discardTable(tableId)
+          return
+        }
+        botDeck = fallback.deck
+      }
       const joinBot = await cmds.joinTable({
         tableId,
         playerName: name,
@@ -462,7 +523,6 @@ async function submitMatch(f: SubmitTableForm, io: SubmitTableIO): Promise<void>
         gameType,
         password: password.trim() || undefined,
       })
-      setMyDeck(myDeck)
       if (!join.ok) {
         const code = join.errorCode
         const raw = join.error || code || t('errors','join_table_failed')
@@ -470,6 +530,7 @@ async function submitMatch(f: SubmitTableForm, io: SubmitTableIO): Promise<void>
         discardTable(tableId)
         return
       }
+      setMyDeck(finalMyDeck)
     }
   }
   io.onClose()

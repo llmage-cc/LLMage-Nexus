@@ -8,5 +8,3 @@ interface ImportMetaEnv {
    */
   readonly VITE_LOCK_DEPLOYMENT?: string
 }
-
-declare const __DEMO__: boolean

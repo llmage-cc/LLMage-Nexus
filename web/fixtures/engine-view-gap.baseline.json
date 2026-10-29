@@ -154,5 +154,10 @@
       "tableId",
       "winnerId"
     ]
+  },
+  "meta": {
+    "gapHash": "a00178131e44bb9948b68d2d5500e7d563ed28b99e30b8f0ad9e33aadcecdfac",
+    "sourceCommit": "fb53a11798abd136a45d1e371ec61fc65f463d45",
+    "generatedAt": "2026-10-29T08:44:52.530Z"
   }
 }

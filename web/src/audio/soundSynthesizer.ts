@@ -363,21 +363,36 @@ export function synthesizeSound(ctx: AudioContext, key: SoundKey): AudioBuffer {
     }
 
     case 'projectile_launch': {
-      const duration = 0.24
+      const duration = 0.32
       const buf = makeBuffer(ctx, duration)
       const data = buf.getChannelData(0)
       const sr = ctx.sampleRate
-      let hp = 0
-      let prev = 0
+      let low = 0
       for (let i = 0; i < data.length; i++) {
         const t = i / sr
-        const env = Math.min(1, t / 0.006) * Math.exp(-t * 9)
-        const rise = 320 + 780 * Math.min(1, t / 0.12)
-        const tone = Math.sin(2 * Math.PI * rise * t) * 0.45 + Math.sin(2 * Math.PI * rise * 2.01 * t) * 0.12
+        const env = Math.min(1, t / 0.03) * Math.exp(-t * 8)
+        const cutoff = 350 + 700 * Math.sin((Math.PI * t) / duration)
+        low += (1 - Math.exp((-2 * Math.PI * cutoff) / sr)) * (Math.random() * 2 - 1 - low)
+        const body = Math.sin(2 * Math.PI * (170 + 60 * (t / duration)) * t) * 0.3
+        data[i] = (low * 0.9 + body) * env * 0.35
+      }
+      return buf
+    }
+
+    case 'card_land': {
+      const duration = 0.32
+      const buf = makeBuffer(ctx, duration)
+      const data = buf.getChannelData(0)
+      const sr = ctx.sampleRate
+      let lp = 0
+      for (let i = 0; i < data.length; i++) {
+        const t = i / sr
+        const body = Math.sin(2 * Math.PI * (55 + 110 * Math.exp(-t * 28)) * t) * Math.exp(-t * 16)
+        const wood = Math.sin(2 * Math.PI * 240 * t) * Math.exp(-t * 55) * 0.25
         const white = Math.random() * 2 - 1
-        hp = 0.85 * (hp + white - prev)
-        prev = white
-        data[i] = (tone + hp * 0.3) * env * 0.5
+        lp = lp * 0.7 + white * 0.3
+        const tuff = lp * Math.exp(-t * 45) * 0.45
+        data[i] = Math.tanh((body * 1.1 + wood + tuff) * 1.5) * 0.7
       }
       return buf
     }
@@ -394,6 +409,133 @@ export function synthesizeSound(ctx: AudioContext, key: SoundKey): AudioBuffer {
         const shimmer = Math.sin(2 * Math.PI * 1320 * t) * Math.exp(-t * 30) * 0.15
         data[i] = Math.tanh((body + click + shimmer) * 1.4) * 0.6
       }
+      return buf
+    }
+
+    case 'coin_flip': {
+      const duration = 1.5
+      const buf = makeBuffer(ctx, duration)
+      const data = buf.getChannelData(0)
+      const sr = ctx.sampleRate
+      const clinks = [1.05, 1.17]
+      for (let i = 0; i < data.length; i++) {
+        const t = i / sr
+        const wobble = 0.6 + 0.4 * Math.sin(2 * Math.PI * 28 * t)
+        const ring = (Math.sin(2 * Math.PI * 2650 * t) + Math.sin(2 * Math.PI * 4100 * t) * 0.3) * Math.exp(-t * 4.5) * wobble * 0.35
+        let clink = 0
+        for (const at of clinks) {
+          if (t < at) continue
+          const dt = t - at
+          clink += Math.sin(2 * Math.PI * 3520 * dt) * Math.exp(-dt * 60) * 0.5
+          clink += (Math.random() * 2 - 1) * Math.exp(-dt * 900) * 0.4
+        }
+        data[i] = Math.tanh((ring + clink) * 1.2) * 0.8
+      }
+      return buf
+    }
+
+    case 'shuffle': {
+      const duration = 0.62
+      const buf = makeBuffer(ctx, duration)
+      const data = buf.getChannelData(0)
+      const sr = ctx.sampleRate
+      const onePole = (hz: number) => 1 - Math.exp((-2 * Math.PI * hz) / sr)
+      // Riffle: card edges slipping off the thumb, spacing shrinking from 28 ms to 11 ms.
+      const flicks: Array<{ at: number; amp: number; decay: number }> = []
+      for (let at = 0.03, n = 0; at < 0.4; n++) {
+        flicks.push({ at, amp: 0.55 + Math.random() * 0.45, decay: 140 + Math.random() * 80 })
+        at += 0.028 - 0.017 * Math.min(1, n / 18) + (Math.random() - 0.5) * 0.004
+      }
+      const settleAt = 0.44
+      const lpFlick = onePole(2000)
+      const hpFlick = onePole(450)
+      const lpBed = onePole(900)
+      const lpTap = onePole(420)
+      let f1 = 0
+      let f2 = 0
+      let fLow = 0
+      let fHigh = 0
+      let bed1 = 0
+      let bed = 0
+      let tap1 = 0
+      let tapNoise = 0
+      let next = 0
+      let current = -1
+      let peak = 0
+      for (let i = 0; i < data.length; i++) {
+        const t = i / sr
+        while (next < flicks.length && flicks[next].at <= t) current = next++
+        const white = Math.random() * 2 - 1
+        let flick = 0
+        if (current >= 0) {
+          const f = flicks[current]
+          const dt = t - f.at
+          const env = Math.min(1, dt / 0.0008) * Math.exp(-dt * f.decay)
+          flick = white * env * f.amp
+        }
+        f1 += lpFlick * (flick - f1)
+        f2 += lpFlick * (f1 - f2)
+        fLow += lpFlick * (f2 - fLow)
+        fHigh += hpFlick * (fLow - fHigh)
+        const swell = t < 0.42 ? Math.sin(Math.PI * Math.min(1, t / 0.42)) ** 0.5 : 0
+        bed1 += lpBed * (white - bed1)
+        bed += lpBed * (bed1 - bed)
+        let settle = 0
+        if (t >= settleAt) {
+          const dt = t - settleAt
+          tap1 += lpTap * (white - tap1)
+          tapNoise += lpTap * (tap1 - tapNoise)
+          settle = tapNoise * Math.exp(-dt * 38) * 5 + Math.sin(2 * Math.PI * 105 * dt) * Math.exp(-dt * 28) * 0.22
+        }
+        const v = (fLow - fHigh) * swell * 6 + bed * swell * 0.25 + settle
+        data[i] = v
+        peak = Math.max(peak, Math.abs(v))
+      }
+      const fadeFrom = Math.floor(sr * (duration - 0.04))
+      const gain = peak > 0 ? 0.5 / peak : 0
+      for (let i = 0; i < data.length; i++) {
+        const fade = i > fadeFrom ? Math.max(0, 1 - (i - fadeFrom) / (data.length - fadeFrom)) : 1
+        data[i] *= gain * fade
+      }
+      return buf
+    }
+
+    case 'dice_roll': {
+      const duration = 1.1
+      const buf = makeBuffer(ctx, duration)
+      const data = buf.getChannelData(0)
+      const sr = ctx.sampleRate
+      // Bounces on the table: each clack quieter and closer to the previous one, then a short rattle.
+      const clacks: Array<{ at: number; amp: number; hz: number }> = []
+      let at = 0.12
+      let gap = 0.2
+      let amp = 1
+      while (at < 0.95 && amp > 0.08) {
+        clacks.push({ at, amp, hz: 1700 + Math.random() * 900 })
+        at += gap
+        gap *= 0.62
+        amp *= 0.72
+      }
+      const lp = 1 - Math.exp((-2 * Math.PI * 3200) / sr)
+      let low = 0
+      let peak = 0
+      for (let i = 0; i < data.length; i++) {
+        const t = i / sr
+        let v = 0
+        for (const c of clacks) {
+          if (t < c.at) break
+          const dt = t - c.at
+          if (dt > 0.08) continue
+          v += Math.sin(2 * Math.PI * c.hz * dt) * Math.exp(-dt * 90) * c.amp * 0.6
+          v += Math.sin(2 * Math.PI * 180 * dt) * Math.exp(-dt * 60) * c.amp * 0.5
+          v += (Math.random() * 2 - 1) * Math.exp(-dt * 700) * c.amp * 0.5
+        }
+        low += lp * (v - low)
+        data[i] = low
+        peak = Math.max(peak, Math.abs(low))
+      }
+      const gain = peak > 0 ? 0.55 / peak : 0
+      for (let i = 0; i < data.length; i++) data[i] *= gain
       return buf
     }
   }

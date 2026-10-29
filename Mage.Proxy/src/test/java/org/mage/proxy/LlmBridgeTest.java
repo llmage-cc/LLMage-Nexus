@@ -85,7 +85,7 @@ class LlmBridgeTest {
         }
 
         static ServerCapabilities llmServer() {
-            return ServerCapabilities.forTest(true, false, true, true, "1.4.62-V1",
+            return ServerCapabilities.forTest(true, false, true, "1.4.62-V1",
                     Arrays.asList("HUMAN", "COMPUTER_LLM"));
         }
 

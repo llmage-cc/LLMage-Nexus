@@ -57,7 +57,6 @@ Tests mirror these concerns by class name: transport security and compression, g
 | `settings/` | Settings screens and gameplay presets |
 | `system/` | About, diagnostics export, error capture, performance probes, desktop CSP test |
 | `ui/` | Modal and dialog shell, fields, inputs, selectors, style ratchets |
-| `demo/` | In-browser demo socket, scripted tour, demo data |
 | `dev/` | Development-only component gallery |
 | `setup/` | First-run setup wizard, boot restore, deployment lock |
 | `llm/` | Client-key LLM prompt bridge |

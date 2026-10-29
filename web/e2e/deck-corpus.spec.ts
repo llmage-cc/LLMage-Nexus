@@ -5,7 +5,7 @@ import { withFakeServer } from './support/fake-backend'
 import { llmageScenario } from '../fixtures/scenarios/llmageGate'
 import { decksGalleryScenario } from '../fixtures/scenarios/decksGallery'
 import { gotoLogin } from './support/proxy-config'
-import { dismissSetupWizard } from './support/start-game'
+import { dismissSetupWizard, openCreateDialog } from './support/start-game'
 
 /**
  * Bundled built-in deck corpus E2E. The webui ships ~5,013 decks as a lazily
@@ -35,7 +35,7 @@ async function login(page: Page, username: string): Promise<void> {
 async function openSeatsStep(page: Page, username: string): Promise<void> {
   await gotoLogin(page)
   await login(page, username)
-  await page.getByRole('button', { name: /Nueva/i }).first().click()
+  await openCreateDialog(page)
   await expect(page.getByRole('heading', { name: /Nueva mesa|Crear Mesa/i })).toBeVisible()
   await page.locator('button.wizard-step', { hasText: /Multijugador/i }).click()
   // The seats step now paints a seat map and edits only the picked seat; the
@@ -54,26 +54,27 @@ test.describe('bundled deck corpus', () => {
       await openSeatsStep(page, `corpus-${Date.now().toString().slice(-8)}`)
 
       // The 9 compiled samples are there right away; the lazily loaded corpus
-      // arrives a moment later. The picker is now a carousel of every deck
-      // (upstream's create-table redesign — there is no format tier anymore),
-      // so the corpus landing is the card count crossing the sample count.
+      // arrives a moment later. The picker is now a virtualized carousel (it
+      // mounts a window of cards and reserves the rest of the track), so the
+      // corpus landing is visible as the radio group's set size, not as a wall
+      // of mounted cards.
       const track = page.locator('.deck-carousel-track').first()
+      const firstCard = track.getByRole('radio').first()
       await expect
-        .poll(() => track.locator('.deck-carousel-card').count(), { timeout: 60_000 })
+        .poll(async () => Number((await firstCard.getAttribute('aria-setsize')) ?? 0), { timeout: 60_000 })
         .toBeGreaterThan(CORPUS_MIN_OPTIONS)
 
-      const names = await track
-        .locator('.deck-carousel-name')
-        .evaluateAll((els: HTMLElement[]) => els.map((el) => el.textContent ?? ''))
-      expect(names.some((n) => n.includes('Boros Burn'))).toBe(true)
-      // The whole bundled corpus is listed (not one format tier): a legacy-only
-      // corpus deck is reachable in the same carousel.
-      expect(names.some((n) => n.includes(CORPUS_DECK))).toBe(true)
+      // The trailing spacer proves the track reserves the rest of the list.
+      expect(await track.locator('.deck-carousel-spacer').count()).toBeGreaterThan(0)
 
-      // Picking a corpus deck is a real selection, not just a rendered card.
-      const corpusCard = track.locator('.deck-carousel-card', { hasText: 'Boros Burn' }).first()
-      await corpusCard.click()
-      await expect(corpusCard).toHaveAttribute('aria-checked', 'true')
+      // The whole list is reachable through the group's own navigation: End
+      // selects the last deck, which mounts, centres and is checked.
+      await firstCard.press('End')
+      const selected = track.locator('.deck-carousel-card[aria-checked="true"]')
+      await expect(selected).toHaveCount(1)
+      const setSize = Number(await selected.getAttribute('aria-setsize'))
+      expect(setSize).toBeGreaterThan(CORPUS_MIN_OPTIONS)
+      expect(Number(await selected.getAttribute('aria-posinset'))).toBe(setSize)
       expect(errors).toEqual([])
     })
   })

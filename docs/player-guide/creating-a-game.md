@@ -96,6 +96,7 @@ These two fields only appear when the selected game type supports range or attac
 | **Banned users** | A comma-separated list of player names that cannot join. | Empty |
 | **Allow Spectators** | Lets other players watch the match. | On |
 | **Allow Rollbacks (Undo)** | Lets players ask to roll back to an earlier turn. | On |
+| **Share LLM Chat Live** | Lets opponents and spectators read the LLM bots' chat and reasoning during live play; replays always include it. Shown only when the table has an LLM seat. | On when no seat is human (a showcase table), off when any seat is human |
 
 A password protects the table, but it is not a secret in the protocol. **Invite to play** copies a link without the password, so the join dialog still asks for it; a link you build yourself can carry a `pwd` parameter.
 
@@ -115,9 +116,28 @@ Each additional seat has a type, a deck (for bots), and a skill value:
 | **Mad AI** | A server-side AI opponent. You choose its deck and skill. |
 | **Monte Carlo AI** | A search-based server AI. You choose its deck and skill. |
 | **Draftbot AI** | The server's draft bot. |
+| **P1 AI (policy net)** | The policy-net seat. It joins the table with a P1 training deck chosen from the server's list and is restricted to the Standard decks that net was trained on. Where the policy runtime is not provisioned the seat joins but does not play, and the wizard says so. |
 | **LLM AI** | An LLM-driven seat, offered only when the server supports LLM seats. It needs a provider endpoint and an API key per seat; the key stays in the browser. |
 
 The seat header counts total seats and waiting humans. **Shortcut: apply to all seats** copies one seat type to every extra seat. When the server supports LLM seats, a **LLM AI vs LLM AI** preset appears: it makes you a spectator, fills both seats with LLM opponents, and lets you watch the result.
+
+### LLM seats: whose machine calls the model
+
+An LLM seat needs a provider endpoint (the **Provider** picker or a custom URL), and the API key
+decides *who dials it*. Leave **API Key** empty and the deployment's own key and server make the
+calls — `localhost` in the endpoint then means the *server's* loopback. Type any key and your
+browser makes the calls for that seat — `localhost` is *your* machine, which is how a model on
+your own GPU can play on a hosted site with no tunnel. The key lives in browser memory only and
+is forgotten on refresh.
+
+Two consequences when your browser is the caller: set **Summarization → Context Window** to the
+model's real size (a browser-key seat with 0 is refused — the server cannot probe a model it has
+no key for), and providers that send no CORS headers are routed through the deployment's
+`/llm-relay` instead. **API Dialect** chooses the request shape the seat sends: default (let the
+server pick), chat-completions, or openai-responses. Leave it on default unless the provider needs
+the OpenAI Responses API.
+
+A table whose seats are all bots has no human seat anyone could join, so the lobby offers **Spectate** on it instead of **Join** — before the match starts that opens the spectator waiting room, and the board follows once the game begins.
 
 Bot seats need a deck. A seat with none falls back to the shared bot deck, and shows a warning chip when no deck can be resolved at all.
 
@@ -138,6 +158,8 @@ The final button changes its label with the shape: **Create Table** for a match,
 | Must provide at least one set code for draft | A draft or sealed tournament has no sets. | Enter at least one set code. |
 | With N boosters provide N set codes | Fewer set codes than boosters, with more than one code entered. | Add codes, or use a single code for every booster. |
 | Limited tournaments with bots never reach rounds | A limited tournament has a bot seat. | Make every seat human, or run a constructed tournament. |
+| requires an explicit modelContextWindow | A browser-key LLM seat left **Context Window** at 0. | Open the seat's **Summarization** tab and set the model's real context size. |
+| The proxy refused an LLM seat endpoint: … | An LLM seat's provider endpoint is on a host the proxy's allowlist does not name; the message names the host. | Pick an allowed endpoint, or ask the proxy operator to add the host to `--allowedModelHosts`. |
 
 Errors appear in a red box above the buttons, and the dialog stays open so you can fix the field.
 

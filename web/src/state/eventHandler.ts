@@ -7,7 +7,7 @@ import * as cmds from '../net/commands'
 import { handleLlmPrompt, flushUndeliveredLlmAnswers } from '../llm/bridge'
 import { attributeStackControllers } from '../game/stackAttribution'
 import {
-  gameViewFrom, isOlderThanCurrentGame, gameEventOrder, noteGameEvent, resetGameEventOrder,
+  gameViewFrom, isOlderThanCurrentGame, gameEventOrder, noteGameEvent,
 } from './gameUtils'
 import { switchableHandKeys } from '../board/handSwitch'
 import { dispatchGameSounds } from '../audio/gameSoundDispatcher'
@@ -36,7 +36,10 @@ import { applyRollbackOutcome } from './rollbackVote'
 export function handleMessage(msg: ProxyMessage) {
   switch (msg.type) {
     case 'connected': {
-      resetGameEventOrder()
+      // The game event order is NOT reset here: `connected` also announces a re-attach to
+      // a live session (a network blip, a second tab), and wiping the high-water mark there
+      // let a replayed older frame overwrite a newer view. The gateway resets it on a login
+      // that opened a NEW session (`attached: false`), which is the real boundary.
       // The socket is live again — re-send any answer produced while it was
       // down (the server still correlates it by requestId). Fire and forget: the
       // answer path never blocks the message loop.
@@ -92,6 +95,14 @@ export function handleMessage(msg: ProxyMessage) {
     }
     case 'result': {
       if (!msg.ok && msg.action !== 'disconnect') {
+        // A table watch issued while the spectator is still on the staging
+        // screen is EXPECTED to be refused: the server only accepts a watch for
+        // a DUELING table. The lobby handler below promotes the watch to a
+        // game subscription as soon as the match appears, so a refusal here is
+        // not an error to show the user.
+        if (msg.action === 'watchTable' && getState().phase === 'spectating_pending') {
+          break
+        }
         const delegated = new Set(['createTable', 'createTournamentTable', 'joinTable', 'joinTournamentTable', 'watchTable', 'startMatch', 'startTournament'])
         if (delegated.has(msg.action)) {
           const detail = msg.error ?? (typeof msg.data === 'string' ? msg.data : undefined) ?? msg.errorCode
@@ -110,11 +121,12 @@ export function handleMessage(msg: ProxyMessage) {
       break
     }
     case 'event':
+      if (typeof msg.method !== 'string') break
       perfMark('event', msg.method, undefined, { gameId: msg.objectId ?? null })
       handleEvent(msg.method, msg.objectId ?? null, msg.data, msg.messageId)
       break
     case 'llm_prompt': {
-      // Client-key bridge: the server asks THIS browser to run
+      // Client-key bridge (contract B1): the server asks THIS browser to run
       // the provider call with the user's locally-stored key. Fire-and-forget
       // (the bridge sends llm_decision/llm_error on its own); the server-side
       // future owns the timeout. An LLMage server only sends llm_prompt for

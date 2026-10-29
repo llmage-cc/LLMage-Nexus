@@ -108,7 +108,29 @@ describe('GameEndDialog', () => {
 
     render(<GameEndDialog />)
     expect(screen.getByText('Victoria (por abandono)')).toBeDefined()
-    expect(screen.getByTestId('end-forfeit-note').textContent).toMatch(/LLM/)
+    expect(screen.getByTestId('end-note').textContent).toMatch(/LLM/)
+  })
+
+  it('renders the server-error outcome instead of a victory when the game ended on a technical error', () => {
+    setState({
+      game: makeGameView({
+        players: [makePlayer({ playerId: 'p-hero', name: 'Hero', controlled: true })],
+      }),
+      gameEnd: {
+        won: true,
+        endReason: 'technical_error',
+        gameInfo: 'Hero has won the game',
+        matchView: { endTime: '2026-08-29T23:50:00Z' },
+      },
+    })
+
+    render(<GameEndDialog />)
+    expect(screen.getByText('La partida terminó por un error del servidor')).toBeDefined()
+    // The seat the server marked as winning must not read an ordinary Victory.
+    expect(screen.queryByText('¡Victoria!')).toBeNull()
+    const note = screen.getByTestId('end-note')
+    expect(note.getAttribute('data-note')).toBe('end_technical_note')
+    expect(note.textContent).toMatch(/abortó esta partida/i)
   })
 
   it('keeps the ordinary victory title when the seat conceded (no forfeit note)', () => {
@@ -126,7 +148,7 @@ describe('GameEndDialog', () => {
 
     render(<GameEndDialog />)
     expect(screen.getByText('¡Victoria!')).toBeDefined()
-    expect(screen.queryByTestId('end-forfeit-note')).toBeNull()
+    expect(screen.queryByTestId('end-note')).toBeNull()
   })
 
   it('renders spectator notification with winner badge and return to lobby button', () => {

@@ -14,6 +14,7 @@ export default function MenuItem({
   selected = false,
   className = '',
   type = 'button',
+  role = 'menuitem',
   children,
   ...props
 }: MenuItemProps) {
@@ -21,7 +22,7 @@ export default function MenuItem({
     .filter(Boolean)
     .join(' ')
   return (
-    <button type={type} className={cls} {...props}>
+    <button type={type} role={role} className={cls} {...props}>
       {icon && <Icon name={icon} size={13} />}
       {children}
     </button>

@@ -39,7 +39,7 @@ describe('useInviteLink server switch', () => {
     vi.unstubAllEnvs()
   })
 
-  it('reanuda la invitación tras aceptar el cambio de servidor (AUDIT bloqueante)', async () => {
+  it('LBY-10: resumes the invitation after the server switch is accepted', async () => {
     vi.mocked(confirmDialog).mockResolvedValue(true)
     await act(async () => {
       setState({ pendingDeepLink: { kind: 'watch', tableId: 't1', serverHost: 'server-b', serverPort: 17172 } } as any)
@@ -59,7 +59,19 @@ describe('useInviteLink server switch', () => {
     expect(confirmDialog).toHaveBeenCalledTimes(1)
   })
 
-    it('descarta la invitación al rechazar el cambio de servidor', async () => {
+    it('LBY-10: never sends the saved password to a different server', async () => {
+    vi.mocked(confirmDialog).mockResolvedValue(true)
+    await act(async () => {
+      setState({ pendingDeepLink: { kind: 'watch', tableId: 't1', serverHost: 'evil.example', serverPort: 17171 } } as any)
+    })
+    renderHook((p: any) => useInviteLink(p), { initialProps: deps() as any })
+    await act(async () => {})
+    expect(doConnect).toHaveBeenCalledTimes(1)
+    expect(doConnect).toHaveBeenCalledWith('localhost', 8787, 'evil.example', 17171, 'u', '', undefined, undefined)
+    expect(vi.mocked(doConnect).mock.calls.some((c) => c.includes('x'))).toBe(false)
+  })
+
+  it('descarta la invitación al rechazar el cambio de servidor', async () => {
 
     vi.mocked(confirmDialog).mockResolvedValue(false)
     await act(async () => {
@@ -73,7 +85,7 @@ describe('useInviteLink server switch', () => {
     expect(d.watchTable).not.toHaveBeenCalled()
   })
 
-  it('leaves a visible trace when the invitation is cancelled', async () => {
+  it('LBY-10: leaves a visible note when the invitation is cancelled', async () => {
     vi.mocked(confirmDialog).mockResolvedValue(false)
     await act(async () => {
       setState({ pendingDeepLink: { kind: 'watch', tableId: 't1', serverHost: 'server-b', serverPort: 17172 } } as any)
@@ -85,7 +97,7 @@ describe('useInviteLink server switch', () => {
     expect(String(d.setNotice.mock.calls[0][0])).toMatch(/cancelada/i)
   })
 
-  it('shows a pending state while it retries the missing table', async () => {
+  it('LBY-10: shows a pending state while it retries a missing table', async () => {
     await act(async () => {
       setState({ pendingDeepLink: { kind: 'join', tableId: 't-ausente' } } as any)
     })
@@ -97,7 +109,7 @@ describe('useInviteLink server switch', () => {
     expect(String(d.setNotice.mock.calls[0][0])).toMatch(/buscando/i)
   })
 
-  it('warns when the retries for a missing table run out', async () => {
+  it('LBY-10: warns when the retries for a missing table run out', async () => {
     vi.useFakeTimers()
     try {
       await act(async () => {
@@ -119,7 +131,7 @@ describe('useInviteLink server switch', () => {
     }
   })
 
-  it('avisa con servidor inválido sin dialogar ni unir (AUDIT)', async () => {
+  it('warns on an invalid server without a dialog or a join', async () => {
     await act(async () => {
       setState({ pendingDeepLink: { kind: 'join', tableId: 't1', serverRaw: 'sin-puerto' } } as any)
     })

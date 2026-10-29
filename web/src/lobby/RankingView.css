@@ -309,7 +309,7 @@ html.fx-off .leaderboard-row.is-podium {
 .me-badge {
   background: var(--gold-300);
   color: var(--ink-0);
-  font-size: var(--fs-3xs);
+  font-size: var(--fs-2xs);
   font-weight: 900;
   padding: 1px var(--sp-1h);
   border-radius: var(--r-xs);
@@ -374,12 +374,12 @@ html.fx-off .leaderboard-row.is-podium {
   font-size: var(--fs-2xs);
 }
 
-.leaderboard-demo-note {
+.rank-history-note {
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--r-md);
-  border: 1px solid var(--warn-line);
-  background: var(--warn-soft);
-  color: var(--warn-strong);
+  border: 1px solid var(--veil-3);
+  background: rgb(var(--ink-rgb) / 0.5);
+  color: var(--fg-2);
   font-size: var(--fs-xs);
 }

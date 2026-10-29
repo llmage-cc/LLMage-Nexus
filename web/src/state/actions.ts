@@ -11,7 +11,8 @@ import { meaningfulPlayables } from '../game/smartStops'
 import { manaPaymentActions } from '../game/manaPayment'
 import { serverAutoAnswerActions } from '../game/autoAnswers'
 import { gameplayPreset, PRESET_OWNED_KEYS, type GameplayPresetId } from '../settings/gameplayPresets'
-import { clearActiveGame, saveSmartStops, saveActiveDeck, saveFxSettings, saveAudioSettings, saveMusicSettings, saveAppearanceSettings, saveAutoAnswers, saveChoiceMemory, saveManaPayment, savePhaseStops, saveGameplayPreset, applyAppearanceToDocument, rememberEquippedDeckId } from './persistence'
+import { clearActiveGame, saveSmartStops, saveDeckStacksScale, loadDeckStacksScale, DECK_STACKS_SCALE_KEY, saveDeckEditorView, loadDeckEditorView, DECK_EDITOR_VIEW_KEY, saveDeckStacksGroup, loadDeckStacksGroup, DECK_STACKS_GROUP_KEY, saveDeckStacksSort, loadDeckStacksSort, DECK_STACKS_SORT_KEY, saveDeckStacksCopies, loadDeckStacksCopies, DECK_STACKS_COPIES_KEY, saveDeckEditorDrawer, loadDeckEditorDrawer, DECK_EDITOR_DRAWER_KEY, saveDeckStacksSeparateCreatures, loadDeckStacksSeparateCreatures, DECK_STACKS_SEPARATE_CREATURES_KEY, saveActiveDeck, saveFxSettings, saveAudioSettings, saveMusicSettings, saveAppearanceSettings, saveAutoAnswers, saveChoiceMemory, saveManaPayment, savePhaseStops, saveGameplayPreset, applyAppearanceToDocument, rememberEquippedDeckId, APPEARANCE_KEY, FX_SETTINGS_KEY, AUDIO_SETTINGS_KEY, MUSIC_SETTINGS_KEY, AUTO_ANSWERS_KEY, CHOICE_MEMORY_KEY, MANA_PAYMENT_KEY, PHASE_STOPS_KEY, SMART_STOPS_KEY, loadFxSettings, loadAudioSettings, loadMusicSettings, loadAutoAnswers, loadChoiceMemory, loadManaPayment, loadPhaseStops, loadSmartStops } from './persistence'
+import { loadAppearanceSlice } from './slices/settings'
 import { getLanguage } from '../i18n'
 import { translateError } from '../i18n'
 import { isControllingPriority } from './control'
@@ -86,6 +87,14 @@ export function exitReplay() {
 /** Cambia la mano visible de la barra propia (Switch Hands / Mindslaver). */
 export function setSwitchedHandKey(key: string | null) {
   setState({ switchedHandKey: key })
+}
+
+export function setSeatFocus(choice: { playerId: string; combatTurn: number | null } | null) {
+  setState({ seatFocus: choice ? { gameId: getState().gameId, ...choice } : null })
+}
+
+export function setSpotlight(choice: { gameId: string; playerId: string; pickedIn: string | null } | null) {
+  setState({ spotlight: choice })
 }
 
 export function clearFeedback() {
@@ -333,7 +342,7 @@ export async function requestRollback(gameId: string, turnsToRollback = 0) {
   const res = await cmds.sendPlayerAction('ROLLBACK_TURNS', gameId, turnsToRollback)
   if (!res.ok) {
     dismissRollbackVote()
-    setState({ error: res.error ?? 'Error requesting rollback' })
+    setState({ error: translateError(res.error || res.errorCode || 'FAILED', 'rollback', res.errorCode) })
   } else {
     // El ok del proxy solo confirma el envío: el servidor puede negar después.
     // Armar ya (sin carreras) para aceptar la vista restaurada cuando ejecute.
@@ -346,7 +355,7 @@ export async function voteRollback(gameId: string, accept: boolean, requesterUse
   const action = accept ? ROLLBACK_ACCEPT_ACTION : ROLLBACK_DENY_ACTION
   const res = await cmds.sendPlayerAction(action, gameId, requesterUserId)
   if (!res.ok) {
-    setState({ error: res.error ?? 'Error sending rollback vote' })
+    setState({ error: translateError(res.error || res.errorCode || 'FAILED', 'voteRollback', res.errorCode) })
     return res
   }
   markMyVote(gameId, accept ? 'accepted' : 'denied')
@@ -361,7 +370,7 @@ export async function voteRollback(gameId: string, accept: boolean, requesterUse
 export async function requestUndo(gameId: string) {
   const res = await cmds.sendPlayerAction('UNDO', gameId)
   if (!res.ok) {
-    setState({ error: res.error ?? 'Error requesting undo' })
+    setState({ error: translateError(res.error || res.errorCode || 'FAILED', 'undo', res.errorCode) })
   }
   return res
 }
@@ -462,24 +471,80 @@ export function dismissTurnRecap(key?: string) {
   setState({ turnRecap: null })
 }
 
-function persistClientSettings(settings: AppState['settings']) {
-  const { effects, animationSpeed, soundEnabled, masterVolume, sfxVolume, uiVolume, prioritySound, musicEnabled, musicVolume, sleeveId, playmatId, cardStyle, tapStyle, showHandCost, showManaSource, ptBadgeMode, sicknessStyle, cardRender, handRail, handRailWidth, handRow, boardFill, stackCaption, gameUi, boardLayout, boardLayoutManual, uiScale, cjkBoost, transparentDialogs, autoAnswers, choiceMemory, manaPayment, phaseStops, smartStops } = settings
-  saveFxSettings({ effects, animationSpeed })
-  saveAudioSettings({ soundEnabled, masterVolume, sfxVolume, uiVolume, prioritySound })
-  saveMusicSettings({ musicEnabled, musicVolume })
-  saveAppearanceSettings({ sleeveId, boardLayout, boardLayoutManual, uiScale, cjkBoost, transparentDialogs, playmatId, cardStyle, tapStyle, showHandCost, showManaSource, ptBadgeMode, sicknessStyle, cardRender, handRail, handRailWidth, handRow, boardFill, stackCaption, gameUi })
-  saveAutoAnswers(autoAnswers.map(({ pattern, answer, key }) => (key ? { pattern, answer, key } : { pattern, answer })))
-  saveChoiceMemory(choiceMemory.map(({ pattern, value }) => ({ pattern, value })))
-  saveManaPayment({ ...manaPayment })
-  savePhaseStops({ ...phaseStops })
-  saveSmartStops(smartStops)
+type SettingsKey = keyof AppState['settings']
+const FX_KEYS: SettingsKey[] = ['effects', 'animationSpeed']
+const AUDIO_KEYS: SettingsKey[] = ['soundEnabled', 'masterVolume', 'sfxVolume', 'uiVolume', 'prioritySound']
+const MUSIC_KEYS: SettingsKey[] = ['musicEnabled', 'musicVolume']
+const APPEARANCE_KEYS: SettingsKey[] = ['appearance', 'sleeveId', 'boardLayout', 'boardLayoutManual', 'uiScale', 'cjkBoost', 'transparentDialogs', 'playmatId', 'cardStyle', 'tapStyle', 'showHandCost', 'showManaSource', 'ptBadgeMode', 'sicknessStyle', 'keywordIcons', 'keywordAura', 'cardRender', 'handRail', 'handRailWidth', 'handRow', 'boardFill', 'boardSpotlight', 'boardSpotlightPanel', 'stackCaption', 'gameUi', 'cardPreviewScale']
+
+function persistClientSettings(next: AppState['settings'], prev: AppState['settings']) {
+  const changed = (keys: SettingsKey[]) => keys.some((key) => next[key] !== prev[key])
+  const { effects, animationSpeed, soundEnabled, masterVolume, sfxVolume, uiVolume, prioritySound, musicEnabled, musicVolume, appearance, sleeveId, playmatId, cardStyle, tapStyle, showHandCost, showManaSource, ptBadgeMode, sicknessStyle, keywordIcons, keywordAura, cardRender, handRail, handRailWidth, handRow, boardFill, boardSpotlight, boardSpotlightPanel, stackCaption, gameUi, cardPreviewScale, boardLayout, boardLayoutManual, uiScale, cjkBoost, transparentDialogs, autoAnswers, choiceMemory, manaPayment, phaseStops, smartStops } = next
+  if (changed(FX_KEYS)) saveFxSettings({ effects, animationSpeed })
+  if (changed(AUDIO_KEYS)) saveAudioSettings({ soundEnabled, masterVolume, sfxVolume, uiVolume, prioritySound })
+  if (changed(MUSIC_KEYS)) saveMusicSettings({ musicEnabled, musicVolume })
+  if (changed(APPEARANCE_KEYS)) saveAppearanceSettings({ appearance, sleeveId, boardLayout, boardLayoutManual, uiScale, cjkBoost, transparentDialogs, playmatId, cardStyle, tapStyle, showHandCost, showManaSource, ptBadgeMode, sicknessStyle, keywordIcons, keywordAura, cardRender, handRail, handRailWidth, handRow, boardFill, boardSpotlight, boardSpotlightPanel, stackCaption, gameUi, cardPreviewScale })
+  if (changed(['autoAnswers'])) saveAutoAnswers(autoAnswers.map(({ pattern, answer, key }) => (key ? { pattern, answer, key } : { pattern, answer })))
+  if (changed(['choiceMemory'])) saveChoiceMemory(choiceMemory.map(({ pattern, value }) => ({ pattern, value })))
+  if (changed(['manaPayment'])) saveManaPayment({ ...manaPayment })
+  if (changed(['phaseStops'])) savePhaseStops({ ...phaseStops })
+  if (changed(['smartStops'])) saveSmartStops(smartStops)
+  if (changed(['deckStacksScale'])) saveDeckStacksScale(next.deckStacksScale)
+  if (changed(['deckEditorView'])) saveDeckEditorView(next.deckEditorView)
+  if (changed(['deckStacksGroup'])) saveDeckStacksGroup(next.deckStacksGroup)
+  if (changed(['deckStacksSort'])) saveDeckStacksSort(next.deckStacksSort)
+  if (changed(['deckStacksCopies'])) saveDeckStacksCopies(next.deckStacksCopies)
+  if (changed(['deckEditorDrawer'])) saveDeckEditorDrawer(next.deckEditorDrawer)
+  if (changed(['deckStacksSeparateCreatures'])) saveDeckStacksSeparateCreatures(next.deckStacksSeparateCreatures)
+  applyRuntimeSettings(next)
+}
+
+function applyRuntimeSettings(settings: AppState['settings']) {
+  const { sleeveId, boardLayout, uiScale, cjkBoost, transparentDialogs, soundEnabled, masterVolume, sfxVolume, uiVolume, musicEnabled, musicVolume } = settings
   try { applyAppearanceToDocument({ sleeveId, boardLayout, uiScale, cjkBoost, transparentDialogs }, getLanguage()) } catch {}
   soundManager.setSettings({ soundEnabled, masterVolume, sfxVolume, uiVolume })
   soundManager.setMusicVolume(musicEnabled ? musicVolume : 0)
 }
 
+const SETTINGS_STORAGE_LOADERS: Record<string, () => Partial<AppState['settings']>> = {
+  [FX_SETTINGS_KEY]: loadFxSettings,
+  [AUDIO_SETTINGS_KEY]: loadAudioSettings,
+  [MUSIC_SETTINGS_KEY]: loadMusicSettings,
+  [APPEARANCE_KEY]: loadAppearanceSlice,
+  [AUTO_ANSWERS_KEY]: () => ({ autoAnswers: loadAutoAnswers().map((entry, index) => ({ id: `auto-${index}`, ...entry })) }),
+  [CHOICE_MEMORY_KEY]: () => ({ choiceMemory: loadChoiceMemory().map((entry, index) => ({ id: `choice-${index}`, ...entry })) }),
+  [MANA_PAYMENT_KEY]: () => ({ manaPayment: loadManaPayment() }),
+  [PHASE_STOPS_KEY]: () => ({ phaseStops: loadPhaseStops() }),
+  [SMART_STOPS_KEY]: () => ({ smartStops: loadSmartStops() }),
+  [DECK_STACKS_SCALE_KEY]: () => ({ deckStacksScale: loadDeckStacksScale() }),
+  [DECK_EDITOR_VIEW_KEY]: () => ({ deckEditorView: loadDeckEditorView() }),
+  [DECK_STACKS_GROUP_KEY]: () => ({ deckStacksGroup: loadDeckStacksGroup() }),
+  [DECK_STACKS_SORT_KEY]: () => ({ deckStacksSort: loadDeckStacksSort() }),
+  [DECK_STACKS_COPIES_KEY]: () => ({ deckStacksCopies: loadDeckStacksCopies() }),
+  [DECK_EDITOR_DRAWER_KEY]: () => ({ deckEditorDrawer: loadDeckEditorDrawer() }),
+  [DECK_STACKS_SEPARATE_CREATURES_KEY]: () => ({ deckStacksSeparateCreatures: loadDeckStacksSeparateCreatures() }),
+}
+
+export function syncSettingsFromStorage(key: string | null) {
+  const slice: Partial<AppState['settings']> = {}
+  const loaders = key === null ? Object.values(SETTINGS_STORAGE_LOADERS) : Object.hasOwn(SETTINGS_STORAGE_LOADERS, key) ? [SETTINGS_STORAGE_LOADERS[key]] : []
+  for (const load of loaders) Object.assign(slice, load())
+  if (Object.keys(slice).length === 0) return
+  setState({ settings: { ...getState().settings, ...slice } })
+  applyRuntimeSettings(getState().settings)
+}
+
+export function watchAppearanceStorage(): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || Object.hasOwn(SETTINGS_STORAGE_LOADERS, event.key)) syncSettingsFromStorage(event.key)
+  }
+  window.addEventListener('storage', onStorage)
+  return () => window.removeEventListener('storage', onStorage)
+}
+
 export function setSetting<K extends keyof AppState['settings']>(key: K, value: AppState['settings'][K]) {
-  const next = { ...getState().settings, [key]: value }
+  const prev = getState().settings
+  const next = { ...prev, [key]: value }
   if (key === 'boardLayout') next.boardLayoutManual = true
   if (key === 'handRow' && value === true) next.handRail = false
   if (key === 'handRail' && value === true) next.handRow = false
@@ -488,7 +553,7 @@ export function setSetting<K extends keyof AppState['settings']>(key: K, value: 
     saveGameplayPreset(null)
   }
   setState({ settings: next })
-  persistClientSettings(next)
+  persistClientSettings(next, prev)
   if (key === 'autoAnswers') syncAutoAnswersToServer()
   if (key === 'smartStops') {
     const gameId = getState().gameId
@@ -517,7 +582,7 @@ export function applyGameplayPreset(id: GameplayPresetId) {
   const next: AppState['settings'] = { ...s.settings, ...preset.bundle, gameplayPreset: id }
   setState({ settings: next })
   saveGameplayPreset(id)
-  persistClientSettings(next)
+  persistClientSettings(next, s.settings)
   if (!s.gameId) return
   for (const action of manaPaymentActions(next.manaPayment)) void cmds.sendManaPaymentMode(action, s.gameId)
   void cmds.updateManaConfirmPreference(next.manaPayment.confirmEmptyPool)

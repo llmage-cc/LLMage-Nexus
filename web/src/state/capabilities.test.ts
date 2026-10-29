@@ -20,7 +20,6 @@ const VALID = {
   llm: true,
   p1: false,
   replayScrubber: true,
-  replaySidecar: false,
   serverVersion: '1.4.62-V1',
   playerTypes: ['HUMAN', 'SIM', 'COMPUTER_LLM'],
 }
@@ -40,6 +39,12 @@ describe('parseCapabilities — connect result', () => {
     expect(parseCapabilities({ capabilities: { ...VALID, llm: 'yes' } })).toBeNull()
     expect(parseCapabilities({ capabilities: { ...VALID, serverVersion: 1461 } })).toBeNull()
     expect(parseCapabilities({ capabilities: { ...VALID, replayScrubber: undefined } })).toBeNull()
+  })
+
+  it('ignores the retired replaySidecar key an old proxy still sends', () => {
+    // additive removal on the connect frame: the client keeps parsing a proxy that
+    // still emits the dead flag, it just stops carrying it in the typed block
+    expect(parseCapabilities({ capabilities: { ...VALID, replaySidecar: true } })).toEqual(VALID)
   })
 
   it('playerTypes: absent or garbage entries are dropped, not fatal', () => {

@@ -11,6 +11,8 @@ import {
   loadActiveGame,
   loadConn,
   loadAppearanceSettings,
+  saveAppearanceSettings,
+  DEFAULT_APPEARANCE,
   loadFxSettings,
   saveActiveDraft,
   saveActiveGame,
@@ -25,10 +27,37 @@ import {
   savePhaseStops,
   loadGameplayPreset,
   saveGameplayPreset,
+  loadDeckStacksScale,
+  saveDeckStacksScale,
+  DECK_STACKS_SCALE_KEY,
+  loadDeckEditorView,
+  saveDeckEditorView,
+  DECK_EDITOR_VIEW_KEY,
+  loadDeckStacksGroup,
+  saveDeckStacksGroup,
+  DECK_STACKS_GROUP_KEY,
+  loadDeckStacksSort,
+  saveDeckStacksSort,
+  DECK_STACKS_SORT_KEY,
+  loadDeckStacksCopies,
+  saveDeckStacksCopies,
+  DECK_STACKS_COPIES_KEY,
+  loadDeckEditorDrawer,
+  saveDeckEditorDrawer,
+  DECK_EDITOR_DRAWER_KEY,
+  loadDeckStacksSeparateCreatures,
+  saveDeckStacksSeparateCreatures,
+  DECK_STACKS_SEPARATE_CREATURES_KEY,
+  type DeckEditorView,
+  type DeckStacksGroup,
+  type DeckStacksSort,
+  type DeckStacksCopies,
   saveResumeToken,
   loadResumeToken,
   clearResumeToken,
   DEFAULT_AUDIO_SETTINGS,
+  loadTurnRecap,
+  saveTurnRecap,
   type ConnectionInfo,
   type FxSettings,
   type AudioSettings,
@@ -76,7 +105,35 @@ describe('persistence', () => {
         password: 'secret',
       }
       saveConn(conn)
-      expect(loadConn()).toEqual(conn)
+      expect(loadConn()).toEqual({ ...conn, password: '' })
+    })
+
+    it('LBY-17: a saved connection written with a password reads back with no password key', () => {
+      saveConn({
+        wsHost: '127.0.0.1',
+        proxyPort: 8787,
+        serverHost: 'localhost',
+        port: 17171,
+        username: 'alice',
+        password: 'secret',
+      })
+      expect(mockStorage['mage-web-conn']).not.toContain('secret')
+      expect(JSON.parse(mockStorage['mage-web-conn'])).not.toHaveProperty('password')
+      expect(loadConn()?.password).toBe('')
+    })
+
+    it('LBY-17: a legacy record that still holds a password is cleaned on load', () => {
+      mockStorage['mage-web-conn'] = JSON.stringify({
+        wsHost: 'localhost',
+        proxyPort: 8787,
+        serverHost: 'localhost',
+        port: 17171,
+        username: 'alice',
+        password: 'legacy-secret',
+      })
+      expect(loadConn()?.username).toBe('alice')
+      expect(mockStorage['mage-web-conn']).not.toContain('legacy-secret')
+      expect(JSON.parse(mockStorage['mage-web-conn'])).not.toHaveProperty('password')
     })
 
     it('removes connection info when saving null', () => {
@@ -270,6 +327,39 @@ describe('persistence', () => {
       expect(loadActiveDraft()).toBeNull()
       expect(mockStorage['mage-web-active-draft']).toBeUndefined()
     })
+
+    describe('pick timer', () => {
+      const pickSnapshot = (timeout: number, picking = true) =>
+        ({ draftId: 'draft-uuid-123', message: { draftView: { boosterNum: 1 }, draftPickView: { booster: {}, picks: {}, picking, timeout } } }) as never
+
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+
+      it('restores the pick timeout minus the time elapsed since the snapshot was saved', () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date('2026-10-17T10:00:00Z'))
+        saveActiveDraft(pickSnapshot(60))
+        vi.setSystemTime(new Date('2026-10-17T10:00:20Z'))
+        expect(loadActiveDraft()?.draft.message.draftPickView?.timeout).toBe(40)
+      })
+
+      it('never restores a negative pick timeout', () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date('2026-10-17T10:00:00Z'))
+        saveActiveDraft(pickSnapshot(60))
+        vi.setSystemTime(new Date('2026-10-17T10:01:30Z'))
+        expect(loadActiveDraft()?.draft.message.draftPickView?.timeout).toBe(0)
+      })
+
+      it('leaves the timeout of a snapshot that is not picking untouched', () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date('2026-10-17T10:00:00Z'))
+        saveActiveDraft(pickSnapshot(0, false))
+        vi.setSystemTime(new Date('2026-10-17T10:00:20Z'))
+        expect(loadActiveDraft()?.draft.message.draftPickView?.timeout).toBe(0)
+      })
+    })
   })
 
   describe('active construct persistence', () => {
@@ -412,12 +502,14 @@ describe('persistence', () => {
     it('reads the three overlay flags a player turned off', () => {
       mockStorage['mage-web-appearance'] = JSON.stringify({
         sleeveId: 'classic', boardLayout: 'standard', uiScale: 1, cjkBoost: true,
-        showHandCost: false, ptBadgeMode: 'changed', sicknessStyle: 'veil',
+        showHandCost: false, ptBadgeMode: 'changed', sicknessStyle: 'veil', keywordIcons: 'outline', keywordAura: 'vivid',
       })
       const loaded = loadAppearanceSettings()
       expect(loaded.showHandCost).toBe(false)
       expect(loaded.ptBadgeMode).toBe('changed')
       expect(loaded.sicknessStyle).toBe('veil')
+      expect(loaded.keywordIcons).toBe('outline')
+      expect(loaded.keywordAura).toBe('vivid')
     })
 
     it('falls back to today\'s behaviour for a blob written before the flags existed', () => {
@@ -428,17 +520,76 @@ describe('persistence', () => {
       expect(loaded.showHandCost).toBe(true)
       expect(loaded.ptBadgeMode).toBe('always')
       expect(loaded.sicknessStyle).toBe('badge')
+      expect(loaded.keywordIcons).toBe('coins')
+      expect(loaded.keywordAura).toBe('subtle')
     })
 
     it('normalizes a hand-edited or corrupt value instead of leaking it into the UI', () => {
       mockStorage['mage-web-appearance'] = JSON.stringify({
         sleeveId: 'classic', boardLayout: 'standard', uiScale: 1, cjkBoost: true,
-        showHandCost: 'false', ptBadgeMode: 'sometimes', sicknessStyle: 'hourglass',
+        showHandCost: 'false', ptBadgeMode: 'sometimes', sicknessStyle: 'hourglass', keywordIcons: 'sparkles', keywordAura: 'loud',
       })
       const loaded = loadAppearanceSettings()
       expect(loaded.showHandCost).toBe(true)
       expect(loaded.ptBadgeMode).toBe('always')
       expect(loaded.sicknessStyle).toBe('badge')
+      expect(loaded.keywordIcons).toBe('coins')
+      expect(loaded.keywordAura).toBe('subtle')
+    })
+  })
+
+  describe('card preview size persistence', () => {
+    it('SET-1: cardPreviewScale defaults to 100% and survives a save and load', () => {
+      expect(DEFAULT_APPEARANCE.cardPreviewScale).toBe(1)
+      expect(loadAppearanceSettings().cardPreviewScale).toBe(1)
+      saveAppearanceSettings({ ...DEFAULT_APPEARANCE, cardPreviewScale: 1.65 })
+      expect(loadAppearanceSettings().cardPreviewScale).toBe(1.65)
+    })
+
+    it.each([
+      [5, 2],
+      [0.1, 0.75],
+      [-3, 0.75],
+      [1.234, 1.25],
+      ['1.5', 1],
+      [null, 1],
+      [Number.NaN, 1],
+      [{}, 1],
+    ])('SET-1: a stored cardPreviewScale of %j loads as %s', (stored, expected) => {
+      mockStorage['mage-web-appearance'] = JSON.stringify({ sleeveId: 'classic', boardLayout: 'standard', uiScale: 1, cjkBoost: true, cardPreviewScale: stored })
+      expect(loadAppearanceSettings().cardPreviewScale).toBe(expected)
+    })
+  })
+
+  describe('turn recap setting persistence', () => {
+    it('SET-2: the turn recap is off until saved on, and the saved value survives a reload', () => {
+      expect(loadTurnRecap()).toBe(false)
+      saveTurnRecap(true)
+      expect(mockStorage['mage-web-turn-recap']).toBe('true')
+      expect(loadTurnRecap()).toBe(true)
+      saveTurnRecap(false)
+      expect(loadTurnRecap()).toBe(false)
+      mockStorage['mage-web-turn-recap'] = 'garbage'
+      expect(loadTurnRecap()).toBe(false)
+    })
+
+    it('SET-2: a fresh settings slice starts with the turn recap off, and on once it was saved on', async () => {
+      vi.resetModules()
+      expect((await import('./slices/settings')).initialSettings.settings.turnRecap).toBe(false)
+      saveTurnRecap(true)
+      vi.resetModules()
+      expect((await import('./slices/settings')).initialSettings.settings.turnRecap).toBe(true)
+    })
+  })
+
+  describe('board spotlight settings persistence', () => {
+    it('BRD-6, BRD-13: appearance settings keep boardSpotlight and boardSpotlightPanel across a save and load', () => {
+      expect(DEFAULT_APPEARANCE.boardSpotlight).toBe(false)
+      expect(DEFAULT_APPEARANCE.boardSpotlightPanel).toBe(22)
+      saveAppearanceSettings({ ...DEFAULT_APPEARANCE, boardSpotlight: true, boardSpotlightPanel: 31 })
+      const loaded = loadAppearanceSettings()
+      expect(loaded.boardSpotlight).toBe(true)
+      expect(loaded.boardSpotlightPanel).toBe(31)
     })
   })
 
@@ -544,6 +695,220 @@ describe('persistence', () => {
       saveGameplayPreset(null)
       expect(loadGameplayPreset()).toBeNull()
       expect(mockStorage['mage-web-gameplay-preset']).toBeUndefined()
+    })
+  })
+
+  describe('deck stacks scale persistence', () => {
+    it('DCK-1: defaults to 100% when nothing is stored', () => {
+      expect(loadDeckStacksScale()).toBe(100)
+    })
+
+    it('DCK-1: keeps the stacks card size across a save and load', () => {
+      saveDeckStacksScale(170)
+      expect(mockStorage[DECK_STACKS_SCALE_KEY]).toBe('170')
+      expect(loadDeckStacksScale()).toBe(170)
+    })
+
+    it.each([
+      ['250', 200],
+      ['10', 50],
+      ['-40', 50],
+      ['134', 130],
+      ['"big"', 100],
+      ['null', 100],
+      ['{"scale":150}', 100],
+      ['not json', 100],
+    ])('DCK-1: sanitises a stored stacks card size of %s to %i', (raw, expected) => {
+      mockStorage[DECK_STACKS_SCALE_KEY] = raw
+      expect(loadDeckStacksScale()).toBe(expected)
+    })
+
+    it('DCK-1: clamps an out-of-range value before writing it', () => {
+      saveDeckStacksScale(900)
+      expect(mockStorage[DECK_STACKS_SCALE_KEY]).toBe('200')
+    })
+  })
+
+  describe('deck editor view persistence', () => {
+    it('DCK-5: defaults to the Piles view when nothing is stored', () => {
+      expect(loadDeckEditorView()).toBe('piles')
+    })
+
+    it('DCK-5: keeps the chosen view across a save and load', () => {
+      saveDeckEditorView('list')
+      expect(mockStorage[DECK_EDITOR_VIEW_KEY]).toBe('"list"')
+      expect(loadDeckEditorView()).toBe('list')
+    })
+
+    it.each([
+      ['"grid"'],
+      ['"PILES"'],
+      ['null'],
+      ['42'],
+      ['{"view":"list"}'],
+      ['not json'],
+    ])('DCK-5: normalises a stored editor view of %s to the default', (raw) => {
+      mockStorage[DECK_EDITOR_VIEW_KEY] = raw
+      expect(loadDeckEditorView()).toBe('piles')
+    })
+
+    it('DCK-5: writes an unknown view as the default', () => {
+      saveDeckEditorView('grid' as DeckEditorView)
+      expect(mockStorage[DECK_EDITOR_VIEW_KEY]).toBe('"piles"')
+    })
+  })
+
+  describe('deck stacks group persistence', () => {
+    it('DCK-6: defaults to grouping by type when nothing is stored', () => {
+      expect(loadDeckStacksGroup()).toBe('type')
+    })
+
+    it('DCK-6: keeps the chosen grouping across a save and load', () => {
+      saveDeckStacksGroup('rarity')
+      expect(mockStorage[DECK_STACKS_GROUP_KEY]).toBe('"rarity"')
+      expect(loadDeckStacksGroup()).toBe('rarity')
+    })
+
+    it.each([
+      ['"deck"'],
+      ['"Type"'],
+      ['null'],
+      ['7'],
+      ['not json'],
+    ])('DCK-6: normalises a stored group of %s to the default', (raw) => {
+      mockStorage[DECK_STACKS_GROUP_KEY] = raw
+      expect(loadDeckStacksGroup()).toBe('type')
+    })
+
+    it('DCK-6: writes an unknown group as the default', () => {
+      saveDeckStacksGroup('colour' as DeckStacksGroup)
+      expect(mockStorage[DECK_STACKS_GROUP_KEY]).toBe('"type"')
+    })
+
+    it.each<DeckStacksGroup>(['identity', 'edh'])('DCK-15: keeps %s as a chosen grouping across a save and load', (group) => {
+      saveDeckStacksGroup(group)
+      expect(mockStorage[DECK_STACKS_GROUP_KEY]).toBe(`"${group}"`)
+      expect(loadDeckStacksGroup()).toBe(group)
+    })
+
+    it.each(['"identity"', '"edh"'])('DCK-15: reads the stored grouping %s', (raw) => {
+      mockStorage[DECK_STACKS_GROUP_KEY] = raw
+      expect(loadDeckStacksGroup()).toBe(JSON.parse(raw))
+    })
+
+    it.each(['"Identity"', '"EDH"', '"edh-power"'])('DCK-15: normalises a stored grouping %s to the default', (raw) => {
+      mockStorage[DECK_STACKS_GROUP_KEY] = raw
+      expect(loadDeckStacksGroup()).toBe('type')
+    })
+
+    it('DCK-6: defaults to sorting by mana value and keeps a chosen sort', () => {
+      expect(loadDeckStacksSort()).toBe('cmc')
+      saveDeckStacksSort('name')
+      expect(mockStorage[DECK_STACKS_SORT_KEY]).toBe('"name"')
+      expect(loadDeckStacksSort()).toBe('name')
+    })
+
+    it.each([
+      ['"color"'],
+      ['"CMC"'],
+      ['null'],
+      ['true'],
+      ['not json'],
+    ])('DCK-6: normalises a stored sort of %s to the default', (raw) => {
+      mockStorage[DECK_STACKS_SORT_KEY] = raw
+      expect(loadDeckStacksSort()).toBe('cmc')
+    })
+
+    it('DCK-6: writes an unknown sort as the default', () => {
+      saveDeckStacksSort('rarity' as DeckStacksSort)
+      expect(mockStorage[DECK_STACKS_SORT_KEY]).toBe('"cmc"')
+    })
+  })
+
+  describe('deck stacks copies persistence', () => {
+    it('DCK-8: defaults to drawing the copies separately when nothing is stored', () => {
+      expect(loadDeckStacksCopies()).toBe('separate')
+    })
+
+    it('DCK-8: keeps the chosen copies mode across a save and load', () => {
+      saveDeckStacksCopies('together')
+      expect(mockStorage[DECK_STACKS_COPIES_KEY]).toBe('"together"')
+      expect(loadDeckStacksCopies()).toBe('together')
+    })
+
+    it.each([
+      ['"all"'],
+      ['"Together"'],
+      ['null'],
+      ['1'],
+      ['not json'],
+    ])('DCK-8: normalises a stored copies mode of %s to the default', (raw) => {
+      mockStorage[DECK_STACKS_COPIES_KEY] = raw
+      expect(loadDeckStacksCopies()).toBe('separate')
+    })
+
+    it('DCK-8: writes an unknown copies mode as the default', () => {
+      saveDeckStacksCopies('stacked' as DeckStacksCopies)
+      expect(mockStorage[DECK_STACKS_COPIES_KEY]).toBe('"separate"')
+    })
+  })
+
+  describe('deck editor drawer persistence', () => {
+    it('DCK-12: defaults to an open catalogue drawer when nothing is stored', () => {
+      expect(loadDeckEditorDrawer()).toBe(true)
+    })
+
+    it('DCK-12: keeps a closed drawer across a save and load', () => {
+      saveDeckEditorDrawer(false)
+      expect(mockStorage[DECK_EDITOR_DRAWER_KEY]).toBe('false')
+      expect(loadDeckEditorDrawer()).toBe(false)
+    })
+
+    it.each([
+      ['"no"'],
+      ['0'],
+      ['null'],
+      ['"false"'],
+      ['not json'],
+    ])('DCK-12: normalises a stored drawer flag of %s to open', (raw) => {
+      mockStorage[DECK_EDITOR_DRAWER_KEY] = raw
+      expect(loadDeckEditorDrawer()).toBe(true)
+    })
+
+    it('DCK-12: writes a non-boolean flag as open', () => {
+      saveDeckEditorDrawer(undefined as unknown as boolean)
+      expect(mockStorage[DECK_EDITOR_DRAWER_KEY]).toBe('true')
+    })
+  })
+
+  describe('deck stacks separate creatures persistence', () => {
+    it('DCK-16: defaults to one row of piles when nothing is stored', () => {
+      expect(loadDeckStacksSeparateCreatures()).toBe(false)
+    })
+
+    it('DCK-16: keeps the toggle across a save and load', () => {
+      saveDeckStacksSeparateCreatures(true)
+      expect(mockStorage[DECK_STACKS_SEPARATE_CREATURES_KEY]).toBe('true')
+      expect(loadDeckStacksSeparateCreatures()).toBe(true)
+      saveDeckStacksSeparateCreatures(false)
+      expect(mockStorage[DECK_STACKS_SEPARATE_CREATURES_KEY]).toBe('false')
+      expect(loadDeckStacksSeparateCreatures()).toBe(false)
+    })
+
+    it.each([
+      ['"yes"'],
+      ['1'],
+      ['null'],
+      ['"true"'],
+      ['not json'],
+    ])('DCK-16: normalises a stored flag of %s to off', (raw) => {
+      mockStorage[DECK_STACKS_SEPARATE_CREATURES_KEY] = raw
+      expect(loadDeckStacksSeparateCreatures()).toBe(false)
+    })
+
+    it('DCK-16: writes a non-boolean flag as off', () => {
+      saveDeckStacksSeparateCreatures(undefined as unknown as boolean)
+      expect(mockStorage[DECK_STACKS_SEPARATE_CREATURES_KEY]).toBe('false')
     })
   })
 })

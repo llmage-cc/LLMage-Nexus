@@ -28,6 +28,14 @@ function endInfoOf(page: import('@playwright/test').Page): { matchInfo?: string;
 }
 
 test('match best-of-N: END_GAME_INFO + SIDEBOARD + submitDeck + siguiente partida, y fin del match', { tag: '@fullflow' }, async ({ page }) => {
+  // Two complete games plus a sideboard. Its own bounded waits already sum to
+  // 95 s (10 + 30 + 20 + 20 + 15) before any of the games' work counts, so the
+  // default 120 s cap is smaller than the sum of its own steps: measured 101 s
+  // on an idle box (84 % of the cap) and one CI run died at the cap with
+  // the match's `.end-dialog` still pending. The sibling best-of.spec.ts (three
+  // games + two sideboards) already budgets 300 s for the same reason; the same
+  // budget is used here rather than inventing a new number.
+  test.setTimeout(300_000)
   await withFakeServer(() => bestOfNScenario(), async () => {
     const { helper, pageErrors } = await startGame(page, {
       prefix: 'bon',

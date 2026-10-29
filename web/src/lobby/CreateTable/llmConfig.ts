@@ -16,7 +16,10 @@ type LobbyKey = keyof TranslationSchema['lobby']
  * Wire semantics on submit: numbers are sent as-is INCLUDING 0 (0 is a
  * meaningful sentinel: modelContextWindow 0 = auto-detect, conversation limits
  * 0 = unlimited), booleans as-is, empty strings are OMITTED (server default);
- * apiKey never reaches the wire — see convertLlmConfigForWire.
+ * apiKey never reaches the wire — see convertLlmConfigForWire. A select whose
+ * visible default is a UI sentinel (apiDialect's "default") materialises '' via
+ * `wireDefault`, so the key is omitted instead of sending a value the server
+ * rejects.
  */
 
 export const LLM_CONFIG_TABS = ['core', 'behavior', 'personality', 'conversation', 'summarization'] as const
@@ -28,6 +31,13 @@ export interface LlmConfigField {
   type: 'text' | 'password' | 'number' | 'checkbox' | 'select' | 'endpoint' | 'model' | 'personality'
   /** Value the field materialises when the seat has no explicit one. */
   default: string | number | boolean
+  /**
+   * Select only: the value `defaultLlmConfig` writes instead of `default`, for
+   * a field whose visible default is a UI sentinel but whose wire value must be
+   * '' (omitted = server default), like apiDialect. The panel still shows the
+   * sentinel option for a stored '' (see llmConfigValue).
+   */
+  wireDefault?: string | number | boolean
   /** select only. */
   options?: string[]
   min?: number
@@ -43,13 +53,35 @@ export interface LlmConfigSection {
   fields: LlmConfigField[]
 }
 
+/**
+ * Value of the API dialect select's "let the server choose" option. The proxy
+ * treats the literal "default" like an absent key, but the engine validates the
+ * dialect fail-fast at seat construction, so this sentinel must never reach the
+ * wire: `wireDefault` materialises '' in a fresh config and
+ * convertLlmConfigForWire drops it (both mean server default).
+ */
+export const API_DIALECT_DEFAULT = 'default'
+
+/**
+ * Dialects accepted by mage.players.LLMPlayerConfig#setApiDialect. The first
+ * entry is the UI sentinel above; the other three are sent verbatim (an unknown
+ * value throws at seat construction by design).
+ */
+export const API_DIALECTS: readonly string[] = [
+  API_DIALECT_DEFAULT,
+  'chat-completions',
+  'openai-responses',
+  'anthropic-messages',
+]
+
 export const LLM_CONFIG_SECTIONS: LlmConfigSection[] = [
   {
     tab: 'core',
     fields: [
       { key: 'model', labelKey: 'create_llm_field_model', type: 'model', default: '', placeholderKey: 'create_llm_placeholder_server_default' },
-      { key: 'apiEndpoint', labelKey: 'create_llm_field_api_endpoint', type: 'endpoint', default: '', placeholderKey: 'create_llm_placeholder_endpoint' },
+      { key: 'apiEndpoint', labelKey: 'create_llm_field_api_endpoint', type: 'endpoint', default: '', placeholderKey: 'create_llm_placeholder_endpoint', hintKey: 'create_llm_hint_endpoint_allowlist' },
       { key: 'apiKey', labelKey: 'create_llm_field_api_key', type: 'password', default: '', placeholderKey: 'create_llm_placeholder_server_default', hintKey: 'create_llm_hint_api_key' },
+      { key: 'apiDialect', labelKey: 'create_llm_field_api_dialect', type: 'select', options: [...API_DIALECTS], default: API_DIALECT_DEFAULT, wireDefault: '' },
       { key: 'reasoningEffort', labelKey: 'create_llm_field_reasoning_effort', type: 'select', options: ['default', 'low', 'medium', 'high', 'max'], default: 'default' },
       { key: 'thinkingEnabled', labelKey: 'create_llm_field_thinking_enabled', type: 'checkbox', default: true },
       { key: 'temperatureEnabled', labelKey: 'create_llm_field_temperature_enabled', type: 'checkbox', default: false },
@@ -110,7 +142,7 @@ export const LLM_CONFIG_SECTIONS: LlmConfigSection[] = [
 export function defaultLlmConfig(): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const section of LLM_CONFIG_SECTIONS) {
-    for (const field of section.fields) out[field.key] = field.default
+    for (const field of section.fields) out[field.key] = field.wireDefault ?? field.default
   }
   return out
 }
@@ -118,7 +150,11 @@ export function defaultLlmConfig(): Record<string, unknown> {
 /** The value a field renders for a (possibly partial) config. */
 export function llmConfigValue(config: Record<string, unknown>, field: LlmConfigField): unknown {
   const v = config[field.key]
-  return v === undefined ? field.default : v
+  if (v === undefined) return field.default
+  // A sentinel select stores '' when the server default is chosen (apiDialect);
+  // show its sentinel option instead of leaving the control blank.
+  if (v === '' && field.wireDefault === '') return field.default
+  return v
 }
 
 // ── Provider presets (dropdown over the raw chat-completions URL) ──────────
@@ -249,6 +285,9 @@ export function endpointSelectTransition(
  * - apiKey empty -> neither useClientKey nor clientKeyTag are emitted.
  * - numbers as-is INCLUDING 0, booleans as-is, non-empty strings trimmed and
  *   sent, empty strings omitted (server default).
+ * - apiDialect: '' and the UI sentinel `default` are both omitted; the three
+ *   explicit dialects are sent verbatim. The engine validates the dialect
+ *   fail-fast, so the sentinel must never reach it.
  */
 export function convertLlmConfigForWire(raw: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
@@ -267,6 +306,13 @@ export function convertLlmConfigForWire(raw: Record<string, unknown>): Record<st
         out.useClientKey = true
         out.clientKeyTag = tag
       }
+      continue
+    }
+    // UI sentinel for "let the server choose the dialect" — an omitted key is
+    // the server default; a literal "default" would be an unknown dialect.
+    if (key === 'apiDialect') {
+      const dialect = v === null || v === undefined ? '' : String(v).trim()
+      if (dialect && dialect !== API_DIALECT_DEFAULT) out.apiDialect = dialect
       continue
     }
     // useClientKey/clientKeyTag are produced ONLY by the conversion above.

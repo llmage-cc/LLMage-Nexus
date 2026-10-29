@@ -9,6 +9,12 @@
   backdrop-filter: blur(var(--dlg-backdrop-blur));
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  .draft-backdrop {
+    backdrop-filter: none;
+  }
+}
+
 .draft-screen {
   width: min(1100px, 100%);
   max-height: 92vh;
@@ -229,17 +235,6 @@
 }
 
 .draft-hidden-link { margin: 0 var(--sp-3) var(--sp-1h); }
-
-.arena-floating-preview {
-  position: fixed;
-  z-index: 1000;
-  pointer-events: none;
-}
-
-.arena-floating-preview img {
-  max-width: 255px;
-  border-radius: var(--r-mid);
-}
 
 .draft-status {
   display: flex;

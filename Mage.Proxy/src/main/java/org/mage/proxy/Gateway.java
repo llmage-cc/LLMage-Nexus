@@ -28,21 +28,21 @@ import com.google.gson.JsonParser;
 /**
  * WebSocket server: transport between the web client and the proxy logic.
  * <p>
- * Local-first security, all enforced at the transport:
- * - bind to 127.0.0.1 by default (configurable with --bind)
- * - reject WebSocket origins that are not localhost (or --allowedOrigins)
- * - per-connection message size and rate limits
+ * Seguridad local-first (todo aplicado en el transporte):
+ * - bind a 127.0.0.1 por defecto (configurable con --bind)
+ * - rechazo de orígenes WebSocket que no sean localhost (o --allowedOrigins)
+ * - límite de tamaño de mensaje y de frecuencia por conexión
  */
 public class Gateway extends WebSocketServer {
 
     private static final Logger logger = Logger.getLogger(Gateway.class.getName());
     private final Config config;
-    /** conn -> its ProxyClient (a dedicated session, or one shared per account). */
+    /** conn -> su ProxyClient (sesión propia o compartida por cuenta). */
     private final Map<WebSocket, ProxyClient> byConn = Collections.synchronizedMap(new IdentityHashMap<WebSocket, ProxyClient>());
-    /** host|username -> connected ProxyClient (to re-attach windows of the same account). */
+    /** {@link ProxyClient#sessionKey} -> connected ProxyClient (to re-attach windows of the same account). */
     private final Map<String, ProxyClient> byAccount = new ConcurrentHashMap<>();
 
-    /** per-connection message count (1 s sliding window) */
+    /** recuento de mensajes por conexión (ventana deslizante de 1 s) */
     private final Map<WebSocket, String> connIp = Collections.synchronizedMap(new IdentityHashMap<WebSocket, String>());
 
     /** WebSocket transport errors, only to throttle the log: one stack, then one line per minute. */
@@ -54,12 +54,18 @@ public class Gateway extends WebSocketServer {
     }
 
     private static String clientIp(WebSocket conn, ClientHandshake handshake) {
-        String fwd = handshake.hasFieldValue("X-Forwarded-For") ? handshake.getFieldValue("X-Forwarded-For") : "";
-        if (!fwd.isEmpty()) {
-            return fwd.split(",")[0].trim();
-        }
         InetSocketAddress a = conn.getRemoteSocketAddress();
+        boolean local = a != null && a.getAddress() != null && a.getAddress().isLoopbackAddress();
+        String fwd = local && handshake.hasFieldValue("X-Forwarded-For") ? handshake.getFieldValue("X-Forwarded-For") : "";
+        String first = fwd.split(",", -1)[0].trim();
+        if (!first.isEmpty()) {
+            return forLog(first);
+        }
         return a == null || a.getAddress() == null ? "" : a.getAddress().getHostAddress();
+    }
+
+    static String forLog(String value) {
+        return value == null ? null : value.replaceAll("\\p{Cntrl}", "");
     }
 
     /** Connections whose page announced it is closing ({@code leaving}). */
@@ -80,6 +86,7 @@ public class Gateway extends WebSocketServer {
         this.config = config;
         this.deployment = DeploymentConfig.from(config);
         this.simRoster = SimRoster.fromConfig(config);
+        this.reportQuotas = new ReportSink.Quotas(config);
         setReuseAddr(true);
     }
 
@@ -89,6 +96,11 @@ public class Gateway extends WebSocketServer {
     }
 
     private final SimRoster simRoster;
+    private final ReportSink.Quotas reportQuotas;
+
+    ReportSink.Quotas reportQuotas() {
+        return reportQuotas;
+    }
     private final java.util.concurrent.ScheduledExecutorService rosterTimer =
             java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "sim-roster");
@@ -233,16 +245,16 @@ public class Gateway extends WebSocketServer {
         String origin = handshake.getFieldValue("Origin");
         String ip = clientIp(conn, handshake);
         if (!originAllowed(origin)) {
-            Activity.wsRejected(ip, origin);
-            System.err.println("[proxy] ws rejected origin=" + origin);
+            Activity.wsRejected(ip, forLog(origin));
+            System.err.println("[proxy] ws rejected origin=" + forLog(origin));
             conn.close(1008, "origin not allowed");
             return;
         }
         connIp.put(conn, ip);
         conn.setAttachment(new Object());
         Activity.wsOpen(ip, origin);
-        // Lazy: the session is created in handleConnect (on `connect`), so the connection can be
-        // re-attached to an existing session of the same account.
+        // Lazy: la sesión se crea en handleConnect (al recibir `connect`), para poder
+        // re-adjuntar la conexión a una sesión existente de la misma cuenta.
         sendReady(conn);
     }
 
@@ -257,7 +269,7 @@ public class Gateway extends WebSocketServer {
             // restored) has nothing left to serve and no grace timer to run, so its threads
             // would otherwise outlive the WebSocket for the life of the process
             if (pc.isDisposable()) {
-                pc.dispose();
+                pc.disposeSoon();
             }
         }
         String ip = connIp.remove(conn);
@@ -368,6 +380,8 @@ public class Gateway extends WebSocketServer {
 
     private final Object fallbackSendLock = new Object();
 
+    private final Object accountLock = new Object();
+
     /** Intercepts `connect` to decide create-vs-attach before creating the session. */
     void handleConnect(WebSocket conn, String message) {
         String requestId = "";
@@ -376,6 +390,7 @@ public class Gateway extends WebSocketServer {
         String username;
         String browserId;
         String authToken;
+        String password;
         String resumeStream;
         long resumeSeq;
         try {
@@ -392,6 +407,7 @@ public class Gateway extends WebSocketServer {
                     ? args.get("browserId").getAsString() : "";
             authToken = args.has("authToken") && !args.get("authToken").isJsonNull()
                     ? args.get("authToken").getAsString() : "";
+            password = JsonArgs.str(args, "password", config.getPassword());
             resumeStream = ProxyClient.resumeStream(args);
             resumeSeq = ProxyClient.resumeSeq(args);
         } catch (Exception ex) {
@@ -424,10 +440,56 @@ public class Gateway extends WebSocketServer {
                     "Proxy is still loading card data, retry in a few seconds"));
             return;
         }
-        String key = ProxyClient.normalizeHost(host) + "|" + username;
         host = ProxyClient.normalizeHost(host);
-        ProxyClient existing = byAccount.get(key);
-        if (existing != null && (existing.isConnected() || existing.isRelinking()) && existing.isSameSession(host, port, username)) {
+        String key = ProxyClient.sessionKey(host, port, username);
+        ProxyClient existing;
+        ProxyClient pc = null;
+        ProxyClient previous;
+        synchronized (accountLock) {
+            previous = byAccount.get(key);
+            existing = previous;
+            if (existing == null || !joinable(existing, host, port, username)) {
+                ProxyClient fresh = newClient();
+                boolean swapped = previous != null && byAccount.replace(key, previous, fresh);
+                ProxyClient holder = swapped ? null : byAccount.putIfAbsent(key, fresh);
+                if (holder == null) {
+                    pc = fresh;
+                } else {
+                    fresh.dispose();
+                    existing = holder;
+                }
+            }
+        }
+        if (pc != null) {
+            // Anon same-name collision guard: register-and-check is ATOMIC per
+            // host:port, BEFORE the dial. A connect whose anon name is already held at that target by a
+            // DIFFERENT browserId is refused with the typed connect_error + 4401; the older session is
+            // never touched. A same-browserId retake is the legitimate reconnect takeover (allowed,
+            // replacing the entry). Both browserIds empty = the old behaviour (do not block).
+            AnonNameGuard.Decision guard = AnonNameGuard.shared()
+                    .checkAndRegister(pc, host, port, username, browserId);
+            if (!guard.allowed) {
+                logger.warning("connect rejected: anon name '" + username + "' already held at "
+                        + host + ":" + port + " by a different browserId");
+                byAccount.remove(key, pc);
+                pc.dispose();
+                send(conn, ProxyProtocol.connectErrorJson(DeploymentConfig.ANON_NAME_IN_USE_MESSAGE));
+                closeForRejection(conn, DeploymentConfig.ANON_NAME_IN_USE_CLOSE_REASON);
+                return;
+            }
+            // The entry (if new) is released on EVERY teardown path via ProxyClient.dispose().
+            pc.setActiveConnect(guard.active);
+            logger.info("connect: NEW ProxyClient key=" + key + " (existing="
+                    + (previous == null ? "null" : ("connected=" + previous.isConnected()
+                            + " sameSession=" + previous.isSameSession(host, port, username))) + ")");
+            byConn.put(conn, pc);
+            // registered before its login ends: a second connect of this account meanwhile (a
+            // retry, another tab) queues behind this login and attaches to it instead of opening a
+            // second server session that would kick this one out (and be kicked back by its relink)
+            pc.onClientMessage(conn, message);
+            return;
+        }
+        if ((existing.isConnected() || existing.isRelinking()) && existing.isSameSession(host, port, username)) {
             // Cross-browser same-name refusal on the ATTACH path. Without this the
             // same-name collision guard is bypassed entirely: any other browser that guesses a name
             // gets attached to the holder's live session (its games, its chat) instead of being
@@ -440,6 +502,12 @@ public class Gateway extends WebSocketServer {
                 closeForRejection(conn, DeploymentConfig.ANON_NAME_IN_USE_CLOSE_REASON);
                 return;
             }
+            if (!existing.sameAccountPassword(password)) {
+                logger.info("connect: refused a second window of key=" + key + " with another password");
+                Activity.login(username, ipOf(conn), host, port, false, "wrong password", false);
+                send(conn, ProxyProtocol.resultJson("connect", requestId, false, ProxyProtocol.ERR_PASSWORD, "wrong password"));
+                return;
+            }
             // a session that is logging in again after losing the server keeps its clients:
             // they get the relink progress and the restored games on the same stream
             logger.info("connect: attach conn to existing session key=" + key);
@@ -448,45 +516,22 @@ public class Gateway extends WebSocketServer {
             Activity.login(username, ipOf(conn), host, port, true, null, true);
             return;
         }
-        if (existing != null && !existing.isConnected() && !existing.isReleased()) {
-            // its XMage session was closed keeping the tables (grace period, lost server link):
-            // logging in again through the same client restores the games with their bots
-            logger.info("connect: re-login through the idle client of key=" + key);
-            byConn.put(conn, existing);
-            existing.onClientMessage(conn, message);
+        // its XMage session was closed keeping the tables (grace period, lost server link):
+        // logging in again through the same client restores the games with their bots
+        if (existing.hasPassword() && !existing.sameAccountPassword(password)) {
+            logger.info("connect: refused a re-login through the idle client of key=" + key + " with another password");
+            Activity.login(username, ipOf(conn), host, port, false, "wrong password", false);
+            send(conn, ProxyProtocol.resultJson("connect", requestId, false, ProxyProtocol.ERR_PASSWORD, "wrong password"));
             return;
         }
-        logger.info("connect: NEW ProxyClient key=" + key + " (existing="
-                + (existing == null ? "null" : ("connected=" + existing.isConnected()
-                        + " sameSession=" + existing.isSameSession(host, port, username))) + ")");
-        ProxyClient pc = newClient();
-        // Anon same-name collision guard: register-and-check is ATOMIC per
-        // host:port, BEFORE the dial. A connect whose anon name is already held at that target by a
-        // DIFFERENT browserId is refused with the typed connect_error + 4401; the older session is
-        // never touched. A same-browserId retake is the legitimate reconnect takeover (allowed,
-        // replacing the entry). Both browserIds empty = the old behaviour (do not block).
-        AnonNameGuard.Decision guard = AnonNameGuard.shared()
-                .checkAndRegister(pc, host, port, username, browserId);
-        if (!guard.allowed) {
-            logger.warning("connect rejected: anon name '" + username + "' already held at "
-                    + host + ":" + port + " by a different browserId");
-            send(conn, ProxyProtocol.connectErrorJson(DeploymentConfig.ANON_NAME_IN_USE_MESSAGE));
-            closeForRejection(conn, DeploymentConfig.ANON_NAME_IN_USE_CLOSE_REASON);
-            pc.dispose();
-            return;
-        }
-        // The entry (if new) is released on EVERY teardown path via ProxyClient.dispose().
-        pc.setActiveConnect(guard.active);
-        byConn.put(conn, pc);
-        // registered before its login ends: a second connect of this account meanwhile (a
-        // retry, another tab) queues behind this login and attaches to it instead of opening a
-        // second server session that would kick this one out (and be kicked back by its relink)
-        if (existing == null) {
-            byAccount.putIfAbsent(key, pc);
-        } else {
-            byAccount.replace(key, existing, pc);
-        }
-        pc.onClientMessage(conn, message);
+        logger.info("connect: re-login through the idle client of key=" + key);
+        byConn.put(conn, existing);
+        existing.onClientMessage(conn, message);
+    }
+
+    private static boolean joinable(ProxyClient existing, String host, int port, String username) {
+        boolean loggedIn = (existing.isConnected() || existing.isRelinking()) && existing.isSameSession(host, port, username);
+        return loggedIn || !existing.isConnected() && !existing.isReleased();
     }
 
     /**
@@ -547,15 +592,16 @@ public class Gateway extends WebSocketServer {
     }
 
     /**
-     * Allows connections without an Origin (node/self-test) and localhost origins.
-     * When --allowedOrigins is set, only those exact values are accepted.
+     * Permite conexiones sin Origin (node/self-test) y orígenes de localhost.
+     * Si --allowedOrigins está definido, solo se aceptan esos valores exactos.
      * <p>
-     * The desktop launcher (Tauri) counts as "localhost" even when its Origin is
-     * not literally localhost: on macOS/Linux it uses the custom scheme
-     * {@code tauri://localhost} (host already "localhost"), but on Windows
-     * WebView2 does not support custom schemes and Tauri serves the app through a
-     * "virtual host" {@code http://tauri.localhost} — same local process, different
-     * host — so it is accepted explicitly in addition to "localhost" itself.
+     * El launcher de escritorio (Tauri) cuenta como "localhost" aunque su
+     * Origin no lo sea literalmente: en macOS/Linux usa el esquema custom
+     * {@code tauri://localhost} (host ya "localhost"), pero en Windows
+     * WebView2 no soporta esquemas custom y Tauri sirve la app vía un
+     * "virtual host" {@code http://tauri.localhost} — mismo proceso local,
+     * pero con host distinto — por eso se acepta explícitamente además del
+     * propio "localhost".
      */
     boolean originAllowed(String origin) {
         if (origin == null || origin.isEmpty()) {

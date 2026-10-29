@@ -34,6 +34,34 @@ describe('endDialogPresentation', () => {
     expect(p.noteKey).toBeNull()
   })
 
+  it('technical_error + won -> neutral server-error outcome, not an ordinary victory', () => {
+    const p = endDialogPresentation(
+      { won: true, endReason: 'technical_error', players: fourSeats() },
+      false,
+    )
+    expect(p).toEqual({
+      tone: 'neutral',
+      variant: 'technical_error',
+      kickerIcon: 'alert',
+      titleKey: 'technical_error',
+      noteKey: 'end_technical_note',
+    })
+    // The point of the arm: a server abort must not read as a win.
+    expect(p.variant).not.toBe('victory')
+    expect(p.titleKey).not.toBe('victory')
+  })
+
+  it('technical_error + lost -> the same neutral outcome (the abort voids the game for every seat)', () => {
+    const p = endDialogPresentation({ won: false, endReason: 'technical_error' }, false)
+    expect(p).toEqual({
+      tone: 'neutral',
+      variant: 'technical_error',
+      kickerIcon: 'alert',
+      titleKey: 'technical_error',
+      noteKey: 'end_technical_note',
+    })
+  })
+
   it.each(['concede', 'timeout', 'idle', 'quit', 'unknown'])(
     'endReason %s + won -> ordinary victory, no forfeit note',
     (endReason) => {
@@ -66,6 +94,7 @@ describe('endDialogPresentation', () => {
     for (const end of [
       { won: true, endReason: 'llm_failure' },
       { won: false, endReason: 'concede' },
+      { won: true, endReason: 'technical_error' },
     ]) {
       const p = endDialogPresentation(end, true)
       expect(p).toEqual({

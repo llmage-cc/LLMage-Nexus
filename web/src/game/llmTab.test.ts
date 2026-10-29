@@ -16,7 +16,7 @@ import { makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import type { GameView, LLMConversationView } from '../net/types'
 import type { ReplayState } from '../state/slices/replay'
 
-const CAPS = { llm: true, p1: false, replayScrubber: true, replaySidecar: true, serverVersion: 'x', playerTypes: [] }
+const CAPS = { llm: true, p1: false, replayScrubber: true, serverVersion: 'x', playerTypes: [] }
 const NO_LLM_CAPS = { ...CAPS, llm: false }
 
 function conv(playerName: string, content = 'hi'): LLMConversationView {

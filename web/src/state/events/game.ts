@@ -9,7 +9,7 @@ import { isLlmTabOffered } from '../../game/llmTab'
 import { sniffDungeonEntry, sniffSpeedLevel, sniffRoomDoor, sniffElimination, enterTableChat, exitTableChat, armRollbackPending, disarmRollbackPending, priorityAnswerPending } from '../actions'
 import { ingestRollbackServerMessage } from '../rollbackVote'
 import { t as tStatic } from '../../i18n'
-import { saveActiveGame, clearActiveGame } from '../persistence'
+import { saveActiveGame, clearActiveGame, loadActiveGame } from '../persistence'
 import {
   consolidatePlayables, combatFromSelect,
   isCombatStep, combatChosenFrom, emptyCombat,
@@ -21,6 +21,7 @@ import { matchHistoryStore } from '../../system/matchHistory'
 import { clearFlights } from '../../board/flightManager'
 import type { Snapshot, EmbeddedGame } from './context'
 import { waitingForName } from '../../game/waitingState'
+import { sniffShuffle } from '../../board/shuffleFx'
 
 interface GameMeta {
   gameId: string
@@ -87,6 +88,11 @@ export function handleJoinedTable(data: unknown, s: Snapshot): void {
   }
 }
 
+function savedRoleOf(gameId: string): 'player' | 'watcher' {
+  const saved = loadActiveGame()
+  return saved?.gameId === gameId && saved.role === 'watcher' ? 'watcher' : 'player'
+}
+
 export function handleStartGame(data: unknown, s: Snapshot): void {
   soundManager.play('game_start', 'ui')
   const d = data as { gameId?: string; tableName?: string } | null
@@ -99,7 +105,8 @@ export function handleStartGame(data: unknown, s: Snapshot): void {
   if (!d?.gameId || d.gameId !== s.gameId) {
     setState({ log: getState().log.filter((e) => (e.channel ?? 'system') !== 'game') })
   }
-  setState({ phase: 'game', watchingTable: null, stagingTableId: null, stagingIsTournament: false, gameId: d?.gameId ?? null, gameChatId: null, gameEnd: null, gameEndLlmSeats: null, sideboardScreen: null, pendingSideboardScreen: null, rollbackPendingFor: null, rollbackPendingAt: null, rollbackVote: null, elimination: null })
+  const switchingGame = (d?.gameId ?? null) !== s.gameId
+  setState({ phase: 'game', watchingTable: null, stagingTableId: null, stagingIsTournament: false, gameId: d?.gameId ?? null, gameChatId: null, gameEnd: null, gameEndLlmSeats: null, sideboardScreen: null, pendingSideboardScreen: null, rollbackPendingFor: null, rollbackPendingAt: null, rollbackVote: null, elimination: null, ...(switchingGame ? { feedback: null, playableIds: [], playableWindow: null, combat: null } : null) })
   addLog('partida', `${tStatic('lobby','start_match_btn')}${d?.tableName ? ` (${d.tableName})` : ''}`)
   if (isNewGame) {
     void cmds.joinGame(d!.gameId!)
@@ -112,7 +119,7 @@ export function handleStartGame(data: unknown, s: Snapshot): void {
 
 export function handleGameUpdate(method: string, objectId: string | null, data: unknown, embeddedGame: EmbeddedGame | null, s: Snapshot): void {
   if (method === 'GAME_INIT') clearFlights()
-  if (objectId) saveActiveGame(objectId)
+  if (objectId) saveActiveGame(objectId, undefined, savedRoleOf(objectId))
   const informMessage = method === 'GAME_UPDATE_AND_INFORM' ? (data as { message?: string } | null)?.message : undefined
   if (informMessage) {
     const waitingFor = waitingForName(String(informMessage))
@@ -123,6 +130,7 @@ export function handleGameUpdate(method: string, objectId: string | null, data: 
     sniffRoomDoor(informMessage, objectId ?? s.gameId)
     sniffElimination(informMessage, objectId ?? s.gameId)
     sniffRollbackAnnounce(informMessage, objectId ?? s.gameId)
+    sniffShuffle(informMessage, objectId ?? s.gameId)
   }
   if (embeddedGame) {
     if (embeddedGame.players?.some((p) => p.controlled)) lastSeenGame = embeddedGame
@@ -282,6 +290,7 @@ export function handleGameOver(data: unknown, objectId: string | null): void {
   const won = (typeof d === 'object' && !!d?.winnerName && d.winnerName === me?.name) || false
   recordMatch(typeof d === 'object' ? d?.winnerName : undefined, objectId ?? gameIdOf(d))
   soundManager.play(won ? 'victory' : 'defeat', 'game')
+  setState({ feedback: null, playableIds: [], playableWindow: null, combat: null })
   if (!me || !fresh.gameEnd) {
     const syntheticEnd: GameEndInfo = {
       gameInfo: msg,
@@ -331,7 +340,7 @@ export function handleEndGameInfo(data: unknown, objectId?: string | null): void
       elimination: null,
     })
   } else {
-    setState({ gameEnd: end, rollbackVote: null })
+    setState({ gameEnd: end, rollbackVote: null, feedback: null, playableIds: [], playableWindow: null, combat: null })
   }
 }
 

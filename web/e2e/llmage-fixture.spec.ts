@@ -29,7 +29,7 @@ import {
 } from '../fixtures/scenarios/llmageGate'
 import { getFakePort, setFakePort } from './support/fake-port'
 import { gotoLogin, installProxyConfigStub, LLMAGE_PROXY_CONFIG } from './support/proxy-config'
-import { dismissSetupWizard } from './support/start-game'
+import { dismissSetupWizard, openCreateDialog } from './support/start-game'
 
 /**
  * Call one verb over a fresh browser WebSocket and resolve its `result` frame.
@@ -93,7 +93,7 @@ test('llmage fixture: /config gate + every new WS verb answered', async ({ page 
     await expect(page.getByTestId('login-auth-token')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('login-pinned-target')).toBeVisible()
     await expect(page.locator('details.login-network-box')).toHaveCount(0)
-    await expect(page.getByTestId('login-pinned-target')).toContainText(LLMAGE_PROXY_CONFIG.pinnedTarget)
+    await expect(page.getByTestId('login-pinned-target')).toContainText(LLMAGE_PROXY_CONFIG.pinnedTarget ?? '')
     await expect(page).toHaveTitle(LLMAGE_PROXY_CONFIG.deploymentName)
 
     // ── Connect (the network box is hidden; fill the plain fields only) ──────
@@ -105,7 +105,7 @@ test('llmage fixture: /config gate + every new WS verb answered', async ({ page 
     await expect(page.getByRole('heading', { name: /Lobby|XMage Nexus/i })).toBeVisible({ timeout: 20_000 })
 
     // ── Create Table → COMPUTER_P1 seat → training-deck picker ──────────────
-    await page.getByRole('button', { name: /Nueva/i }).first().click()
+    await openCreateDialog(page)
     await expect(page.getByRole('heading', { name: /Nueva mesa|Crear Mesa/i })).toBeVisible()
     await page.locator('button.wizard-step', { hasText: /Multijugador/i }).click()
     // The seat editor shows one seat at a time: the stage opens on the creator's

@@ -49,6 +49,10 @@ Check these in order:
 
 The server still holds the previous session for that name: a second tab or device through a different proxy, a tab closed within the leave grace period, or a proxy restarted without its restore-id store. The server frees it within about a minute. Wait, then retry once. Use **Disconnect** instead of closing the tab when handing an account to another device; through one proxy, a second window attaches to the live session.
 
+| What you see | Cause | What to do |
+|---|---|---|
+| Second window says wrong password | It tried to attach to a live session with a different password | Re-enter the password the session logged in with, or Disconnect the other window first |
+
 ### The banner says the proxy connection was lost
 
 The banner reads **"Connection to proxy lost — reconnecting…"**. The client reconnects by itself: it probes an idle socket after 15 seconds, drops it when no frame arrives within 10 seconds, and retries with a backoff capped at 10 seconds. A reload or a network change re-attaches to the session, which is kept for 180 seconds after the last socket closes, or 45 seconds when the page announced that it was closing.

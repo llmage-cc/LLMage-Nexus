@@ -148,7 +148,7 @@ sequenceDiagram
 
 | Behaviour | What happens |
 |---|---|
-| Same account, second window | Attaches to the existing session; both windows share one game |
+| Same account, second window | Attaches to the existing session; both windows share one game. The second window must send the same account password, otherwise the proxy answers wrong password and the first session keeps the game. |
 | Different accounts | Fully isolated sessions; events reach only that session's sockets |
 | Reload or network drop | Session survives the grace period; the client re-attaches and receives the cached game state and pending prompt |
 | Tab closed | The page announces `leaving`, so the shorter leave grace applies and the opponent waits less |

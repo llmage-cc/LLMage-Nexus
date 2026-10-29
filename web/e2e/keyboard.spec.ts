@@ -17,11 +17,14 @@ const scenario = () => makeBaseScenario({
 test('the lobby can be driven with the keyboard alone @a11y', async ({ page }) => {
   await withFakeServer(scenario, async () => {
     await login(page, 'kb-user')
-    const create = page.locator('.top-nav-create')
+    const create = page.getByTestId('create-menu')
     await expect(create).toBeVisible()
 
     await create.focus()
     await expect(create).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('menuitem', { name: /Nueva mesa/i })).toBeFocused()
     await page.keyboard.press('Enter')
     const heading = page.getByRole('heading', { name: /Nueva mesa|Crear Mesa/i })
     await expect(heading).toBeVisible()
@@ -42,7 +45,7 @@ test('the lobby can be driven with the keyboard alone @a11y', async ({ page }) =
 test('every top-nav control is reachable by Tab and has an accessible name @a11y', async ({ page }) => {
   await withFakeServer(scenario, async () => {
     await login(page, 'kb-user')
-    const nav = page.getByRole('navigation', { name: 'Main navigation' })
+    const nav = page.locator('nav.lobby-top-nav')
     const buttons = nav.locator('button')
     const n = await buttons.count()
     expect(n).toBeGreaterThanOrEqual(3)

@@ -50,14 +50,52 @@ A bare `COMPUTER_LLM` seat probes a localhost Ollama at construction
 runs; to instantiate a seat without a live backend use a client-key config
 (`useClientKey: true` + explicit `modelContextWindow`, see `LlmConfigs.java`).
 
+## LLM seat endpoints: who dials what
+
+The same `apiEndpoint` string means a different machine depending on the seat's key mode:
+
+| Seat config | Dialled by | `localhost` means |
+|---|---|---|
+| `apiKey` empty (server key) | the **XMage server** JVM (`LLMPlayer` → `LLMClient`) | the server's own loopback |
+| `apiKey` filled (browser key → `useClientKey`) | the **player's browser** (`llm_prompt` → `llm_decision`) | the player's machine |
+
+Operator consequences (flags and code verified 2026-10-28 against the `play.llmage.cc` deployment; the
+player-side browser path itself is **not yet exercised end-to-end**, so treat the player recipe in
+`docs/user-manual.md` as derived from the implementation rather than as a tested walkthrough):
+
+- Seat `apiEndpoint`s are validated at `createTable` against `--allowedModelHosts` (default
+  `localhost,127.0.0.1,::1`; an explicit allowlist — an unlisted host is rejected, an empty value
+  rejects every seat endpoint). Letting players point a seat at their own GPU therefore needs
+  `localhost` on that list. The list gates the **string**, not the route: in client-key mode the
+  browser does the dialling, so the operator's loopback is never involved.
+- Prod runs `--allowedModelHosts api.openai.com,openrouter.ai,api.groq.com,opencode.ai,ollama.com,hyper.charm.land,localhost,127.0.0.1,::1`
+  plus `--llmRelayEnabled true`. A tunnel hostname (`*.trycloudflare.com`, `*.ngrok-free.app`, a
+  private host) is rejected at create time until it is added there.
+- `/llm-relay` is dialled by the proxy — its own loopback — so it can never reach a player's
+  localhost. A locally hosted model has to stay browser-direct; that is why the provider table
+  marks `Local Ollama` (and any custom URL) `needsRelay: false` in
+  `web/src/lobby/CreateTable/llmConfig.ts`. Relay hosts are the CORS-less providers.
+- Client-key seats must carry an explicit `modelContextWindow`: `LLMPlayer.init` throws
+  `requires an explicit modelContextWindow` at seat construction, because the server has no key
+  to probe the model with (`applyOverrides` fails the same way — `changed model/endpoint without
+  an explicit modelContextWindow` — if the model or endpoint changes later).
+  The web client does not auto-fill it — there is no provider context-length lookup — so the wizard
+  relies on the player setting **Summarization → Context Window**; a raw WS client creating seats
+  has to send the field itself.
+- `fetchModels` runs on the proxy's bounded pool, so it lists remote providers but never a
+  player's local endpoint. The seat form keeps the model field free-text for exactly that case.
+- The player-side prerequisites (Ollama `OLLAMA_ORIGINS` containing the site origin, Chrome's
+  local-network permission) are on the player's machine and cannot be fixed from here; they live in
+  `docs/user-manual.md` → “LLM seats”.
+
 ## Second flavor: XDHS (`mage.xdhs.net`)
 
 The proxy is also built against the xenohedron fork (XDHS server, tag
-`1.5.8-XDHS-r1`) so both servers can be served side by side. One web build,
+`1.6.1-XDHS-r2`) so both servers can be served side by side. One web build,
 two proxy processes:
 
 - Build: `patches/xdhs/*.patch` are applied to a `xenohedron/mage` checkout,
-  then `mvn -Dmage.version=1.5.8`. `Mage.Proxy/pom.xml` takes the XMage
+  then `mvn -Dmage.version=1.6.1`. `Mage.Proxy/pom.xml` takes the XMage
   dependency version from the `mage.version` property.
 - Launcher: the `proxy-xdhs` component (built from `patches/xdhs/`; see
   `patches/xdhs/README.md`) is started by the Tauri shell as a second proxy instance on

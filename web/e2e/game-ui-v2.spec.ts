@@ -38,6 +38,174 @@ test('v2 renders the top bar, phase dial and dial action button @gameui', async 
   await page.screenshot({ path: testInfo.outputPath('v2-quiet.png') })
 })
 
+const LONG_NAME = 'BlackMagicWxyz'
+
+function waitingForLongName(): Record<string, unknown> {
+  const game = richCommanderGame() as { players: Array<Record<string, unknown>>; priorityPlayerName: string }
+  const me = game.players.find((p) => p.controlled)!
+  me.hasPriority = false
+  const mira = game.players.find((p) => p.playerId === 'p-mira')!
+  mira.name = LONG_NAME
+  mira.hasPriority = true
+  mira.priorityTimeLeftSecs = 433
+  game.priorityPlayerName = LONG_NAME
+  return game
+}
+
+async function dialCentreFit(page: import('@playwright/test').Page) {
+  return page.evaluate(() => {
+    const btn = document.querySelector<HTMLElement>('.action-button-container--dial .big-action-btn')!
+    const b = btn.getBoundingClientRect()
+    const cx = b.left + b.width / 2
+    const cy = b.top + b.height / 2
+    const radius = Math.min(b.width, b.height) / 2
+    const clipped = (node: Node, rect: DOMRect): DOMRect | null => {
+      let l = rect.left
+      let t = rect.top
+      let r = rect.right
+      let bt = rect.bottom
+      for (let p = node.parentElement; p && p !== btn; p = p.parentElement) {
+        const o = getComputedStyle(p)
+        if (o.overflowX === 'visible' && o.overflowY === 'visible') continue
+        const pb = p.getBoundingClientRect()
+        l = Math.max(l, pb.left)
+        t = Math.max(t, pb.top)
+        r = Math.min(r, pb.right)
+        bt = Math.min(bt, pb.bottom)
+      }
+      return r > l && bt > t ? new DOMRect(l, t, r - l, bt - t) : null
+    }
+    const outside: string[] = []
+    const broken: string[] = []
+    const overflowing: string[] = []
+    const lines: string[] = []
+    const walker = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const text = n.textContent ?? ''
+      for (const m of text.matchAll(/\S+/g)) {
+        const range = document.createRange()
+        range.setStart(n, m.index!)
+        range.setEnd(n, m.index! + m[0].length)
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0)
+        if (rects.length === 0) continue
+        const tops = rects.map((r) => r.top).filter((top, i, all) => all.findIndex((o) => Math.abs(o - top) < 2) === i)
+        if (tops.length > 1) broken.push(m[0])
+        for (const rect of rects) {
+          const vis = clipped(n, rect)
+          if (!vis) continue
+          lines.push(`${m[0]}@${Math.round(vis.top - b.top)}`)
+          const corners = [[vis.left, vis.top], [vis.right, vis.top], [vis.left, vis.bottom], [vis.right, vis.bottom]]
+          if (corners.some(([x, y]) => Math.hypot(x - cx, y - cy) > radius + 0.5)) outside.push(m[0])
+        }
+      }
+    }
+    for (const el of btn.querySelectorAll<HTMLElement>('.action-btn-content, .action-btn-content *')) {
+      const style = getComputedStyle(el)
+      if (style.display === 'none' || style.display === 'inline' || el.classList.contains('action-btn-name')) continue
+      if (el.scrollWidth > el.clientWidth + 1) overflowing.push(el.className.toString())
+    }
+    const name = btn.querySelector<HTMLElement>('.action-btn-name')
+    return {
+      outside,
+      broken,
+      overflowing,
+      lines,
+      nameTruncated: name ? name.scrollWidth > name.clientWidth + 1 : null,
+      nameFit: name ? `${name.scrollWidth}/${name.clientWidth}` : '',
+      nameText: name?.textContent ?? null,
+      title: btn.title,
+      label: btn.querySelector('.action-btn-label')?.textContent?.trim() ?? '',
+    }
+  })
+}
+
+for (const font of ['default', 'monospace'] as const) {
+  test(`BRD-14: the dial centre holds "Waiting for" a 14-character name and its clock inside the circle, wrapping only between words (${font} font) @gameui`, async ({ page }, testInfo) => {
+    if (font === 'monospace') await page.addStyleTag({ content: ':root { --font-ui: monospace !important; --font-display: monospace !important }' })
+    await showGame(page, waitingForLongName(), V2)
+    await expect(page.locator('.action-button-container--dial .big-action-btn.action-waiting')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.action-button-container--dial .action-waiting-left')).toBeVisible()
+    await page.waitForTimeout(400)
+    const fit = await dialCentreFit(page)
+    expect(fit.label).toContain(LONG_NAME)
+    expect(fit.nameText).toBe(LONG_NAME)
+    expect(fit.title).toContain(LONG_NAME)
+    expect(fit.broken, `no word broken across lines: ${fit.lines.join(' ')}`).toEqual([])
+    expect(fit.outside, `no text past the circle: ${fit.lines.join(' ')}`).toEqual([])
+    expect(fit.overflowing, 'no text box overflows').toEqual([])
+    if (font === 'default') expect(fit.nameTruncated, `a 14-character name fits whole (${fit.nameFit})`).toBe(false)
+    await page.getByTestId('phase-dial').screenshot({ path: testInfo.outputPath(`brd14-waiting-${font}.png`) })
+  })
+}
+
+test('BRD-14: a name too long for the centre is cut with an ellipsis and stays whole in the tooltip @gameui', async ({ page }) => {
+  const game = waitingForLongName() as { players: Array<Record<string, unknown>>; priorityPlayerName: string }
+  const huge = 'WWWWWWWWWWWWWWWWWWWWWWWW'
+  game.players.find((p) => p.playerId === 'p-mira')!.name = huge
+  game.priorityPlayerName = huge
+  await showGame(page, game, V2)
+  await expect(page.locator('.action-button-container--dial .big-action-btn.action-waiting')).toBeVisible({ timeout: 10_000 })
+  await page.waitForTimeout(300)
+  const fit = await dialCentreFit(page)
+  expect(fit.nameTruncated).toBe(true)
+  expect(await page.locator('.action-button-container--dial .action-btn-name').evaluate((el) => getComputedStyle(el).textOverflow)).toBe('ellipsis')
+  expect(fit.title).toContain(huge)
+  expect(fit.broken).toEqual([])
+  expect(fit.outside).toEqual([])
+})
+
+test.describe('BRD-14 dock corner', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  test('BRD-14: the bigger dial keeps its pips clear of the centre and fits its corner without covering the hand or the side panel @gameui', async ({ page }, testInfo) => {
+    await showGame(page, richCommanderGame(), V2)
+    await expect(page.locator('.action-button-container--dial .big-action-btn.action-priority')).toBeVisible({ timeout: 10_000 })
+    await page.waitForTimeout(400)
+    const pass = await dialCentreFit(page)
+    expect(pass.broken, pass.lines.join(' ')).toEqual([])
+    expect(pass.outside, pass.lines.join(' ')).toEqual([])
+    await page.getByTestId('phase-dial').screenshot({ path: testInfo.outputPath('brd14-pass.png') })
+    const layout = async () =>
+      page.evaluate(() => {
+        const core = document.querySelector('.action-button-container--dial .big-action-btn')!.getBoundingClientRect()
+        const cx = core.left + core.width / 2
+        const cy = core.top + core.height / 2
+        const pips = [...document.querySelectorAll('.phase-dial-pip')].map((p) => (p as HTMLElement).getBoundingClientRect())
+        const centres = pips.map((p) => ({ x: p.left + p.width / 2, y: p.top + p.height / 2, r: p.width / 2 }))
+        const intoCore = centres.filter((p) => Math.hypot(p.x - cx, p.y - cy) < core.width / 2 + p.r)
+        const crowded = centres.slice(1).filter((p, i) => Math.hypot(p.x - centres[i].x, p.y - centres[i].y) < p.r + centres[i].r)
+        const parts = [core, ...pips]
+        const hit = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1
+        const hand = [...document.querySelectorAll('[data-testid="hand-bar"] [data-card-id], [data-testid="hand-rail"] [data-card-id]')].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0)
+        const panel = document.querySelector('[data-testid="side-panel"]')?.getBoundingClientRect() ?? null
+        const vw = window.innerWidth
+        const vh = window.innerHeight
+        return {
+          intoCore: intoCore.length,
+          crowded: crowded.length,
+          handCards: hand.length,
+          coversHand: parts.some((p) => hand.some((h) => hit(p, h))),
+          coversPanel: !!panel && panel.width > 0 && parts.some((p) => hit(p, panel)),
+          inside: parts.every((p) => p.left >= -1 && p.top >= -1 && p.right <= vw + 1 && p.bottom <= vh + 1),
+        }
+      })
+    const closed = await layout()
+    expect(closed.intoCore, 'no pip overlaps the centre').toBe(0)
+    expect(closed.crowded, 'pips keep their spacing').toBe(0)
+    expect(closed.handCards).toBeGreaterThan(0)
+    expect(closed.coversHand, 'the dial does not cover the hand').toBe(false)
+    expect(closed.inside, 'the dial stays inside the window').toBe(true)
+    await page.getByTestId('drawer-tab-log').click()
+    await expect(page.getByTestId('side-panel')).toBeVisible()
+    await page.waitForTimeout(600)
+    const open = await layout()
+    expect(open.coversHand, 'the dial does not cover the hand with the panel open').toBe(false)
+    expect(open.coversPanel, 'the dial does not cover the side panel').toBe(false)
+    expect(open.inside).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath('brd14-corner-panel.png') })
+  })
+})
+
 test('v2 stack deck: top card, tabs, expand and collapse @gameui', async ({ page }, testInfo) => {
   const stack = [
     { id: 's-fow', name: 'Force of Will', controllerId: 'p-mira', targets: ['s-pact'] },
@@ -85,6 +253,51 @@ test('v2 side panel opens from the top bar and pushes the board @gameui', async 
   await expect(page.getByTestId('side-panel')).toHaveCount(0)
 })
 
+test('PNL-1: the side panel close button stays inside the panel at 1440 and 1280 with every tab and badge shown @gameui', async ({ page }, testInfo) => {
+  for (const [width, height] of [[1440, 900], [1280, 720]] as const) {
+    await page.setViewportSize({ width, height })
+    await showGame(page, richCommanderGame(), V2)
+    await expect(page.getByTestId('arena-board')).toBeVisible({ timeout: 10_000 })
+    await page.getByTestId('drawer-tab-mechanics').click()
+    await page.evaluate(() => {
+      const store = (globalThis as unknown as { __mageStore: { getState: () => { log: unknown[] }; setState: (s: unknown) => void } }).__mageStore
+      const chat = ['gl hf!', 'that Rhystic Study is a problem'].map((text, i) => ({ id: 900 + i, time: Date.now(), text, from: 'Mira', channel: 'chat' }))
+      store.setState({ log: [...store.getState().log, ...chat] })
+    })
+    const panel = page.getByTestId('side-panel')
+    await expect(panel).toHaveAttribute('data-tab', 'mechanics')
+    await expect(panel.getByRole('tab')).toHaveCount(5)
+    await expect(panel.getByTestId('mechanics-count')).toBeVisible()
+    await expect(panel.getByTestId('chat-unread')).toBeVisible()
+    await page.waitForTimeout(400)
+    const close = panel.locator('.side-panel-head button:not([role="tab"])').last()
+    const panelBox = await panel.boundingBox()
+    const closeBox = await close.boundingBox()
+    expect(panelBox && closeBox, `${width}x${height}: panel and close button are laid out`).toBeTruthy()
+    const inside =
+      closeBox!.x >= panelBox!.x &&
+      closeBox!.y >= panelBox!.y &&
+      closeBox!.x + closeBox!.width <= panelBox!.x + panelBox!.width &&
+      closeBox!.y + closeBox!.height <= panelBox!.y + panelBox!.height
+    expect(inside, `${width}x${height}: the close button is inside the side panel`).toBe(true)
+    expect(Math.min(closeBox!.width, closeBox!.height), `${width}x${height}: the close button keeps a usable size (${closeBox!.width}x${closeBox!.height})`).toBeGreaterThanOrEqual(24)
+    for (const tab of await panel.getByRole('tab').all()) {
+      const t = (await tab.boundingBox())!
+      const overlaps = t.x < closeBox!.x + closeBox!.width && closeBox!.x < t.x + t.width && t.y < closeBox!.y + closeBox!.height && closeBox!.y < t.y + t.height
+      expect(overlaps, `${width}x${height}: the close button does not sit under the tab "${await tab.getAttribute('aria-label') ?? await tab.textContent()}"`).toBe(false)
+    }
+    const hit = await page.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y)
+      return !!el?.closest('.side-panel-head button:not([role="tab"])')
+    }, { x: closeBox!.x + closeBox!.width / 2, y: closeBox!.y + closeBox!.height / 2 })
+    expect(hit, `${width}x${height}: the close button is the element under its centre`).toBe(true)
+    await expect(panel.getByTestId('mechanics-count'), `${width}x${height}: the badge shows the number of mechanics`).toHaveText(/^\d+$/)
+    if (width === 1440) await page.screenshot({ path: testInfo.outputPath('pnl1.png') })
+    await close.click()
+    await expect(panel).toHaveCount(0)
+  }
+})
+
 test('v2 portraits show the hand count, mechanic chips and commander damage @gameui', async ({ page }, testInfo) => {
   await showGame(page, richCommanderGame(), V2)
   await expect(page.getByTestId('arena-board')).toBeVisible({ timeout: 10_000 })
@@ -103,7 +316,7 @@ test('v2 portraits show the hand count, mechanic chips and commander damage @gam
   await page.screenshot({ path: testInfo.outputPath('v2-portraits.png') })
 })
 
-test('v2 hand badge opens a visible hand and announces card count changes @gameui', async ({ page }, testInfo) => {
+test('HND-9: v2 hand badge opens a visible hand and announces card count changes @gameui', async ({ page }, testInfo) => {
   const game = richCommanderGame() as { players: Array<Record<string, unknown>>; opponentHands: Record<string, unknown> }
   const mira = game.players.find((p) => p.playerId === 'p-mira') as Record<string, unknown>
   mira.handCount = 5
@@ -126,12 +339,29 @@ test('v2 hand badge opens a visible hand and announces card count changes @gameu
   await page.screenshot({ path: testInfo.outputPath('v2-hand-badge.png'), clip: { x: 0, y: 40, width: 700, height: 140 } })
 })
 
-test('v2 log ticker shows the latest actions and opens the log panel @gameui', async ({ page }) => {
+test('BRD-17: v2 log ticker shows one line, expands to the latest actions, and opens the log panel @gameui', async ({ page }) => {
   await showGame(page, richCommanderGame(), V2, ['Adam plays Forest', 'Adam plays Swamp', 'Mira casts Counterspell', 'Tobias casts Lightning Bolt targeting Adam', 'Adam casts Pact of Negation'])
   const ticker = page.getByTestId('log-ticker')
   await expect(ticker).toBeVisible({ timeout: 10_000 })
-  await expect(page.getByTestId('log-ticker-line')).toHaveCount(4)
   await expect(ticker).toHaveCSS('position', 'absolute')
+  await expect(page.getByTestId('log-ticker-line')).toHaveCount(1)
+  const line = page.getByTestId('log-ticker-line').locator('.log-ticker-text')
+  const oneLine = await line.evaluate((el) => {
+    const lh = parseFloat(getComputedStyle(el).lineHeight)
+    return { h: el.getBoundingClientRect().height, lh, clipped: el.scrollWidth > el.clientWidth, ellipsis: getComputedStyle(el).textOverflow }
+  })
+  expect(oneLine.h, 'a single line of text').toBeLessThanOrEqual(oneLine.lh + 1)
+  expect(oneLine.ellipsis).toBe('ellipsis')
+  const collapsedH = (await ticker.boundingBox())!.height
+
+  await page.getByTestId('log-ticker-toggle').click()
+  await expect(page.getByTestId('log-ticker-line')).toHaveCount(4)
+  await expect(page.getByTestId('side-panel')).toHaveCount(0)
+  expect((await ticker.boundingBox())!.height).toBeGreaterThan(collapsedH * 2)
+  await page.reload()
+  await dismissSetupWizard(page)
+  await showGame(page, richCommanderGame(), V2, ['Adam plays Forest', 'Adam plays Swamp', 'Mira casts Counterspell', 'Tobias casts Lightning Bolt targeting Adam', 'Adam casts Pact of Negation'])
+  await expect(page.getByTestId('log-ticker-line'), 'the expanded state survives a reload').toHaveCount(4)
   await ticker.click()
   await expect(page.getByTestId('side-panel')).toHaveAttribute('data-tab', 'log')
 })
@@ -180,7 +410,7 @@ test('v2 arrows take the seat colour of their source and stay thin and dashed @g
   await expect(page.locator('.arrow-shadow')).toHaveCount(0)
 })
 
-test('v2 hand column gives way to the fan while the side panel is open @gameui', async ({ page }) => {
+test('HND-7: v2 hand column gives way to the fan while the side panel is open @gameui', async ({ page }) => {
   await showGame(page, richCommanderGame(), { ...V2, handRail: true, cardRender: 'rendered' })
   await expect(page.getByTestId('hand-rail')).toBeVisible({ timeout: 10_000 })
   await expect(page.getByTestId('hand-bar')).toHaveCount(0)
@@ -323,6 +553,149 @@ for (const vp of [{ width: 1600, height: 900 }, { width: 1280, height: 720 }]) {
   })
 }
 
+async function commanderColumn(page: import('@playwright/test').Page) {
+  return page.evaluate(() => {
+    const box = (sel: string) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect()
+      return r && r.width > 0 ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null
+    }
+    const zone = document.querySelector<HTMLElement>('.arena-board > .zone-bottom')!
+    return {
+      dock: zone.dataset.commanderDock ?? null,
+      boardCardW: parseFloat(zone.style.getPropertyValue('--card-w')),
+      commander: box('.arena-board > .zone-bottom .pz-commander'),
+      cards: [...document.querySelectorAll('.arena-board > .zone-bottom .pz-commander .card-slot')].map((c) => {
+        const r = c.getBoundingClientRect()
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+      }),
+      log: box('[data-testid="log-ticker"]'),
+      portrait: box('.arena-board > .zone-bottom .pz-bottom-row'),
+      divider: box('.arena-board > .board-shell-divider'),
+      battlefield: box('.arena-board > .zone-bottom .creatures-band'),
+    }
+  })
+}
+
+type CommanderColumn = Awaited<ReturnType<typeof commanderColumn>>
+
+function commanderPlacement(at: CommanderColumn): string[] {
+  const cmd = at.commander!
+  const column = [at.log, at.portrait].filter((r): r is NonNullable<typeof r> => r !== null)
+  const anchorTop = Math.min(...column.map((r) => r.top))
+  const columnRight = Math.max(...column.map((r) => r.right))
+  const bad: string[] = []
+  if (at.dock === 'column') {
+    if (Math.abs(cmd.left - Math.min(...column.map((r) => r.left))) > 2) bad.push('not left-aligned with the column')
+    if (cmd.bottom > anchorTop - 4) bad.push('not above the highest overlay of the column')
+    if (cmd.bottom < anchorTop - 32) bad.push('floats up the column instead of sitting on its overlay')
+    if (cmd.top < at.divider!.bottom) bad.push('crosses the divider')
+    if (cmd.right > columnRight + 1) bad.push('wider than the column')
+    if (cmd.right > at.battlefield!.left) bad.push('reaches the battlefield')
+    const floor = Math.min(at.boardCardW, 56) - 1
+    for (const c of at.cards) if (c.right - c.left < floor) bad.push(`card ${Math.round(c.right - c.left)}px wide, under ${floor}px`)
+  } else if (cmd.left < columnRight) {
+    bad.push('in-row commander overlaps the left column')
+  }
+  return bad
+}
+
+function commanderFillsColumn(at: CommanderColumn): string[] {
+  const cmd = at.commander!
+  const column = [at.log, at.portrait].filter((r): r is NonNullable<typeof r> => r !== null)
+  const columnW = Math.max(...column.map((r) => r.right)) - Math.min(...column.map((r) => r.left))
+  const roomAbove = cmd.top - at.divider!.bottom
+  return roomAbove > 24 && columnW - (cmd.right - cmd.left) > 24 ? [`leaves ${Math.round(roomAbove)}px above and ${Math.round(columnW - (cmd.right - cmd.left))}px beside it`] : []
+}
+
+for (const vp of [{ width: 1920, height: 1080, docks: true }, { width: 1600, height: 900, docks: true }, { width: 1280, height: 720, docks: false }]) {
+  test.describe(`commander column ${vp.width}x${vp.height}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } })
+
+    test(`BRD-15: v2 docks my command zone in the left column right above the last actions, as large as the room allows, following the log as it expands or collapses @gameui`, async ({ page }, testInfo) => {
+      await showGame(page, richCommanderGame(), V2, LOG)
+      await expect(page.getByTestId('log-ticker')).toHaveAttribute('data-expanded', '0', { timeout: 10_000 })
+      await page.mouse.move(2, 400)
+      await expect.poll(async () => (await commanderColumn(page)).dock, vp.docks ? 'the one-line log leaves room above it' : 'no room above even a one-line log: stays in the row').toBe(vp.docks ? 'column' : null)
+      await expect.poll(async () => commanderPlacement(await commanderColumn(page))).toEqual([])
+      const collapsed = await commanderColumn(page)
+      expect(collapsed.cards.length).toBeGreaterThan(0)
+      if (vp.docks) expect(commanderFillsColumn(collapsed), 'the commander fills the freed space').toEqual([])
+      await page.screenshot({ path: testInfo.outputPath(`v2-commander-column-${vp.width}.png`) })
+
+      await page.getByTestId('log-ticker-toggle').click()
+      await expect(page.getByTestId('log-ticker')).toHaveAttribute('data-expanded', '1')
+      expect(await page.getByTestId('log-ticker-line').count()).toBeGreaterThan(1)
+      await expect.poll(async () => (await commanderColumn(page)).log!.top, 'the log expanded').toBeLessThan(collapsed.log!.top - 30)
+      await expect.poll(async () => commanderPlacement(await commanderColumn(page)), 'the log expanded').toEqual([])
+      const expanded = await commanderColumn(page)
+      if (vp.docks && expanded.dock === 'column') expect(expanded.commander!.bottom - expanded.commander!.top).toBeLessThan(collapsed.commander!.bottom - collapsed.commander!.top)
+      await page.screenshot({ path: testInfo.outputPath(`v2-commander-column-expanded-${vp.width}.png`) })
+
+      await page.getByTestId('log-ticker-toggle').click()
+      await expect.poll(async () => {
+        const back = await commanderColumn(page)
+        return back.dock === 'column' ? Math.round(back.commander!.bottom - back.commander!.top) : null
+      }, 'collapsing the log gives the room back').toBe(vp.docks ? Math.round(collapsed.commander!.bottom - collapsed.commander!.top) : null)
+
+      await page.getByTestId('log-ticker').evaluate((el) => { el.style.display = 'none' })
+      await expect.poll(async () => (await commanderColumn(page)).dock, 'the log hidden: room above the portrait').toBe('column')
+      await expect.poll(async () => commanderPlacement(await commanderColumn(page)), 'the log hidden').toEqual([])
+    })
+  })
+}
+
+async function handOverBattlefield(page: import('@playwright/test').Page) {
+  return page.evaluate(() => {
+    const rect = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+    }
+    const zone = document.querySelector('.arena-board > .zone-bottom')!
+    const shell = document.querySelector('.board-shell')!.getBoundingClientRect()
+    const board = [...zone.querySelectorAll('.bz-band .card-slot')].map((el) => ({ name: el.textContent?.slice(0, 16) ?? '', ...rect(el) }))
+    const hand = [...document.querySelectorAll('.hand-bar .hand-card')].map(rect).map((r) => ({ ...r, bottom: Math.min(r.bottom, shell.bottom) })).filter((r) => r.bottom > r.top)
+    const handTop = Math.min(...hand.map((r) => r.top))
+    const boardBottom = Math.max(...board.map((r) => r.bottom))
+    const overlapping = board.filter((b) => hand.some((h) => b.left < h.right - 1 && b.right > h.left + 1 && b.top < h.bottom - 1 && b.bottom > h.top + 1)).map((b) => b.name)
+    return { board, hand: hand.length, handTop, boardBottom, overlapping, zoneBottom: zone.getBoundingClientRect().bottom }
+  })
+}
+
+for (const vp of [{ width: 1920, height: 1080 }, { width: 1600, height: 900 }, { width: 1280, height: 720 }, { width: 1024, height: 600 }]) {
+  test.describe(`hand over battlefield ${vp.width}x${vp.height}`, () => {
+    test.use({ viewport: vp })
+
+    test(`BRD-16: v2 the resting hand never covers my battlefield, and hovering a hand card lifts it without moving the board @gameui`, async ({ page }, testInfo) => {
+      await showGame(page, richCommanderGame(), V2, LOG)
+      await expect(page.getByTestId('hand-bar')).toBeVisible({ timeout: 10_000 })
+      await page.mouse.move(2, 400)
+      await page.waitForTimeout(600)
+
+      const rest = await handOverBattlefield(page)
+      expect(rest.hand).toBeGreaterThan(0)
+      expect(rest.board.length).toBeGreaterThan(0)
+      expect(rest.overlapping, 'battlefield cards under the resting hand').toEqual([])
+      expect(rest.handTop - rest.boardBottom, 'gap between the battlefield and the resting hand').toBeGreaterThanOrEqual(6)
+      for (const b of rest.board) expect(b.bottom, `${b.name} stays inside my zone`).toBeLessThanOrEqual(rest.zoneBottom + 1)
+      await page.screenshot({ path: testInfo.outputPath(`v2-hand-rest-${vp.width}.png`) })
+
+      const card = page.locator('.hand-bar .hand-card').first()
+      await card.hover({ position: { x: 10, y: 24 } })
+      await page.waitForTimeout(500)
+      const hovered = await handOverBattlefield(page)
+      expect(hovered.handTop, 'the hovered card rises').toBeLessThan(rest.handTop - 20)
+      expect(hovered.board.map((b) => [Math.round(b.left), Math.round(b.top)]), 'hover does not move the battlefield').toEqual(rest.board.map((b) => [Math.round(b.left), Math.round(b.top)]))
+      const onTop = await card.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 4)
+        return !!hit && !!el.closest('.hand-card-slot')?.contains(hit)
+      })
+      expect(onTop, 'the lifted card is drawn above the battlefield').toBe(true)
+      await page.screenshot({ path: testInfo.outputPath(`v2-hand-hover-${vp.width}.png`) })
+    })
+  })
+}
+
 test('v2 mana pool keeps every mana type and its label readable @gameui', async ({ page }, testInfo) => {
   const game = richCommanderGame() as { players: Array<Record<string, unknown>> }
   const me = game.players.find((p) => p.controlled) as Record<string, unknown>
@@ -451,10 +824,18 @@ test('tapping an untapped land in v2 flies a mana particle into the pool @gameui
     const p = pool.getBoundingClientRect()
     const dx = parseFloat(particle.style.getPropertyValue('--particle-dx'))
     const dy = parseFloat(particle.style.getPropertyValue('--particle-dy'))
+    // The flight is a `transform: translate(--particle-dx, --particle-dy)` animation, so the
+    // live rect already carries the fraction travelled so far: adding the full delta to it
+    // double-counts the move and the assertion reddens whenever the first sampled frame is
+    // not the spawn frame (measured 1 in 3 on an idle box, worse under load). Read the
+    // authored origin — style.left/top, the source centre — and apply the full delta to it.
+    const fromX = parseFloat(particle.style.left)
+    const fromY = parseFloat(particle.style.top)
+    if (![fromX, fromY, dx, dy].every(Number.isFinite)) return null
     return {
       startInside: r.width > 0,
-      endX: r.left + r.width / 2 + dx,
-      endY: r.top + r.height / 2 + dy,
+      endX: fromX + dx,
+      endY: fromY + dy,
       poolLeft: p.left, poolRight: p.right, poolTop: p.top, poolBottom: p.bottom,
     }
   }, undefined, { polling: 'raf', timeout: 2000 })
@@ -466,4 +847,47 @@ test('tapping an untapped land in v2 flies a mana particle into the pool @gameui
   expect(box.endY).toBeLessThanOrEqual(box.poolBottom)
 
   await page.waitForFunction(() => (window as unknown as { __manaLanded?: boolean }).__manaLanded === true, undefined, { polling: 'raf', timeout: 5000 })
+})
+
+test('PNL-3: the v2 log shows at least fifteen events at 1440x900 @gameui', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const lines = [
+    'Adam plays Forest',
+    'Adam plays Swamp',
+    'Mira casts Counterspell',
+    'Tobias casts Lightning Bolt targeting Adam',
+    'Adam casts Pact of Negation',
+    'Tobias attacks Adam with Edgar Markov',
+    'Edgar Markov deals 4 damage to Adam',
+    'Adam loses 4 life',
+    'Mira gains 2 life',
+    'Adam draws a card',
+    'Mira draws a card',
+    'Tobias discards Island',
+    'Adam casts Sol Ring',
+    'Mira plays Island',
+    'Tobias activates ability of Lotus Petal',
+    'Mira casts Ninja of the Deep Hours',
+    'Adam attacks with Korvold, Fae-Cursed King',
+    'Mira blocks Korvold, Fae-Cursed King with Ninja of the Deep Hours',
+    'Adam casts Grave Pact',
+    'Tobias casts Sol Ring',
+  ]
+  await showGame(page, richCommanderGame(), V2, lines)
+  await expect(page.getByTestId('arena-board')).toBeVisible({ timeout: 10_000 })
+  await page.getByTestId('log-ticker').click()
+  await expect(page.getByTestId('side-panel')).toHaveAttribute('data-tab', 'log')
+  const list = page.locator('.action-feed-list')
+  await expect(list.locator('[data-type]')).toHaveCount(lines.length)
+  const fullyVisible = await list.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return [...el.querySelectorAll('[data-type]')].filter((row) => {
+      const r = row.getBoundingClientRect()
+      return r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right
+    }).length
+  })
+  expect(fullyVisible, 'events fully inside the visible log at 1440x900').toBeGreaterThanOrEqual(15)
+  await page.mouse.move(0, 0)
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: testInfo.outputPath('pnl3-log.png') })
 })

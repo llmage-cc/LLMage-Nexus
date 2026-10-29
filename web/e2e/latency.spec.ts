@@ -1,8 +1,8 @@
 /**
- * Perceived latency (plan4 §5.4): per measurable action, (a) the visual ack lands
- * clearly before the server echo, (b) the echo is recorded with its duration, and
- * (c) if the echo takes >1 s, a visible wait state shows (disabled button /
- * pending class / is-busy).
+ * Perceived latency (plan4 §5.4): for every measurable action, (a) the visual
+ * acknowledgement is painted in the same task as the click, (b) the server's
+ * confirmation (echo) is recorded with its duration, and (c) while the echo is
+ * delayed >1 s a waiting state is visible (disabled button / pending / is-busy).
  *
  * The artificial echo (>1 s) only exists in the FixtureServer, so the deterministic
  * matrix runs in fake; in real the specs skip (the stack nightly measures the real
@@ -29,7 +29,8 @@ import {
   freezeAndDrain,
   perfClear,
   perfEntries,
-  readAckMs,
+  readAck,
+  type Ack,
   type PerfEntry,
 } from './support/perf'
 import {
@@ -41,35 +42,18 @@ import {
   waitFrameAt,
 } from './support/frames'
 import { waitScene } from './support/scene'
+import { retryTimingSpecInCi } from './support/timing'
 
-/**
- * The ack budget is derived from the contract, not from the wall clock: the visual
- * ack is one main-thread turn away from the click, the echo is the FixtureServer's
- * deterministic `LATENCY_ECHO_MS`, and the property under test is that the ack is
- * clearly faster than the echo. A flat 100 ms was a machine assertion: client CI
- * run 519 (deployed tip) measured 117.3 ms for the pass ack on this shared 8-core
- * runner, while the same spec passes 8/8 on a quiet box — the runner's queueing,
- * not the app, decided that result.
- *
- * `min(500, LATENCY_ECHO_MS / 3)` is 400 ms today. Every ack assertion in this file
- * is paired with an echo assertion (> 0.6 x LATENCY_ECHO_MS), so a passing ack is
- * at most ~0.56 x the echo it is compared against — the "before the echo" contract
- * holds with room for a loaded runner. It cannot go vacuous: a missing ack reads -1
- * (the lower bound fails) and an ack that only appears with the echo (~1200 ms) is
- * 3x over the budget.
- */
-const ACK_BUDGET_MS = Math.min(500, LATENCY_ECHO_MS / 3)
+retryTimingSpecInCi()
+
 const WAIT_STATE_MS = 500
 
 const FAKE_ONLY_REASON =
   'Latencia con eco artificial >1s: el retardo determinista solo existe en el FixtureServer (en real lo mide el nightly del stack).'
 
-function expectAckUnder(ackMs: number, label: string): void {
-  expect(ackMs, `${label}: visual ack measured (received ${ackMs.toFixed(1)}ms)`).toBeGreaterThanOrEqual(0)
-  expect(
-    ackMs,
-    `${label}: visual ack <${ACK_BUDGET_MS}ms, a third of the ${LATENCY_ECHO_MS}ms echo (received ${ackMs.toFixed(1)}ms)`,
-  ).toBeLessThan(ACK_BUDGET_MS)
+function expectImmediateAck(ack: Ack, label: string): void {
+  expect(ack.ms, `${label}: a visual acknowledgement is painted`).toBeGreaterThanOrEqual(0)
+  expect(ack.sameTask, `${label}: the acknowledgement lands in the click's own task, waiting on no timer, frame or server (took ${ack.ms.toFixed(1)} ms)`).toBe(true)
 }
 
 /** Primera marca de eco (evento del servidor) posterior a `click`. */
@@ -89,14 +73,15 @@ async function echoAfter(page: Page, clickName: string, timeoutMs = LATENCY_ECHO
   }
 }
 
-test.describe('Perceived latency (visual ack well below the injected echo)', { tag: '@latency' }, () => {
+test.describe('Perceived latency (immediate ack + delayed echo)', { tag: ['@latency', '@timing'] }, () => {
   // The artificial echo delays EVERY FixtureServer event, so the scenario slows
   // down when other workers share the runner: serial inside the file and
-  // generous margins. The budget asserted is the ACK's (ACK_BUDGET_MS, derived
-  // from the echo delay); the echo check only asks that the round trip be real
-  // (> 0.6 x the delay), which is why each measurement starts with
-  // `freezeAndDrain` (one actor per window, drained channel) and why this file
-  // keeps CI retries off again.
+  // generous margins. The ack is asserted by ordering, not by a wall-clock budget:
+  // a 100 ms budget measured the dev build's render time on a shared runner
+  // (107-128 ms on CI) rather than whether the UI waited for anything. The echo
+  // check only asks that the round trip be real (> 0.6 x the delay), which is why
+  // each measurement starts with `freezeAndDrain` (one actor per window, drained
+  // channel). CI retries the file (`retryTimingSpecInCi`) for that echo window.
   test.describe.configure({ mode: 'serial', timeout: 240_000 })
 
   test('pasar prioridad: ack en el botón y espera explícita mientras el eco viaja', async ({ page }) => {
@@ -111,7 +96,7 @@ test.describe('Perceived latency (visual ack well below the injected echo)', { t
       await perfClear(page)
       await armAckProbe(page, '.big-action-btn', { disabled: true })
       await button.click()
-      expectAckUnder(await readAckMs(page, 2000), 'pasar prioridad')
+      expectImmediateAck(await readAck(page, 2000), 'pasar prioridad')
       await page.waitForTimeout(WAIT_STATE_MS)
       await expect(button, 'estado de espera visible con eco >1s').toBeDisabled()
 
@@ -131,9 +116,9 @@ test.describe('Perceived latency (visual ack well below the injected echo)', { t
       // window. If an attempt still comes out contaminated (an event was in
       // flight before the click) the autopilot is released so the game moves on
       // and the next attempt measures a fresh window.
-      let ackMs = -1
+      let ack: Ack = { ms: -1, sameTask: false }
       let echoMs = -1
-      for (let attempt = 0; attempt < 4 && ackMs < 0; attempt++) {
+      for (let attempt = 0; attempt < 4 && ack.ms < 0; attempt++) {
         const landId = await waitPlayable(page, 'Mountain', { minUntapped: 0, timeoutMs: 20_000 })
         const selector = `[data-testid="hand-bar"] [data-card-id="${landId ?? ''}"]`
         if (!landId || (await page.locator(selector).count()) === 0) continue
@@ -145,20 +130,20 @@ test.describe('Perceived latency (visual ack well below the injected echo)', { t
         await perfClear(page)
         await armAckProbe(page, '[data-testid="hand-bar"] .card-slot.is-pending', {})
         await page.locator(selector).click({ force: true })
-        ackMs = await readAckMs(page, 2000)
-        if (ackMs >= 0) {
+        ack = await readAck(page, 2000)
+        if (ack.ms >= 0) {
           await page.waitForTimeout(WAIT_STATE_MS)
           echoMs = (await echoAfter(page, 'playable')).echoMs
           // Faster than the fake delay means an event sent before the click, so
           // the window was never quiet: release the helper and retry later.
           if (echoMs <= LATENCY_ECHO_MS * 0.6 && attempt < 3) {
-            ackMs = -1
+            ack = { ms: -1, sameTask: false }
             helper.paused = false
             await page.waitForTimeout(3000)
           }
         }
       }
-      expectAckUnder(ackMs, 'jugar tierra')
+      expectImmediateAck(ack, 'jugar tierra')
       expect(echoMs, 'eco de la tierra retrasado').toBeGreaterThan(LATENCY_ECHO_MS * 0.6)
       expect(pageErrors).toEqual([])
     }, { echoDelayMs: LATENCY_ECHO_MS })
@@ -178,7 +163,7 @@ test.describe('Perceived latency (visual ack well below the injected echo)', { t
       await perfClear(page)
       await armAckProbe(page, selector, { className: 'is-pending' })
       await page.locator(selector).click()
-      expectAckUnder(await readAckMs(page, 2000), 'lanzar carta')
+      expectImmediateAck(await readAck(page, 2000), 'lanzar carta')
       await page.waitForTimeout(WAIT_STATE_MS)
       expect(await page.locator(selector).getAttribute('class')).toContain('is-pending')
 
@@ -188,7 +173,7 @@ test.describe('Perceived latency (visual ack well below the injected echo)', { t
     }, { echoDelayMs: LATENCY_ECHO_MS })
   })
 
-  test('elegir objetivo: is-chosen-pending inmediato y eco que lo confirma', async ({ page }) => {
+  test('TGT-3: choosing a target shows is-chosen-pending at once and the echo confirms it', async ({ page }) => {
     test.skip(!FAKE_MODE, FAKE_ONLY_REASON)
     await withFakeServer(latencyTargetScenario, async () => {
       const { pageErrors, helper } = await startGame(page, { prefix: 'ltt', tableName: 'latency-target', deck: DECK.lands })
@@ -205,7 +190,7 @@ test.describe('Perceived latency (visual ack well below the injected echo)', { t
       await perfClear(page)
       await armAckProbe(page, selector, { className: 'is-chosen-pending' })
       await page.locator(selector).click({ force: true })
-      expectAckUnder(await readAckMs(page, 2000), 'elegir objetivo')
+      expectImmediateAck(await readAck(page, 2000), 'elegir objetivo')
       await page.waitForTimeout(WAIT_STATE_MS)
       expect(await page.locator(selector).getAttribute('class')).toContain('is-chosen-pending')
 
@@ -236,7 +221,7 @@ test.describe('Perceived latency (visual ack well below the injected echo)', { t
       await perfClear(page)
       await armAckProbe(page, selector, { className: 'is-pending' })
       await page.locator(selector).click()
-      expectAckUnder(await readAckMs(page, 2000), 'pagar maná')
+      expectImmediateAck(await readAck(page, 2000), 'pagar maná')
       await page.waitForTimeout(WAIT_STATE_MS)
       expect(await page.locator(selector).getAttribute('class')).toContain('is-pending')
 
@@ -261,7 +246,7 @@ test.describe('Perceived latency (visual ack well below the injected echo)', { t
       await perfClear(page)
       await armAckProbe(page, selector, { className: 'is-pending' })
       await page.locator(selector).click()
-      expectAckUnder(await readAckMs(page, 2000), 'declarar atacante')
+      expectImmediateAck(await readAck(page, 2000), 'declarar atacante')
       await page.waitForTimeout(WAIT_STATE_MS)
       expect(await page.locator(selector).getAttribute('class')).toContain('is-pending')
 
@@ -284,7 +269,7 @@ test.describe('Perceived latency (visual ack well below the injected echo)', { t
       await armAckProbe(page, '.draft-card.is-busy, .draft-card.is-picked', {})
       const clickedAt = Date.now()
       await card.click({ force: true })
-      expectAckUnder(await readAckMs(page, 2000), 'pick de draft')
+      expectImmediateAck(await readAck(page, 2000), 'pick de draft')
       expect(await page.locator('.draft-card.is-busy, .draft-card.is-picked').count(), 'estado is-busy o is-picked visible tras el ack').toBeGreaterThan(0)
       await page.waitForTimeout(WAIT_STATE_MS)
       expect(await card.getAttribute('class'), 'la carta queda bloqueada/confirmada mientras viaja el eco').toMatch(/is-busy|is-picked|is-disabled/)

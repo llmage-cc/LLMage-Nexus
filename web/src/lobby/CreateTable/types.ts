@@ -114,6 +114,21 @@ export interface CreateTableForm {
   setSpectatorsAllowed: (v: boolean) => void
   rollbackTurnsAllowed: boolean
   setRollbackTurnsAllowed: (v: boolean) => void
+  /**
+   * True when the table's final seat list holds a COMPUTER_LLM seat (and the
+   * server reported capabilities.llm): the only case where LLM chat exists to
+   * share. Gates the "Share LLM Chat Live" control.
+   */
+  hasLlmSeat: boolean
+  /**
+   * Effective "Share LLM Chat Live" value: the user's toggle when there is one,
+   * else the rule the proxy applies on its own (LLM seats and no human seat).
+   */
+  llmChatPublic: boolean
+  /** Stores the user's explicit choice (an override of the proxy's inference). */
+  setLlmChatPublic: (v: boolean) => void
+  /** The explicit choice, or null while the form still follows the proxy's rule. */
+  llmChatPublicOverride: boolean | null
   minimumRating: number
   setMinimumRating: (v: number) => void
   quitRatio: number

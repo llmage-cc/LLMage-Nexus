@@ -152,7 +152,7 @@ class GatewayDeploymentGateTest {
         assertEquals(DeploymentConfig.BAD_AUTH_TOKEN_MESSAGE, err.get("message").getAsString());
         assertEquals(4401, conn.closeCode, "the mandatory 4401 close");
         assertEquals(DeploymentConfig.AUTH_REJECTED_CLOSE_REASON, conn.closeReason);
-        assertNull(g.findSession("127.0.0.1|bob"), "no session may open behind the token gate");
+        assertNull(g.findSession(ProxyClient.sessionKey("127.0.0.1", 1, "bob")), "no session may open behind the token gate");
         assertTrue(g.created.isEmpty(), "the gate must run before any session is created");
     }
 
@@ -334,8 +334,9 @@ class GatewayDeploymentGateTest {
         FakeConn conn = new FakeConn();
         // client asks for 127.0.0.1:1; the pin must win, so the account key is the pinned host
         g.handleConnect(conn.ws(), connect("bob", null, "web:bob:1"));
-        assertNull(g.findSession("127.0.0.1|bob"), "the client host must be ignored");
-        assertTrue(g.findSession("10.0.0.5|bob") != null, "the pinned host keys the session");
+        assertNull(g.findSession(ProxyClient.sessionKey("127.0.0.1", 1, "bob")), "the client host must be ignored");
+        assertTrue(g.findSession(ProxyClient.sessionKey("10.0.0.5", 17181, "bob")) != null,
+                "the pinned host keys the session");
     }
 
     // ── userIdStr ──

@@ -25,7 +25,6 @@ A web-only loop — unit tests, type checking, the Vite dev server — needs Nod
 | `node scripts/build.mjs` | Full build: engine modules, plugins, plugin jars, then the proxy fat jar. |
 | `node scripts/build.mjs proxy` | Packages only the proxy jar, assuming the engine artifacts are already installed. |
 | `npm --prefix web run build` | Type-checks and builds the web client into `web/dist`. |
-| `npm --prefix web run build:demo` | Builds the client in demo mode into `web/dist-demo`, with the demo flag compiled in. |
 
 `build.mjs` stops any running proxy before packaging, because an open jar file blocks Maven's clean step on Windows. The result is `Mage.Proxy/target/mage-proxy-<version>.jar`.
 
@@ -113,8 +112,6 @@ npm --prefix web run test:e2e:webkit   # WebKit engine
 ```
 
 Tag filters are available as `test:e2e:spells`, `test:e2e:targeting`, `test:e2e:combat`, `test:e2e:fullflow`, and `test:e2e:board`; `test:e2e:site` runs the site-downloads spec. The visual gallery spec runs through `test:e2e:visual`, or through `node scripts/gallery-visual.mjs`, which sweeps Chromium and WebKit across 1366×768, 1920×1080, and 2560×1440. Add `--update` to regenerate the baselines, `--browser=` or `--viewport=` to narrow the sweep, and `--dry-run` to list it.
-
-`node scripts/verify-demo.mjs [dir]` serves a demo build (default `web/dist-demo`), opens it in Chromium, and checks the lobby and demo scenarios for page errors.
 
 ## Recording protocol fixtures
 

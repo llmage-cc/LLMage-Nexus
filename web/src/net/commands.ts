@@ -125,6 +125,13 @@ export interface CreateTableArgs {
   rated?: boolean
   spectatorsAllowed?: boolean
   rollbackTurnsAllowed?: boolean
+  /**
+   * LLMage-only MatchOptions field: share the LLM seats' chat and
+   * reasoning with opponents/spectators during live play. The proxy infers
+   * `hasLlmSeat && !hasHumanSeat` when it is absent; the create wizard always
+   * sends its resolved checkbox value, so a toggle is an explicit override.
+   */
+  llmChatPublic?: boolean
   timeLimit?: string
   bufferTime?: string
   freeMulligans?: number

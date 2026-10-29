@@ -1,59 +1,38 @@
 import { fakeOnly } from './support/fake-mode'
-import { TABLE } from '../fixtures/table-names'
-import { DECK } from '../fixtures/deck-names'
 import { test, expect } from './fixtures'
 import { combatHumanBlockScenario } from '../fixtures/scenarios/combatHuman'
 import { withFakeServer } from './support/fake-backend'
-import { startGame } from './support/start-game'
+import { quickStartGame } from './support/start-game'
 
 fakeOnly()
 
 const zOf = (page: import('@playwright/test').Page, sel: string) =>
   page.locator(sel).first().evaluate((el) => Number(getComputedStyle(el).zIndex))
+const rawZOf = (page: import('@playwright/test').Page, sel: string) =>
+  page.locator(sel).first().evaluate((el) => getComputedStyle(el).zIndex)
 
-/** EFFECTIVE stacking order: the z-index of the nearest ancestor (including the
- *  node itself) that forms a stacking context — non-static position with a
- *  numeric z-index — or 0 if none. It is what decides painting inside the root
- *  context the dock and the strip share. Needed because a positioned element
- *  WITHOUT its own z-index computes the keyword "auto" and `Number("auto")` is
- *  NaN: reading the node's literal value gave `NaN <= 30`, always false. The
- *  probe's retarget to `.action-button-container` (the dock stopped being a
- *  stacking island — z auto) swapped a real number (29) for that "auto" and
- *  left the assertion permanently red without the product failing. */
-const effZ = (page: import('@playwright/test').Page, sel: string) =>
-  page.locator(sel).first().evaluate((el) => {
-    let node: Element | null = el
-    while (node) {
-      const cs = getComputedStyle(node as HTMLElement)
-      if (cs.position !== 'static' && cs.zIndex !== 'auto') return Number(cs.zIndex)
-      node = node.parentElement
-    }
-    return 0
-  })
-
-test('the game menu (⋯) sits above the dock and the arrows yield while it is open', { tag: '@combat' }, async ({ page }) => {
+test('CMB-5: the game menu (⋯) sits above the dock and the arrows yield while it is open', { tag: '@combat' }, async ({ page }) => {
   await withFakeServer(() => combatHumanBlockScenario(), async () => {
-    await startGame(page, {
+    await quickStartGame(page, {
       prefix: 'gmo',
-      tableName: TABLE.combatHumanBlock,
-      deck: DECK.combatHuman,
-      simDeck: DECK.blockSim,
       skipCombat: true,
     })
 
     // 1. The control strip (which carries the ⋯ menu and the drawer) paints above
-    //    the dock: the action button must not cover its settings popup.
-    //    (The dock is no longer a stacking island — z auto —; the prompt
-    //    segment IS an island above the strip, so the painting probe is made on
-    //    the action button, not on the prompt. Order is measured EFFECTIVE, not
-    //    literal: the button computes "auto".
-    //    Measured at 1600x900 (default viewport): strip 432..468, button
-    //    735..796 — they do not overlap; the assertion pins the stacking order
-    //    that decides painting if a short viewport crosses them.)
-    const dockZ = await effZ(page, '.game-dock .action-button-container')
-    const stripZ = await effZ(page, '.game-topbar, .board-shell-divider.has-strip')
-    expect(stripZ, 'the control strip must remain the island (numeric z)').toBeGreaterThan(0)
-    expect(dockZ, 'the action button stays below the control strip').toBeLessThanOrEqual(stripZ)
+    //    the dock. Since the v0.7.0 redesign the dock is NOT a stacking island
+    //    (z-index: auto, so its prompt segment can rise over the strip); the
+    //    order is per segment: action button (auto) below the strip (30), dock
+    //    prompt (31) above it. Comparing
+    //    `getComputedStyle(.game-dock).zIndex` as a number no longer measures
+    //    anything (auto → NaN), so the real ladder is checked.
+    const stripZ = await zOf(page, '.board-shell-divider.has-strip')
+    const dockZ = await rawZOf(page, '.game-dock')
+    const pillZ = await rawZOf(page, '.big-action-btn')
+    const promptZ = await zOf(page, '.game-dock-prompt')
+    expect(stripZ, 'the control strip is an island at z 30').toBe(30)
+    expect(dockZ, 'the dock is no longer a stacking island (it lets its prompt rise)').toBe('auto')
+    expect(pillZ, 'the action button stays below the strip (auto, no island of its own)').toBe('auto')
+    expect(promptZ, 'the dock prompt rises one step above the strip').toBeGreaterThan(stripZ)
 
     // 2. Con el cajón de pila abierto las flechas suben sobre el tablero…
     await page.locator('.drawer-toggles button').first().click()

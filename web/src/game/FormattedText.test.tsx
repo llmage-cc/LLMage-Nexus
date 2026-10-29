@@ -11,6 +11,51 @@ describe('FormattedText', () => {
     expect(decodeHtmlEntities('l&hellip;attaquant &agrave; Paris')).toBe('l…attaquant à Paris')
   })
 
+  it('decodes BMP numeric entities in decimal and hex', () => {
+    expect(decodeHtmlEntities('&#161;Hola &#191;qu&eacute; tal?')).toBe('¡Hola ¿qué tal?')
+    expect(decodeHtmlEntities('&#8212; and &#x2014;')).toBe('— and —')
+    expect(decodeHtmlEntities('&#39;quoted&#39;')).toBe("'quoted'")
+  })
+
+  it('decodes astral numeric entities as a single code point, not a truncated surrogate', () => {
+    // &#128512; / &#x1F600; = U+1F600. `String.fromCharCode` truncated it to U+F600 (a private-use
+    // character), which is the live regression: the emoji came out as an empty box.
+    const fromDecimal = decodeHtmlEntities('gg &#128512;')
+    expect(fromDecimal).toBe('gg 😀')
+    expect([...fromDecimal]).toHaveLength(4) // 'g','g',' ','😀' — one character, not a broken surrogate pair
+    expect(fromDecimal.codePointAt(3)).toBe(0x1f600)
+
+    const fromHex = decodeHtmlEntities('gg &#x1F600;')
+    expect(fromHex).toBe('gg 😀')
+    expect(fromHex.codePointAt(3)).toBe(0x1f600)
+
+    // Both spellings of the same code point must agree, and must differ from the fromCharCode output.
+    expect(fromDecimal).toBe(fromHex)
+    expect(fromDecimal).not.toContain('\uF600')
+  })
+
+  it('does not throw or corrupt text on malformed or out-of-range numeric entities', () => {
+    // Out of range: `String.fromCodePoint` throws RangeError above U+10FFFF, so these must fall back
+    // to the literal entity instead of taking the whole chat message down.
+    expect(() => decodeHtmlEntities('&#1114112;')).not.toThrow()
+    expect(decodeHtmlEntities('&#1114112;')).toBe('&#1114112;')
+    expect(decodeHtmlEntities('&#x110000;')).toBe('&#x110000;')
+    expect(decodeHtmlEntities('&#99999999999999999999;')).toBe('&#99999999999999999999;')
+    // Malformed: no digits, no terminator, non-numeric body — left exactly as received.
+    expect(decodeHtmlEntities('&#; &#x; &#abc; &#12')).toBe('&#; &#x; &#abc; &#12')
+    // Boundary: U+10FFFF is the last valid code point and must still decode.
+    expect(decodeHtmlEntities('&#1114111;')).toBe('\u{10FFFF}')
+    expect(decodeHtmlEntities('&#x10FFFF;')).toBe('\u{10FFFF}')
+    // Surrounding text survives untouched.
+    expect(decodeHtmlEntities('a &#1114112; b')).toBe('a &#1114112; b')
+  })
+
+  it('renders an astral chat entity as one visible character', () => {
+    const { container } = render(<FormattedText text="player1: hi &#128512;" />)
+    expect(container.textContent).toBe('player1: hi 😀')
+    expect(container.textContent).not.toContain('\uF600')
+  })
+
   it('cleans XMage internal object hashes and raw div tags', () => {
     const raw = "Pay {R}<div style='font-size:11pt'><font color='#FF6347' object_id='3736f396-aef9-421c-ae65-453d81b8d0aa'>Lightning Bolt</font> [373]</div>"
     expect(cleanMageHtml(raw)).toBe('Pay {R} Lightning Bolt')

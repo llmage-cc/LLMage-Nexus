@@ -42,9 +42,9 @@ vi.mock('../audio/soundManager', () => ({
   soundManager: { play: vi.fn(), init: vi.fn(), setMusicVolume: vi.fn() },
 }))
 vi.mock('../audio/musicEngine', () => ({ musicEngine: { start: vi.fn(), stop: vi.fn(), setIntensity: vi.fn() } }))
-vi.mock('./attentionAlerts', () => ({ useAttentionAlerts: vi.fn() }))
+vi.mock('./attentionAlerts', async (importOriginal) => ({ ...(await importOriginal<typeof import('./attentionAlerts')>()), useAttentionAlerts: vi.fn() }))
 vi.mock('../appearance/customPlaymat', () => ({ useCustomPlaymat: () => null }))
-vi.mock('../audio/promptSound', () => ({ notifyFeedbackOpened: vi.fn() }))
+vi.mock('../audio/promptSound', async (importOriginal) => ({ ...(await importOriginal<typeof import('../audio/promptSound')>()), notifyFeedbackOpened: vi.fn() }))
 
 function landGame(): GameView {
   return makeGameView({

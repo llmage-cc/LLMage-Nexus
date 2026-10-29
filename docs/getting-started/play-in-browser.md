@@ -64,7 +64,7 @@ XMage servers run in one of two modes, and the login form adapts to the one you 
 
 **Anonymous.** Most public servers accept a name and nothing else. There is no account and no sign-up: the name you type is your identity for that session, and it is held at the server while you are connected. Two players cannot use the same name on the same server at the same time. If someone already holds it, the login is refused with `This name is already in use on that server — pick another name or wait`. Disconnecting frees the name.
 
-A name is also how Nexus recognizes you after a reload. Refreshing the page with the same name in the same browser reattaches to your session, including a game in progress, instead of starting a second one.
+A name is also how Nexus recognizes you after a reload. Refreshing the page with the same name in the same browser reattaches to your session, including a game in progress, instead of starting a second one (the saved connection carries the password, so a reload reattaches on its own; a second window must use the same one).
 
 **Registered.** A server can require accounts instead. Type the account name and its password. Account creation is handled by the server's operator; the Nexus client has no registration form. On the `Official Beta` preset the password field is disabled, with a hint that the public server ignores passwords.
 
@@ -96,7 +96,7 @@ The buttons on a table depend on its state and your relation to it:
 | `Start Match` | You own the table and everyone is ready | Begins the game |
 | `Return to table` | You have a seat but left the table view | Goes back to the waiting room |
 
-The header carries the `Tables`, `Decks`, `History`, and `Leaderboard` tabs, plus `New Table`, the online player count, your avatar and rating, settings, and the client news. The side panel lists online users and the room chat.
+The header carries the `Tables`, `Decks`, `History`, and `Leaderboard` tabs, the online player count, your avatar and rating, settings, and the client news. The side panel lists online users and the room chat.
 
 ## Your first game
 
@@ -111,7 +111,7 @@ There are two ways in. Joining someone else's table is faster; creating your own
 
 ### Create a table
 
-1. Choose `New Table`.
+1. Open the **Create** menu at the right end of the filter bar and choose `New Table`.
 2. **General** — table name, game type, and format or deck type.
 3. **Timers & Rules** — clock, mulligans, and multiplayer match rules.
 4. **Restrictions** — table password, spectators, and rating or quit-ratio limits.

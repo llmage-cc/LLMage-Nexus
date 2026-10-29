@@ -1,18 +1,28 @@
-import { loadAutoAnswers, loadChoiceMemory, loadFxSettings, loadAudioSettings, loadMusicSettings, loadAppearanceSettings, loadManaPayment, loadHandRequestsAllowed, loadPhaseStops, loadGameLogAutoSave, loadBrowserNotifications, loadBoardRewind, loadSmartStops, loadGameplayPreset } from '../persistence'
-import type { ZoomLevel, ManaPaymentStored } from '../persistence'
+import { loadAutoAnswers, loadChoiceMemory, loadFxSettings, loadAudioSettings, loadMusicSettings, loadAppearanceSettings, loadManaPayment, loadHandRequestsAllowed, loadPhaseStops, loadGameLogAutoSave, loadBrowserNotifications, loadBoardRewind, loadTurnRecap, loadSmartStops, loadGameplayPreset, loadDeckStacksScale, loadDeckEditorView, loadDeckStacksGroup, loadDeckStacksSort, loadDeckStacksCopies, loadDeckEditorDrawer, loadDeckStacksSeparateCreatures } from '../persistence'
+import type { ZoomLevel, ManaPaymentStored, DeckEditorView, DeckStacksGroup, DeckStacksSort, DeckStacksCopies } from '../persistence'
 import type { PhaseStops } from '../../net/commands'
 import type { PrioritySoundMode } from '../../audio/prioritySound'
 import type { AutoAnswerRule } from '../../game/autoAnswers'
 import type { ChoiceMemoryRule } from '../../game/choiceMemory'
 import { normalizePlaymat, type PlaymatId } from '../../appearance/playmats'
 import { normalizeCardStyle, normalizeTapStyle, type CardStyle, type TapStyle } from '../../board/compactCard'
-import { normalizeBoardFill, normalizeStackCaption, normalizeCardRender, normalizeHandRail, normalizeHandRailWidth, normalizeHandRow, normalizePtBadgeMode, normalizeShowHandCost, normalizeShowManaSource, normalizeSicknessStyle, type CardRender, type PtBadgeMode, type SicknessStyle } from '../../board/cardOverlays'
+import { normalizeBoardSpotlight, normalizeBoardSpotlightPanel, normalizeBoardFill, normalizeStackCaption, normalizeCardRender, normalizeHandRail, normalizeHandRailWidth, normalizeHandRow, normalizePtBadgeMode, normalizeShowHandCost, normalizeShowManaSource, normalizeSicknessStyle, normalizeKeywordIconSet, normalizeKeywordAuraMode, type CardRender, type KeywordIconSet, type KeywordAuraMode, type PtBadgeMode, type SicknessStyle } from '../../board/cardOverlays'
 import { normalizeGameUi, type GameUi } from '../../game/gameUi'
+import { normalizeAppearanceChoice, type AppearanceChoice } from '../../appearance/appearanceChoice'
+import { normalizeCardPreviewScale } from '../../board/cardPreviewScale'
 import { gameplayPreset, isGameplayPresetId, type GameplayPresetId } from '../../settings/gameplayPresets'
 
 export interface SettingsState {
   autoKeepMulligan: boolean
+  appearance: AppearanceChoice
   smartStops: boolean
+  deckStacksScale: number
+  deckEditorView: DeckEditorView
+  deckStacksGroup: DeckStacksGroup
+  deckStacksSort: DeckStacksSort
+  deckStacksCopies: DeckStacksCopies
+  deckEditorDrawer: boolean
+  deckStacksSeparateCreatures: boolean
   gameplayPreset: GameplayPresetId | null
   autoSubmitSideboard?: boolean
   holdPriority: boolean
@@ -24,6 +34,7 @@ export interface SettingsState {
   gameLogAutoSave: boolean
   browserNotifications: boolean
   boardRewind: boolean
+  turnRecap: boolean
   boardLayout: 'standard' | 'pod' | 'arena'
   boardLayoutManual: boolean
   effects: boolean
@@ -47,9 +58,14 @@ export interface SettingsState {
   handRailWidth: number
   handRow: boolean
   boardFill: boolean
+  boardSpotlight: boolean
+  boardSpotlightPanel: number
   stackCaption: boolean
   gameUi: GameUi
+  cardPreviewScale: number
   sicknessStyle: SicknessStyle
+  keywordIcons: KeywordIconSet
+  keywordAura: KeywordAuraMode
   uiScale: ZoomLevel
   cjkBoost: boolean
   transparentDialogs: boolean
@@ -59,6 +75,35 @@ export interface SettingsSlice {
   settings: SettingsState
 }
 
+export function loadAppearanceSlice() {
+  const appearance = loadAppearanceSettings()
+  return {
+    ...appearance,
+    appearance: normalizeAppearanceChoice(appearance.appearance),
+    boardLayoutManual: appearance.boardLayoutManual ?? false,
+    transparentDialogs: appearance.transparentDialogs ?? false,
+    playmatId: normalizePlaymat(appearance.playmatId),
+    cardStyle: normalizeCardStyle(appearance.cardStyle),
+    tapStyle: normalizeTapStyle(appearance.tapStyle),
+    showHandCost: normalizeShowHandCost(appearance.showHandCost),
+    showManaSource: normalizeShowManaSource(appearance.showManaSource),
+    ptBadgeMode: normalizePtBadgeMode(appearance.ptBadgeMode),
+    cardRender: normalizeCardRender(appearance.cardRender),
+    handRail: normalizeHandRail(appearance.handRail),
+    handRailWidth: normalizeHandRailWidth(appearance.handRailWidth),
+    handRow: normalizeHandRow(appearance.handRow),
+    boardFill: normalizeBoardFill(appearance.boardFill),
+    boardSpotlight: normalizeBoardSpotlight(appearance.boardSpotlight),
+    boardSpotlightPanel: normalizeBoardSpotlightPanel(appearance.boardSpotlightPanel),
+    stackCaption: normalizeStackCaption(appearance.stackCaption),
+    gameUi: normalizeGameUi(appearance.gameUi),
+    cardPreviewScale: normalizeCardPreviewScale(appearance.cardPreviewScale),
+    sicknessStyle: normalizeSicknessStyle(appearance.sicknessStyle),
+    keywordIcons: normalizeKeywordIconSet(appearance.keywordIcons),
+    keywordAura: normalizeKeywordAuraMode(appearance.keywordAura),
+  }
+}
+
 const storedPresetId = loadGameplayPreset()
 const storedPreset = isGameplayPresetId(storedPresetId) ? gameplayPreset(storedPresetId) : null
 
@@ -66,6 +111,13 @@ export const initialSettings: SettingsSlice = {
   settings: {
     autoKeepMulligan: false,
     smartStops: loadSmartStops(),
+    deckStacksScale: loadDeckStacksScale(),
+    deckEditorView: loadDeckEditorView(),
+    deckStacksGroup: loadDeckStacksGroup(),
+    deckStacksSort: loadDeckStacksSort(),
+    deckStacksCopies: loadDeckStacksCopies(),
+    deckEditorDrawer: loadDeckEditorDrawer(),
+    deckStacksSeparateCreatures: loadDeckStacksSeparateCreatures(),
     gameplayPreset: storedPreset?.id ?? null,
     holdPriority: false,
     autoAnswers: loadAutoAnswers().map((entry, index) => ({ id: `auto-${index}`, ...entry })),
@@ -76,26 +128,11 @@ export const initialSettings: SettingsSlice = {
     gameLogAutoSave: loadGameLogAutoSave(),
     browserNotifications: loadBrowserNotifications(),
     boardRewind: loadBoardRewind(),
+    turnRecap: loadTurnRecap(),
     ...loadFxSettings(),
     ...loadAudioSettings(),
     ...loadMusicSettings(),
-    ...loadAppearanceSettings(),
-    boardLayoutManual: loadAppearanceSettings().boardLayoutManual ?? false,
-    transparentDialogs: loadAppearanceSettings().transparentDialogs ?? false,
-    playmatId: normalizePlaymat(loadAppearanceSettings().playmatId),
-    cardStyle: normalizeCardStyle(loadAppearanceSettings().cardStyle),
-    tapStyle: normalizeTapStyle(loadAppearanceSettings().tapStyle),
-    showHandCost: normalizeShowHandCost(loadAppearanceSettings().showHandCost),
-    showManaSource: normalizeShowManaSource(loadAppearanceSettings().showManaSource),
-    ptBadgeMode: normalizePtBadgeMode(loadAppearanceSettings().ptBadgeMode),
-    cardRender: normalizeCardRender(loadAppearanceSettings().cardRender),
-    handRail: normalizeHandRail(loadAppearanceSettings().handRail),
-    handRailWidth: normalizeHandRailWidth(loadAppearanceSettings().handRailWidth),
-    handRow: normalizeHandRow(loadAppearanceSettings().handRow),
-    boardFill: normalizeBoardFill(loadAppearanceSettings().boardFill),
-    stackCaption: normalizeStackCaption(loadAppearanceSettings().stackCaption),
-    gameUi: normalizeGameUi(loadAppearanceSettings().gameUi),
-    sicknessStyle: normalizeSicknessStyle(loadAppearanceSettings().sicknessStyle),
+    ...loadAppearanceSlice(),
     ...(storedPreset ? storedPreset.bundle : null),
   },
 }

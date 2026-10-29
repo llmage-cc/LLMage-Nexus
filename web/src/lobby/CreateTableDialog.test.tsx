@@ -164,7 +164,7 @@ describe('CreateTableDialog', () => {
     expect((passwordInput as HTMLInputElement).value).toBe('secret123')
   })
 
-  it('mantiene la contraseña operativa en beta.xmage.today (mesas privadas del servidor público)', async () => {
+  it('LBY-3: keeps the table password working on beta.xmage.today (private tables on the public server)', async () => {
     setState({ conn: { serverHost: 'beta.xmage.today' } } as never)
     render(<CreateTableDialog onClose={onClose} />)
 
@@ -227,7 +227,7 @@ describe('CreateTableDialog', () => {
     })
   })
 
-  it('deletes the just-created table when joining the own seat fails, so retries leave no stray tables', async () => {
+  it('LBY-6: deletes the just-created table when joining the own seat fails, so retries leave no stray tables', async () => {
     vi.mocked(cmds.joinTable).mockResolvedValueOnce({ ok: false, error: 'Invalid deck' } as never)
     render(<CreateTableDialog onClose={onClose} />)
     fireEvent.change(screen.getByPlaceholderText(/Ej. Modern Casual Bo3/), { target: { value: 'Broken Deck Duel' } })
@@ -289,7 +289,7 @@ describe('CreateTableDialog', () => {
     })
   })
 
-  it('HUMAN: plaza en espera para humanos, sin bot ni mazo SIM', async () => {
+  it('LBY-5: an open seat waits for a human, with no bot and no SIM deck', async () => {
     render(<CreateTableDialog onClose={onClose} />)
 
     fireEvent.change(screen.getByPlaceholderText(/Ej. Modern Casual Bo3/), { target: { value: 'Humans Only' } })
@@ -441,7 +441,7 @@ describe('CreateTableDialog', () => {
     expect(screen.getByRole('tab', { name: /^Construido/i }).getAttribute('aria-selected')).toBe('true')
   })
 
-  it('constructed tournament creates tournament table with constructed format and joins with deck', async () => {
+  it('T8: constructed tournament creates tournament table with constructed format and joins with deck', async () => {
     render(<CreateTableDialog onClose={onClose} kind="tourney" />)
 
     fireEvent.change(screen.getByPlaceholderText(/Ej. Modern Casual Bo3/), { target: { value: 'Modern Swiss 8P' } })
@@ -477,7 +477,7 @@ describe('CreateTableDialog', () => {
     })
   })
 
-  it('handles server returning TournamentTypeView objects without throwing t.startsWith is not a function', async () => {
+  it('T9: handles server returning TournamentTypeView objects without throwing t.startsWith is not a function', async () => {
     // Simulate real server returning TournamentTypeView objects instead of plain strings
     vi.mocked(cmds.getTournamentTypes).mockResolvedValueOnce([
       { name: 'Constructed Elimination', minPlayers: 2, maxPlayers: 16 } as unknown as string,
@@ -497,7 +497,7 @@ describe('CreateTableDialog', () => {
     expect(screen.getByRole('tab', { name: /^Construido/i })).toBeDefined()
   })
 
-  it('links gameType and deckType to prevent incompatible combinations', async () => {
+  it('T10: links gameType and deckType to prevent incompatible combinations', async () => {
     render(<CreateTableDialog onClose={onClose} />)
 
     // Initial state: Two Player Duel -> Limited (official client default)
@@ -577,7 +577,7 @@ describe('CreateTableDialog', () => {
     expect(container.querySelectorAll('.format-card').length).toBe(0)
   })
 
-  it('DraftSetsSelector allows picking popular chips and configuring boosters with full visibility', async () => {
+  it('T12: DraftSetsSelector allows picking popular chips and configuring boosters with full visibility', async () => {
     render(<CreateTableDialog onClose={onClose} kind="tourney" />)
 
     goToStep('Draft')
@@ -642,7 +642,7 @@ describe('CreateTableDialog', () => {
     await waitFor(() => expect((editBtn as HTMLButtonElement).disabled).toBe(true))
   })
 
-  it('creates table with COMPUTER_MAD and joins both the bot and human player', async () => {
+  it('LBY-5: creates a table with COMPUTER_MAD and joins both the bot and the human player', async () => {
     await renderDialog()
 
     const nameInput = screen.getByPlaceholderText(/Ej. Modern Casual Bo3/)
@@ -702,7 +702,7 @@ describe('CreateTableDialog', () => {
     expect(reviewText()).toMatch(/mazos de 40\+/)
   })
 
-  it('the wizard opens with the set repeated per booster and syncs it when the boosters change', async () => {
+  it('T14: el wizard abre con el set repetido por sobre y lo sincroniza al cambiar de sobres', async () => {
     await renderDialog('tourney')
     goToStep('Draft')
     const setsInput = await screen.findByPlaceholderText(/Ej\. M21, MH3, BLB/) as HTMLInputElement
@@ -718,7 +718,7 @@ describe('CreateTableDialog', () => {
     expect(setsInput.value).toBe('M21, MH3, DSK')
   })
 
-  it('a draft with hand-picked bots is blocked with a warning (it never reaches rounds)', async () => {
+  it('T15: draft con bots elegidos a mano se bloquea con aviso (no llegan a rondas)', async () => {
     render(<CreateTableDialog onClose={onClose} kind="tourney" />)
     fireEvent.change(screen.getByPlaceholderText(/Ej. Modern Casual Bo3/), { target: { value: 'Draft con bots' } })
 
@@ -811,7 +811,7 @@ describe('CreateTableDialog', () => {
     vi.mocked(cmds.getPlayerTypes).mockResolvedValue(['COMPUTER_MAD', 'COMPUTER_LLM'])
     setState({
       conn: { serverHost: 'localhost', username: 'e2e' },
-      capabilities: { llm: true, p1: false, replayScrubber: false, replaySidecar: false, serverVersion: '1.4.62-V1', playerTypes: [] },
+      capabilities: { llm: true, p1: false, replayScrubber: false, serverVersion: '1.4.62-V1', playerTypes: [] },
     } as never)
     await renderDialog()
     fireEvent.change(screen.getByPlaceholderText(/Ej. Modern Casual Bo3/), { target: { value: 'LLM Duel' } })
@@ -862,11 +862,53 @@ describe('CreateTableDialog', () => {
     })
   })
 
-  it('LLM: a typed apiKey travels as useClientKey+clientKeyTag and never as apiKey', async () => {
+  it('LLM: un endpoint fuera de la allowlist se explica con el motivo del proxy, no con el fallo genérico', async () => {
+    vi.mocked(cmds.getPlayerTypes).mockResolvedValue(['COMPUTER_MAD', 'COMPUTER_LLM'])
+    vi.mocked(cmds.createTable).mockResolvedValueOnce({
+      ok: false,
+      errorCode: 'INVALID_ARGUMENT',
+      error: "llmConfigs[0]: LLM endpoint host 'api.openai.com' is not in the model-endpoint allowlist (--allowedModelHosts)",
+    } as never)
+    setState({
+      conn: { serverHost: 'localhost', username: 'e2e' },
+      capabilities: { llm: true, p1: false, replayScrubber: false, serverVersion: '1.4.62-V1', playerTypes: [] },
+    } as never)
+    await renderDialog()
+    fireEvent.change(screen.getByPlaceholderText(/Ej. Modern Casual Bo3/), { target: { value: 'LLM Allowlist' } })
+
+    for (let i = 0; i < 3; i++) {
+      const nextBtn = screen.queryByRole('button', { name: /Siguiente/ })
+      if (nextBtn) fireEvent.click(nextBtn)
+    }
+    fireEvent.click(await screen.findByTestId('seat-node-1'))
+    const seatType = await screen.findByTestId('seat-type-0')
+    const radios = within(seatType).getAllByRole('radio')
+    fireEvent.click(radios.find((r) => /LLM/i.test(r.textContent ?? ''))!)
+
+    // el desplegable de proveedor trae el aviso de la allowlist junto al campo
+    expect(await screen.findByTestId('llm-provider')).toBeDefined()
+    expect(screen.getByText(/--allowedModelHosts/)).toBeDefined()
+    fireEvent.change(screen.getByTestId('llm-provider'), { target: { value: 'openai' } })
+
+    for (let i = 0; i < 5; i++) {
+      const nextBtn = screen.queryByRole('button', { name: /Siguiente/ })
+      if (!nextBtn) break
+      fireEvent.click(nextBtn)
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Crear Mesa/ }))
+
+    await waitFor(() => expect(document.querySelector('.error-box')).not.toBeNull())
+    const box = document.querySelector('.error-box') as HTMLElement
+    expect(box.textContent).toContain('api.openai.com')
+    expect(box.textContent).toContain('--allowedModelHosts')
+    expect(box.textContent).not.toMatch(/^(No se pudo crear la mesa|Could not create table)$/)
+  })
+
+  it('LLM: una apiKey escrita viaja como useClientKey+clientKeyTag y jamás como apiKey (C4)', async () => {
     vi.mocked(cmds.getPlayerTypes).mockResolvedValue(['COMPUTER_MAD', 'COMPUTER_LLM'])
     setState({
       conn: { serverHost: 'localhost', username: 'e2e' },
-      capabilities: { llm: true, p1: false, replayScrubber: false, replaySidecar: false, serverVersion: '1.4.62-V1', playerTypes: [] },
+      capabilities: { llm: true, p1: false, replayScrubber: false, serverVersion: '1.4.62-V1', playerTypes: [] },
     } as never)
     await renderDialog()
     fireEvent.change(screen.getByPlaceholderText(/Ej. Modern Casual Bo3/), { target: { value: 'LLM Key Duel' } })
@@ -880,7 +922,7 @@ describe('CreateTableDialog', () => {
     const radios = within(seatType).getAllByRole('radio')
     fireEvent.click(radios.find((r) => /LLM/i.test(r.textContent ?? ''))!)
     const keyInput = (await screen.findByTestId('llm-apiKey')) as HTMLInputElement
-    fireEvent.change(keyInput, { target: { value: 'XXXXXX-not-a-real-key' } })
+    fireEvent.change(keyInput, { target: { value: 'sk-live-secret' } })
 
     for (let i = 0; i < 5; i++) {
       const nextBtn = screen.queryByRole('button', { name: /Siguiente/ })
@@ -895,9 +937,56 @@ describe('CreateTableDialog', () => {
       expect(cfg.useClientKey).toBe(true)
       expect(typeof cfg.clientKeyTag).toBe('string')
       expect(cfg).not.toHaveProperty('apiKey')
-      expect(JSON.stringify(sent)).not.toContain('XXXXXX-not-a-real-key')
+      expect(JSON.stringify(sent)).not.toContain('sk-live-secret')
       // y la clave tampoco quedó en localStorage
-      expect(localStorage?.getItem(STORAGE_KEY) ?? '').not.toContain('XXXXXX-not-a-real-key')
+      expect(localStorage?.getItem(STORAGE_KEY) ?? '').not.toContain('sk-live-secret')
+    })
+  })
+  it('G4: "Share LLM Chat Live" starts checked on the all-bot preset and a toggle rides the create payload', async () => {
+    vi.mocked(cmds.getPlayerTypes).mockResolvedValue(['COMPUTER_MAD', 'COMPUTER_LLM'])
+    setState({
+      conn: { serverHost: 'localhost', username: 'e2e' },
+      capabilities: { llm: true, p1: false, replayScrubber: false, replaySidecar: false, serverVersion: '1.4.62-V1', playerTypes: [] },
+    } as never)
+    await renderDialog()
+    fireEvent.change(screen.getByPlaceholderText(/Ej. Modern Casual Bo3/), { target: { value: 'LLM Showcase' } })
+    // A constructed format: a Limited match skips the per-seat bot decks and the
+    // join falls back to the curated preset deck, which this jsdom has no corpus for.
+    await pickFormat('format-deck-type', 'Constructed - Modern')
+
+    // Seats step → the all-bot LLM preset (both seats LLM, creator spectates)
+    fireEvent.click(
+      screen
+        .getAllByRole('button', { name: /Multijugador/ })
+        .find((b) => (b as HTMLElement).classList.contains('wizard-step'))!,
+    )
+    fireEvent.click(await screen.findByTestId('llm-vs-llm-preset'))
+
+    // The permissions step now offers the control, checked by default (the
+    // proxy's own rule: LLM seats and no human seat ⇒ public)
+    fireEvent.click(
+      screen
+        .getAllByRole('button', { name: /Restricciones|Restrictions/ })
+        .find((b) => (b as HTMLElement).classList.contains('wizard-step'))!,
+    )
+    const share = (await screen.findByTestId('llm-chat-public')) as HTMLInputElement
+    expect(share.checked).toBe(true)
+
+    // turn the showcase private by hand and submit
+    fireEvent.click(share)
+    expect(share.checked).toBe(false)
+
+    for (let i = 0; i < 6; i++) {
+      const nextBtn = screen.queryByRole('button', { name: /Siguiente/ })
+      if (!nextBtn) break
+      fireEvent.click(nextBtn)
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Crear Mesa/ }))
+
+    await waitFor(() => {
+      const sent = (cmds.createTable as unknown as { mock: { calls: Array<[Record<string, unknown>]> } }).mock.calls[0][0]
+      expect(sent.playerTypes).toEqual(['COMPUTER_LLM', 'COMPUTER_LLM'])
+      expect(sent.llmChatPublic).toBe(false)
     })
   })
 })

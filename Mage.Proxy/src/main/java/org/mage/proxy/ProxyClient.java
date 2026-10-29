@@ -3,7 +3,6 @@ package org.mage.proxy;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonSyntaxException;
 import mage.interfaces.MageClient;
 import mage.interfaces.callback.ClientCallback;
 import mage.interfaces.callback.ClientCallbackMethod;
@@ -17,6 +16,10 @@ import mage.view.GameView;
 import org.java_websocket.WebSocket;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -37,15 +40,16 @@ import java.util.logging.Logger;
  * - polls the lobby (tables/users) periodically and publishes it ({@link LobbyPublisher})
  * <p>
  * State it delegates: the authorized connections and their numbered stream
+ * ({@link AuthorizedConnections}), the games of the server session ({@link SessionGames}), the
  * server's error detail for rejected commands ({@link ServerMessageMailbox}) and the latest
  * state/prompt per game ({@link ReplayCache}). What stays here is the session lifecycle: login,
  * attach, relink, grace period and release, all under this object's monitor.
  * <p>
- * Protocol security (local-first):
- * - every WebSocket connection must send connect before any other command
- *   (per-connection auth: commands from an unauthenticated connection get NOT_AUTHORIZED)
- * - replies carry the requestId (echoing the command) and a uniform errorCode
- * - game actions require a gameId (GAME_ID_REQUIRED when absent)
+ * Seguridad del protocolo (local-first):
+ * - cada conexión WebSocket debe hacer connect antes de cualquier otro comando
+ *   (auth por conexión: los comandos ajenos se rechazan con NOT_AUTHORIZED)
+ * - respuestas con requestId (echo del comando) y errorCode uniforme
+ * - las acciones de partida exigen gameId (GAME_ID_REQUIRED si falta)
  */
 public class ProxyClient implements MageClient, CommandContext {
 
@@ -63,7 +67,7 @@ public class ProxyClient implements MageClient, CommandContext {
     private final MageVersion version = new MageVersion(ProxyClient.class);
     private final SessionImpl session;
 
-    /** authorized WebSocket connections (they have completed connect) */
+    /** conexiones WebSocket autorizadas (han hecho connect con éxito) */
     private final AuthorizedConnections connections;
 
     // all commands from web clients are processed in order on one thread
@@ -86,8 +90,6 @@ public class ProxyClient implements MageClient, CommandContext {
 
     private final SessionGames games = new SessionGames();
     private final GameActivity gameActivity = new GameActivity();
-    /** Per-session limits of the report channel, so one player cannot fill the sink. */
-    private final ReportSink.Quota reports;
     /** Latest state and open prompt per game (replayed when a connection joins the game). */
     private final ReplayCache replay = new ReplayCache();
     /**
@@ -118,6 +120,10 @@ public class ProxyClient implements MageClient, CommandContext {
     private final SimManager simManager;
     private volatile boolean service = false;
     private String accountKey = null;
+    private volatile int sessionPort = -1;
+    private volatile byte[] passwordHash = null;
+    private final byte[] passwordSalt = new byte[16];
+    private static final SecureRandom RANDOM = new SecureRandom();
     private volatile String activityUser = null;
 
     /**
@@ -140,14 +146,16 @@ public class ProxyClient implements MageClient, CommandContext {
     private volatile boolean connected = false;
     /**
      * Capabilities of the connected XMage server, probed at each successful login (connect and
-     * relink). Reset to the stock answer while a new login runs, so the dispatch gate rejects
+     * relink). Reset to the stock answer while a new login runs, so the C3 gate rejects
      * LLM-carrying requests until the server has proven the capability.
      */
     private volatile ServerCapabilities capabilities = ServerCapabilities.none();
+
+    private volatile boolean loggingIn = false;
     private final List<ClientCallback> handshakeBuffer = new java.util.LinkedList<>();
     private final ServerMessageMailbox serverMessages = new ServerMessageMailbox();
 
-    private ScheduledFuture<?> graceDisconnectTimer = null;
+    private volatile ScheduledFuture<?> graceDisconnectTimer = null;
     /**
      * The session is drafting or building its deck for a tournament (see {@link #nextDraftPhase}).
      * A page closed in this state gets the full grace period: a reload that outlasts the short one
@@ -165,8 +173,8 @@ public class ProxyClient implements MageClient, CommandContext {
             CallbackSequencer.GAP_TIMEOUT_MS);
 
     /**
-     * Normalizes the server host so the session key
-     * (Gateway.handleConnect) and the accountKey agree. See connect() for the details.
+     * Normaliza el host del servidor para que la clave de sesión
+     * (Gateway.handleConnect) y el accountKey coincidan. Ver detalle en connect().
      */
     static String normalizeHost(String host) {
         if ("localhost".equalsIgnoreCase(host)) {
@@ -200,6 +208,11 @@ public class ProxyClient implements MageClient, CommandContext {
         return System.getProperty("user.name") + ":" + System.getProperty("os.name") + ":mage-proxy";
     }
 
+    static String sessionKey(String host, int port, String username) {
+        String h = normalizeHost(host);
+        return h.length() + ":" + h + ":" + port + ":" + username.toLowerCase(Locale.ROOT);
+    }
+
     public ProxyClient(Config config, Gateway gateway) {
         this(config, gateway, DeploymentConfig.from(config));
     }
@@ -208,11 +221,11 @@ public class ProxyClient implements MageClient, CommandContext {
         this.config = config;
         this.gateway = gateway;
         this.deployment = deployment;
-        this.reports = new ReportSink.Quota(config);
         this.session = new SessionImpl(this);
         this.connections = new AuthorizedConnections(gateway, this::capabilities);
         this.lobby = new LobbyPublisher(connections::broadcastUnnumbered);
         this.simManager = new SimManager(config, this::broadcastError, gateway.simRoster());
+        RANDOM.nextBytes(passwordSalt);
         gateway.clientCreated();
         lobbyTimer.scheduleWithFixedDelay(this::publishLobby, 2, 2, TimeUnit.SECONDS);
         // keep the server session alive (the original client pings from its UI; we have no UI)
@@ -318,7 +331,12 @@ public class ProxyClient implements MageClient, CommandContext {
         AnonNameGuard.ActiveConnect active = activeConnect;
         activeConnect = null;
         AnonNameGuard.shared().release(active);
-        commandExecutor.shutdownNow();
+        List<Runnable> queued = commandExecutor.shutdownNow();
+        for (Runnable task : queued) {
+            if (task instanceof QueuedCommand) {
+                ((QueuedCommand) task).refuse();
+            }
+        }
         callbackExecutor.shutdownNow();
         lobbyTimer.shutdownNow();
         pingTimer.shutdownNow();
@@ -337,8 +355,19 @@ public class ProxyClient implements MageClient, CommandContext {
      * {@link #pingTimer} and its whole job is the server-side cleanup, so disposing here would
      * silently cancel it and leave the session alive on the server until it expires.
      */
-    public synchronized boolean isDisposable() {
-        return released || (!connected && !relinking && lastConnection == null && graceDisconnectTimer == null);
+    public boolean isDisposable() {
+        return released || (!connected && !relinking && !loggingIn && lastConnection == null && graceDisconnectTimer == null);
+    }
+
+    void disposeSoon() {
+        try {
+            pingTimer.execute(() -> {
+                if (isDisposable()) {
+                    dispose();
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+        }
     }
 
     /**
@@ -503,11 +532,11 @@ public class ProxyClient implements MageClient, CommandContext {
     }
 
     /** Seconds left on the grace timer, or -1 when none is running. */
-    synchronized long graceRemainingSecs() {
+    long graceRemainingSecs() {
         return graceDisconnectTimer == null ? -1 : graceDisconnectTimer.getDelay(TimeUnit.SECONDS);
     }
 
-    /** Broadcasts state only to connections that have authenticated their local session. */
+    /** Reenvía estado solo a conexiones que han autenticado su sesión local. */
     private void broadcastAuthorized(String json) {
         connections.broadcast(json, null);
     }
@@ -518,7 +547,7 @@ public class ProxyClient implements MageClient, CommandContext {
         // drop every UPDATE event of the new one otherwise
         highestMessageId = 0;
         // the previous login's capabilities describe a server session that is going away:
-        // until the new login proves them again, the dispatch gate answers the stock (no LLM) answer
+        // until the new login proves them again, the C3 gate answers the stock (no LLM) answer
         capabilities = ServerCapabilities.none();
         // events of the previous user's still-running games (re-sent by the server over the
         // same channel) must be dropped, not forwarded
@@ -530,6 +559,9 @@ public class ProxyClient implements MageClient, CommandContext {
         // BEFORE connectStart: the reconnect restore of the new session can arrive while
         // the login is still running and must survive it.
         sequencer.reset();
+        synchronized (handshakeBuffer) {
+            handshakeBuffer.clear();
+        }
         callbackExecutor.shutdownNow();
         callbackExecutor = Executors.newSingleThreadExecutor();
         connections.beginLogin();
@@ -589,10 +621,41 @@ public class ProxyClient implements MageClient, CommandContext {
 
     public void onClientMessage(WebSocket conn, String message) {
         try {
-            commandExecutor.execute(() -> handleCommand(conn, message));
+            commandExecutor.execute(new QueuedCommand(conn, message));
         } catch (java.util.concurrent.RejectedExecutionException ex) {
             // released between the gateway lookup and now: the client retries on a fresh one
             gateway.send(conn, ProxyProtocol.resultJson("", "", false, ProxyProtocol.ERR_FAILED, "session closed, retry"));
+        }
+    }
+
+    private final class QueuedCommand implements Runnable {
+        private final WebSocket conn;
+        private final String message;
+
+        QueuedCommand(WebSocket conn, String message) {
+            this.conn = conn;
+            this.message = message;
+        }
+
+        @Override
+        public void run() {
+            handleCommand(conn, message);
+        }
+
+        void refuse() {
+            String action = "";
+            String requestId = "";
+            try {
+                JsonObject cmd = JsonParser.parseString(message).getAsJsonObject();
+                if (cmd.has("action") && cmd.get("action").isJsonPrimitive()) {
+                    action = cmd.get("action").getAsString();
+                }
+                if (cmd.has("requestId") && cmd.get("requestId").isJsonPrimitive()) {
+                    requestId = cmd.get("requestId").getAsString();
+                }
+            } catch (RuntimeException ignored) {
+            }
+            gateway.send(conn, ProxyProtocol.resultJson(action, requestId, false, ProxyProtocol.ERR_FAILED, "session closed, retry"));
         }
     }
 
@@ -712,7 +775,7 @@ public class ProxyClient implements MageClient, CommandContext {
         int attempt = 0;
         relinkAttempts = 0;
         try {
-            while (!released && System.currentTimeMillis() < deadline) {
+            while (!released && lastConnection != null && System.currentTimeMillis() < deadline) {
                 attempt++;
                 relinkAttempts = attempt;
                 broadcastLink("retrying", attempt);
@@ -729,7 +792,7 @@ public class ProxyClient implements MageClient, CommandContext {
             Thread.currentThread().interrupt();
         }
         relinking = false;
-        if (!released) {
+        if (!released && lastConnection != null) {
             logger.warning("Could not restore the link to the XMage server");
             broadcastLink("failed", attempt);
             broadcastDisconnected();
@@ -818,7 +881,7 @@ public class ProxyClient implements MageClient, CommandContext {
         broadcastAuthorized(ev.toString());
     }
 
-    /** An ok:false reply carrying the server's real detail (and its classified errorCode). */
+    /** Respuesta ok:false con el detalle real del servidor (y su errorCode clasificado). */
     @Override
     public void sendFailure(WebSocket conn, String action, String requestId, long start) {
         String detail = serverMessages.await(start, 1600);
@@ -838,7 +901,7 @@ public class ProxyClient implements MageClient, CommandContext {
         return config.isSimEnabled();
     }
 
-    /** Non-fatal notice to the web (e.g. a SIM seat could not join). */
+    /** Aviso no fatal a la web (p.ej. un asiento SIM no pudo unirse). */
     private void broadcastError(String message) {
         JsonObject ev = new JsonObject();
         ev.addProperty("type", "error");
@@ -1022,7 +1085,7 @@ public class ProxyClient implements MageClient, CommandContext {
         }
     }
 
-    /** Replays the latest state and pending prompt of a game to a newly attached connection. */
+    /** Reenvía a una conexión recién adjuntada el último estado y prompt pendiente de esa partida. */
     @Override
     public void replayGameState(WebSocket conn, UUID gameId) {
         for (String json : replay.replay(gameId)) {
@@ -1048,7 +1111,7 @@ public class ProxyClient implements MageClient, CommandContext {
         JsonObject cmd;
         try {
             cmd = JsonParser.parseString(message).getAsJsonObject();
-        } catch (JsonSyntaxException ex) {
+        } catch (RuntimeException ex) {
             gateway.send(conn, ProxyProtocol.resultJson("", requestId, false, ProxyProtocol.ERR_BAD_JSON, "Bad JSON: " + ex.getMessage()));
             return;
         }
@@ -1058,12 +1121,16 @@ public class ProxyClient implements MageClient, CommandContext {
                 requestId = rid.getAsString();
             }
         }
+        if (cmd.has("action") && !cmd.get("action").isJsonPrimitive()) {
+            gateway.send(conn, ProxyProtocol.resultJson("", requestId, false, ProxyProtocol.ERR_BAD_JSON, "Bad JSON: action must be a string"));
+            return;
+        }
         action = cmd.has("action") ? cmd.get("action").getAsString() : "";
         if (cmd.has("args") && cmd.get("args").isJsonObject()) {
             args = cmd.get("args").getAsJsonObject();
         }
 
-        // per-connection auth: connect/ping are public; everything else needs an authorized session
+        // auth por conexión: connect/ping son públicos; el resto exige sesión autorizada
         boolean isPublic = "connect".equals(action) || "ping".equals(action);
         if (!isPublic && !connections.contains(conn)) {
             gateway.send(conn, ProxyProtocol.resultJson(action, requestId, false, ProxyProtocol.ERR_NOT_AUTHORIZED, "not connected: send connect first"));
@@ -1075,7 +1142,7 @@ public class ProxyClient implements MageClient, CommandContext {
             trackGameCommand(action, args);
         }
 
-        // a gameId is required for every game action
+        // gameId obligatorio para todas las acciones de partida
         if (requiresGameId(action) && JsonArgs.uuid(args, "gameId", null) == null) {
             gateway.send(conn, ProxyProtocol.resultJson(action, requestId, false, ProxyProtocol.ERR_GAME_ID_REQUIRED, "gameId is required"));
             return;
@@ -1163,9 +1230,9 @@ public class ProxyClient implements MageClient, CommandContext {
             String raw = ex.getMessage() != null ? ex.getMessage() : ex.toString();
             String detail = ErrorClassifier.stripServerErrorPrefix(raw);
             if (detail != null && detail.startsWith("Command failed: ")) detail = detail.substring("Command failed: ".length());
-            // if the exception already carries "Card not found - ...", do not prefix it again — that would bury the pattern
+            // si la excepción ya trae "Card not found - ...", no prefijar para no enterrar el pattern
             String payload = detail != null && !detail.isEmpty() ? detail : raw;
-            // for cover errors, also try to catch the callback the server has already queued
+            // para errores de cubierta, intentar pescar también el callback que el servidor ya encoló
             String polled = serverMessages.await(System.currentTimeMillis() - 2000, 900);
             if (polled != null && polled.length() > payload.length()) payload = polled;
             String code = ErrorClassifier.classifyErrorCode(payload);
@@ -1200,7 +1267,8 @@ public class ProxyClient implements MageClient, CommandContext {
         String payload = args.toString();
         String ip = gateway.ipOf(conn);
 
-        ReportSink.Result result = ReportSink.store(config, reports, System.currentTimeMillis(),
+        ReportSink.Quota quota = gateway.reportQuotas().of(accountKey != null ? accountKey : "ip:" + ip);
+        ReportSink.Result result = ReportSink.store(config, quota, System.currentTimeMillis(),
                 activityUser, ip, kind, text, fingerprint, payload);
 
         StringBuilder detail = new StringBuilder();
@@ -1301,12 +1369,22 @@ public class ProxyClient implements MageClient, CommandContext {
 
     private synchronized void connect(WebSocket conn, String requestId, String host, int port, String username, String password,
                                       String flagName, int avatarId, String resumeStreamId, long resumeSeq, String browserId) {
+        loggingIn = true;
+        try {
+            connectSession(conn, requestId, host, port, username, password, flagName, avatarId, resumeStreamId, resumeSeq, browserId);
+        } finally {
+            loggingIn = false;
+        }
+    }
+
+    private void connectSession(WebSocket conn, String requestId, String host, int port, String username, String password,
+                                String flagName, int avatarId, String resumeStreamId, long resumeSeq, String browserId) {
         // mage.remote.Connection.getURI() replaces "localhost" with the first non-loopback
         // IP it finds while enumerating interfaces (Connection.getLocalAddress). With
         // bridge/tunnel interfaces of active VMs (e.g. 192.168.97.0) that builds an
         // unreachable bisocket locator and the login dies in "client lease". The literal
         // 127.0.0.1 is used as-is and is always correct on the proxy host.
-        // (The same normalization runs in Gateway.handleConnect so the host|username key
+        // (The same normalization runs in Gateway.handleConnect so the session key
         // matches the accountKey registered here.)
         host = normalizeHost(host);
         cancelGraceTimer();
@@ -1315,6 +1393,12 @@ public class ProxyClient implements MageClient, CommandContext {
         // server session and start a reconnect loop (test mode kicks duplicate users on the
         // same host), leaving the WebSocket registry empty and broadcasts at 0 connections.
         if ((connected || relinking) && isSameSession(host, port, username)) {
+            if (!sameAccountPassword(password)) {
+                logger.info("connect: refused a second window of " + username + " at " + host + ":" + port + " with another password");
+                Activity.login(username, gateway.ipOf(conn), host, port, false, "wrong password", false);
+                gateway.send(conn, ProxyProtocol.resultJson("connect", requestId, false, ProxyProtocol.ERR_PASSWORD, "wrong password"));
+                return;
+            }
             logger.info("connect: already connected as " + username + " at " + host + ":" + port + " — no session restart");
             attach(conn, requestId, resumeStreamId, resumeSeq);
             return;
@@ -1333,6 +1417,7 @@ public class ProxyClient implements MageClient, CommandContext {
             connections.deauthorize(null);
             stopSession(false);
             connected = false;
+            lastConnection = null;
             try {
                 Thread.sleep(500);
             } catch (InterruptedException ignored) {
@@ -1352,8 +1437,8 @@ public class ProxyClient implements MageClient, CommandContext {
         UserData userData = UserData.getDefaultUserDataView();
         userData.setFlagName(cleanFlag);
         userData.setAvatarId(avatar);
-        // Matches the desktop client (PreferencesDialog KEY_GAME_ALLOW_REQUEST_SHOW_HAND_CARDS = "true"):
-        // without this the server rejects every REQUEST_PERMISSION_TO_SEE_HAND_CARDS outright.
+        // Paridad con el desktop (PreferencesDialog KEY_GAME_ALLOW_REQUEST_SHOW_HAND_CARDS = "true"):
+        // sin esto el servidor rechaza de oficio cualquier REQUEST_PERMISSION_TO_SEE_HAND_CARDS.
         userData.setAllowRequestShowHandCards(true);
         connection.setUserData(userData);
         connection.setProxyType(Connection.ProxyType.NONE);
@@ -1383,6 +1468,10 @@ public class ProxyClient implements MageClient, CommandContext {
         } finally {
             expectDisconnect = false;
         }
+        if (ok) {
+            sessionPort = port;
+            passwordHash = passwordDigest(password);
+        }
         connected = ok;
         logger.info("connectStart=" + ok + " lastError='" + session.getLastError() + "'");
         if (ok) {
@@ -1391,7 +1480,7 @@ public class ProxyClient implements MageClient, CommandContext {
             lobbyTimer.shutdownNow();
             lobbyTimer = Executors.newSingleThreadScheduledExecutor();
             lobbyTimer.scheduleWithFixedDelay(this::publishLobby, 0, 2, TimeUnit.SECONDS);
-            accountKey = host + "|" + username;
+            accountKey = sessionKey(host, port, username);
             if (!service) {
                 gateway.registerSession(accountKey, this);
             }
@@ -1401,7 +1490,7 @@ public class ProxyClient implements MageClient, CommandContext {
             activityUser = username;
             lastConnection = connection;
             rememberLiveSession(host, username);
-            // Probe once per successful login, before the connect result goes out — the
+            // C1: probe once per successful login, before the connect result goes out — the
             // ServerState was fetched during the handshake, so this never blocks. The login
             // and every attach then ship it as data.capabilities.
             capabilities = ServerCapabilities.probe(session);
@@ -1410,7 +1499,7 @@ public class ProxyClient implements MageClient, CommandContext {
             lastLoginWasRelink = false;
             Activity.login(username, gateway.ipOf(conn), host, port, true, null, false);
             connections.finishLogin(conn, ProxyProtocol.resultJson("connect", requestId, true, null, connections.connectData(false, false)));
-            simManager.setOwner(accountKey);
+            simManager.setOwner(host + "|" + username);
             if (!service) {
                 simManager.restoreSims();
             }
@@ -1425,7 +1514,7 @@ public class ProxyClient implements MageClient, CommandContext {
                 // stop holding five non-daemon threads and their timers for a client that can
                 // never reach a session. A retry arrives on a new WebSocket, so this client
                 // has no further use (onClientMessage answers anything else with "retry").
-                gateway.unregisterSession(host + "|" + username, this);
+                gateway.unregisterSession(sessionKey(host, port, username), this);
                 dispose();
             }
         }
@@ -1480,9 +1569,30 @@ public class ProxyClient implements MageClient, CommandContext {
         try {
             return session.getUserName() != null
                     && session.getUserName().equalsIgnoreCase(username)
-                    && session.getServerHost().equalsIgnoreCase(host);
+                    && session.getServerHost().equalsIgnoreCase(host)
+                    && sessionPort == port;
         } catch (Exception ex) {
             return false;
+        }
+    }
+
+    boolean hasPassword() {
+        return passwordHash != null;
+    }
+
+    boolean sameAccountPassword(String password) {
+        byte[] expected = passwordHash;
+        return expected != null && MessageDigest.isEqual(expected, passwordDigest(password));
+    }
+
+    private byte[] passwordDigest(String password) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update(passwordSalt);
+            digest.update(password.getBytes(StandardCharsets.UTF_8));
+            return digest.digest();
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
         }
     }
 

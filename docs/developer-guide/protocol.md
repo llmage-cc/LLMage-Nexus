@@ -194,7 +194,7 @@ Compatibility inside one release is additive. New view fields appear in the sche
 The `capabilities` object on a successful connect tells the client what the connected server can actually do:
 
 ```json
-{"llm": true, "p1": false, "replayScrubber": true, "replaySidecar": true,
+{"llm": true, "p1": false, "replayScrubber": true,
  "serverVersion": "1.4.62-V1", "playerTypes": ["HUMAN", "COMPUTER_LLM"]}
 ```
 

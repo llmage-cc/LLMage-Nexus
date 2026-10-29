@@ -142,10 +142,12 @@ class ProxyClientFailedLoginTest {
     @Test
     void aFailedLoginFreesTheAccountKeyWithoutHoldingTheClient() throws Exception {
         ProxyClient pc = failingClient();
+        String key = ProxyClient.sessionKey("127.0.0.1", 1, "too-long-username");
+        gateway.registerSession(key, pc);
         awaitConnectResult(sendConnect(pc, "too-long-username"));
 
         assertTrue(pc.isDisposable(), "closing its WebSocket has nothing left to wait for");
-        assertTrue(gateway.findSession("127.0.0.1|too-long-username") == null,
+        assertTrue(gateway.findSession(key) == null,
                 "the account slot is free again, so a retry gets its own client");
     }
 

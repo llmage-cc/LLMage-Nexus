@@ -156,7 +156,7 @@ class ProxyClientLoginDetailTest {
         set(pc, "session", new UserNameTooLongSession(pc));
         client = pc;
 
-        com.google.gson.JsonObject result = awaitConnectResult(gateway, sendConnect(pc, "wave1021name15"));
+        com.google.gson.JsonObject result = awaitConnectResult(gateway, sendConnect(pc, "loginprobe12345"));
 
         assertEquals(false, result.get("ok").getAsBoolean(), "the login was refused");
         assertEquals(ProxyProtocol.ERR_SERVER_MESSAGE, result.get("errorCode").getAsString(),

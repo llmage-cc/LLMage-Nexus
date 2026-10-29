@@ -63,7 +63,7 @@ import type { GameView, LLMConversationView } from '../src/net/types'
 import type { LlmPromptFrame } from '../src/net/types.generated'
 import { FAKE_MODE } from './dual'
 import { getFakePort, setFakePort } from './support/fake-port'
-import { dismissSetupWizard, installCapture, login, type CaptureBuffers } from './support/start-game'
+import { dismissSetupWizard, installCapture, login, openCreateDialog, type CaptureBuffers } from './support/start-game'
 import { parseSent, sentOf } from './support/frames'
 import { installProxyConfigStub } from './support/proxy-config'
 
@@ -286,7 +286,7 @@ async function seedClientKey(
   apiKey: string,
   providerId?: string,
 ): Promise<string> {
-  await page.getByRole('button', { name: /Nueva/i }).first().click()
+  await openCreateDialog(page)
   await expect(page.getByRole('heading', { name: /Nueva mesa|Crear Mesa/i })).toBeVisible()
   // Seats step → an LLM seat carrying a client-key apiKey.
   await page.locator('button.wizard-step', { hasText: /Multijugador/i }).click()
@@ -320,7 +320,7 @@ async function seedClientKey(
  * prompt the server sends for that seat.
  */
 async function createLlmVsLlmTable(page: import('@playwright/test').Page): Promise<void> {
-  await page.getByRole('button', { name: /Nueva/i }).first().click()
+  await openCreateDialog(page)
   await expect(page.getByRole('heading', { name: /Nueva mesa|Crear Mesa/i })).toBeVisible()
   await page.locator('button.wizard-step', { hasText: /Multijugador/i }).click()
   const chip = page.getByTestId('llm-vs-llm-preset')

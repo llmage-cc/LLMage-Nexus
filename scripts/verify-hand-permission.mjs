@@ -68,8 +68,9 @@ function makeConn(tag) {
     }
     if (process.env.HP_DEBUG && m.method) {
       const gv = m.data?.gameView ?? m.data ?? {}
+      const text = m.message ?? m.data?.message
       const extra = gv.watchedHands ? ` watched=${JSON.stringify(gv.watchedHands).slice(0, 300)}` : ''
-      console.log(`  [${tag}] ${m.method}${m.message ? ` :: ${String(m.message).slice(0, 80)}` : ''}${extra}`)
+      console.log(`  [${tag}] ${m.method}${text ? ` :: ${String(text).slice(0, 80)}` : ''}${extra}`)
     }
     if (m.type === 'result') {
       const list = pending.get(m.action) ?? []
@@ -97,10 +98,29 @@ function makeConn(tag) {
   }
   const waitEvent = (pred, label, ms = 30000) => {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`timeout esperando ${label}`)), ms)
+      const timer = setTimeout(() => {
+        const i = waiters.indexOf(waiter)
+        if (i >= 0) waiters.splice(i, 1)
+        reject(new Error(`timeout esperando ${label}`))
+      }, ms)
       const waiter = (ev) => {
         if (pred(ev)) {
           clearTimeout(timer)
+          resolve(ev)
+          return true
+        }
+        return false
+      }
+      waiters.push(waiter)
+    })
+  }
+  // Like waitEvent but with no clock of its own: the caller owns the deadline, so an
+  // event that arrives before the request is issued (or between retries) is captured
+  // instead of being lost to a timer that started too early.
+  const expectEvent = (pred) => {
+    return new Promise((resolve) => {
+      const waiter = (ev) => {
+        if (pred(ev)) {
           resolve(ev)
           return true
         }
@@ -115,7 +135,10 @@ function makeConn(tag) {
   const autoPlay = (myPlayerId, gameId) => {
     waiters.push((ev) => {
       try {
-        if (ev.method === 'GAME_ASK' && /mulligan/i.test(ev.message ?? '')) {
+        // The prompt text travels in data.message (GameClientMessage), not ev.message:
+        // with the old check no mulligan was ever answered and the game sat at turn 1.
+        const question = ev.message ?? ev.data?.message ?? ''
+        if (ev.method === 'GAME_ASK' && /mulligan/i.test(question)) {
           void send('sendPlayerBoolean', { gameId, value: false })
           return false
         }
@@ -123,15 +146,15 @@ function makeConn(tag) {
           void send('sendPlayerBoolean', { gameId, value: false })
           return false
         }
-        if (ev.method === 'GAME_TARGET' && /starting player/i.test(ev.message ?? '')) {
-          void send('sendPlayerUUID', { gameId, value: myPlayerId })
+        if (ev.method === 'GAME_TARGET' && /starting player/i.test(question)) {
+          if (myPlayerId) void send('sendPlayerUUID', { gameId, value: myPlayerId })
           return false
         }
       } catch { /* noop */ }
       return false
     })
   }
-  return { ws, send, waitEvent, opened, autoPlay, autoStart }
+  return { ws, send, waitEvent, expectEvent, opened, autoPlay, autoStart }
 
   // The engine's starting-player GAME_TARGET arrives BEFORE GAME_INIT, so autoPlay (which
   // needs myPlayerId from the init view) is too late to answer it. Register this before
@@ -202,15 +225,45 @@ async function main() {
     ])
     if (!check('joinTable IA', !!res.ok, res.error ?? '')) return
 
-    const initP = A.waitEvent((m) => m.method === 'GAME_INIT', 'GAME_INIT de A', 30000)
+    // START_GAME arrives as soon as the server creates the match and carries the gameId;
+    // the human GAME_INIT only arrives once its GameSessionPlayer joins, and without
+    // joinGame that happens 10 s later via the "forced join". Waiting for GAME_INIT
+    // before joining made the whole script (and B's watch) depend on that forced start.
+    // The order the sibling scripts use is: START_GAME -> joinGame -> GAME_INIT.
+    const startP = A.expectEvent((m) => m.method === 'START_GAME')
+    const initP = A.expectEvent((m) => m.method === 'GAME_INIT')
     A.autoStart()
     res = await Promise.race([A.send('startMatch', { tableId }), timeout(20000, 'startMatch')])
     if (!check('startMatch', !!res.ok, res.error ?? '')) return
 
+    try {
+      const startEv = await Promise.race([startP, timeout(20000, 'START_GAME de A')])
+      gameId = startEv.objectId ?? null
+    } catch (e) {
+      check('START_GAME de A', false, e.message)
+      return
+    }
+    if (!gameId) {
+      check('START_GAME de A', false, 'sin gameId')
+      return
+    }
+    // Mulligan/GAME_SELECT can arrive as soon as joinGame starts the match, before we
+    // have myPlayerId from GAME_INIT: autoPlay is registered BEFORE joining (myPlayerId
+    // is only needed for the starting player, which skipStartingPlayerChoice disables).
+    A.autoPlay(null, gameId)
+    res = await Promise.race([A.send('joinGame', { gameId }), timeout(15000, 'joinGame de A')])
+    if (!res.ok) {
+      check('joinGame de A', false, res.error ?? '')
+      return
+    }
+
     let initEv = null
     try {
+      const startEv = await Promise.race([startP, timeout(30000, 'START_GAME de A')])
+      const startGameId = startEv.objectId ?? null
+      res = await Promise.race([A.send('joinGame', { gameId: startGameId }), timeout(15000, 'joinGame de A')])
+      check('joinGame de A tras START_GAME', !!res.ok, res.error ?? '')
       initEv = await Promise.race([initP, timeout(30000, 'GAME_INIT de A')])
-      gameId = initEv.objectId ?? null
     } catch (e) {
       check('GAME_INIT de A', false, e.message)
       return
@@ -218,18 +271,47 @@ async function main() {
     const gvA = gameViewOf(initEv)
     const meA = (gvA.players ?? []).find((p) => p.name === USER_A) ?? {}
     const myPlayerId = meA.playerId ?? meA.id ?? null
-    if (!check('GAME_INIT con jugador propio', !!gameId && !!myPlayerId, gameId ? `gameId=${String(gameId).slice(0, 8)}…` : '')) return
-    A.autoPlay(myPlayerId, gameId)
+    if (!check('GAME_INIT con jugador propio', !!myPlayerId, `gameId=${String(gameId).slice(0, 8)}…`)) return
 
-    // B observa la partida en curso.
-    const bInitP = B.waitEvent((m) => m.method === 'GAME_INIT', 'GAME_INIT de B', 30000)
+    // B observes the running game. A watcher event is a single delivery attempt: if the
+    // server callback is lost, the spectator never receives GAME_INIT. `watchGame` refuses
+    // a second watch for the same user ("can't watch a game you already watch"), so the
+    // state retry is a full stopWatching -> watchTable -> watchGame cycle. The predicate
+    // stays installed for the whole budget, and the budget starts when the watch is
+    // requested, not at watchTable: the old single timer could be consumed by WATCHGAME
+    // itself and expire before GAME_INIT had its window.
+    const refreshTableWatch = async () => {
+      try { await Promise.race([B.send('watchTable', { tableId }), timeout(15000, 're-watchTable de B')]) } catch { /* noop */ }
+    }
+    const refreshGameWatch = async () => {
+      try { await Promise.race([B.send('stopWatching', { gameId }), timeout(5000, 'stopWatching de B')]) } catch { /* noop */ }
+      await refreshTableWatch()
+      try { await Promise.race([B.send('watchGame', { gameId }), timeout(15000, 're-watchGame de B')]) } catch { /* noop */ }
+    }
+    const waitWithRewatch = async (evP, label, { ms = 30000, retryMs = 5000, retry = refreshGameWatch } = {}) => {
+      const deadline = Date.now() + ms
+      let attempts = 0
+      for (;;) {
+        const remaining = deadline - Date.now()
+        if (remaining <= 0) throw new Error(`timeout esperando ${label} (${ms}ms, ${attempts} re-observaciones)`)
+        const hit = await Promise.race([
+          evP.then((ev) => ({ ev })),
+          new Promise((resolve) => setTimeout(() => resolve(null), Math.min(retryMs, remaining))),
+        ])
+        if (hit) return hit.ev
+        attempts++
+        console.log(`  nota: ${label} no llegó en ${retryMs / 1000}s; re-observando (intento ${attempts})…`)
+        await retry()
+      }
+    }
+
+    const bInitP = B.expectEvent((m) => m.method === 'GAME_INIT')
     res = await Promise.race([B.send('watchTable', { tableId }), timeout(15000, 'watchTable de B')])
     if (!check('watchTable (B espectador)', !!res.ok, res.error ?? '')) return
     try {
-      const wgev = await Promise.race([
-        B.waitEvent((m) => m.method === 'WATCHGAME', 'WATCHGAME de B', 30000),
-        timeout(30000, 'WATCHGAME de B'),
-      ])
+      const wgev = await waitWithRewatch(B.expectEvent((m) => m.method === 'WATCHGAME'), 'WATCHGAME de B', {
+        retry: refreshTableWatch,
+      })
       gameId = wgev.objectId ?? gameId
     } catch (e) {
       check('WATCHGAME de B', false, e.message)
@@ -238,7 +320,7 @@ async function main() {
     res = await Promise.race([B.send('watchGame', { gameId }), timeout(15000, 'watchGame de B')])
     if (!check('watchGame de B', !!res.ok, res.error ?? '')) return
     try {
-      await Promise.race([bInitP, timeout(30000, 'GAME_INIT de B')])
+      await waitWithRewatch(bInitP, 'GAME_INIT de B')
       check('GAME_INIT de B (observando)', true)
     } catch (e) {
       check('GAME_INIT de B (observando)', false, e.message)
@@ -254,7 +336,7 @@ async function main() {
       const wh = gv.watchedHands ?? {}
       return Object.values(wh).some((hand) => hand && Object.keys(hand).length > 0)
     }
-    const freshP = B.waitEvent(watchedPred, 'vista con watchedHands en B', 45000)
+    const freshP = B.expectEvent(watchedPred)
     // B pide ver la mano de A -> A debe recibir el diálogo con Accept + relatedUserId.
     const dialogP = A.waitEvent(
       (m) => m.method === 'USER_REQUEST_DIALOG' && JSON.stringify(m.data ?? {}).includes('ADD_PERMISSION_TO_SEE_HAND_CARDS'),
@@ -290,28 +372,32 @@ async function main() {
       const cards = Object.values(wh).reduce((n, hand) => n + Object.keys(hand ?? {}).length, 0)
       return { cards, keys: Object.keys(wh).join(',') || '?' }
     }
+    // The server emits the watchedHands view from informOthers, when the game waits on
+    // another player. If the game is waiting on the AI after the grant, B receives nothing
+    // until A's next prompt; an A pass (what autoPlay already does for GAME_SELECT/GAME_ASK)
+    // forces that report without changing the game state.
+    const waitFresh = async (p, ms, label) => {
+      const nudge = setInterval(() => {
+        void Promise.race([A.send('sendPlayerBoolean', { gameId, value: false }), timeout(5000, 'nudge de A')]).catch(() => {})
+      }, 2000)
+      try {
+        return await Promise.race([p, timeout(ms, label)])
+      } finally {
+        clearInterval(nudge)
+      }
+    }
     try {
-      const fresh = await Promise.race([freshP, timeout(45000, 'vista con watchedHands en B')])
+      const fresh = await waitFresh(freshP, 20000, 'vista con watchedHands en B')
       const { cards, keys } = watchedDesc(fresh)
       check('watchedHands con cartas en B (en vivo)', cards > 0, `${cards} cartas en: ${keys}`)
     } catch {
       // Fallback determinista: re-observar genera un GAME_INIT bajo demanda
       // con las vistas ya concedidas (no depende del flujo de la partida).
       console.log('  nota: sin updates en vivo, re-observando…')
+      const reP = B.expectEvent(watchedPred)
+      await refreshGameWatch()
       try {
-        await Promise.race([B.send('stopWatching', { gameId }), timeout(15000, 'stopWatching de B')])
-      } catch { /* noop */ }
-      const reP = B.waitEvent(watchedPred, 'GAME_INIT con watchedHands en B', 60000)
-      await Promise.race([B.send('watchTable', { tableId }), timeout(15000, 're-watchTable de B')])
-      try {
-        await Promise.race([
-          B.waitEvent((m) => m.method === 'WATCHGAME', 're-WATCHGAME de B', 30000),
-          timeout(30000, 're-WATCHGAME de B'),
-        ])
-      } catch { /* puede reutilizar el watch previo */ }
-      await Promise.race([B.send('watchGame', { gameId }), timeout(15000, 're-watchGame de B')])
-      try {
-        const fresh = await Promise.race([reP, timeout(60000, 'GAME_INIT con watchedHands en B')])
+        const fresh = await waitWithRewatch(reP, 'GAME_INIT con watchedHands en B', { ms: 30000, retryMs: 8000 })
         const { cards, keys } = watchedDesc(fresh)
         check('watchedHands con cartas en B (re-watch)', cards > 0, `${cards} cartas en: ${keys}`)
       } catch (e) {

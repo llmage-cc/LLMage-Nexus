@@ -100,7 +100,7 @@ describe('GameDrawer', () => {
     expect(noLlm.queryByTestId('drawer-tab-llm')).toBeNull()
     noLlm.unmount()
 
-    const caps = { llm: true, p1: false, replayScrubber: true, replaySidecar: true, serverVersion: 'x', playerTypes: [] }
+    const caps = { llm: true, p1: false, replayScrubber: true, serverVersion: 'x', playerTypes: [] }
     act(() => setState({ capabilities: caps, game: null, replay: null }))
     const noPlayers = render(<Harness />)
     expect(noPlayers.queryByTestId('drawer-tab-llm')).toBeNull()
@@ -120,7 +120,7 @@ describe('GameDrawer', () => {
   })
 
   it('el conmutador LLM abre su panel', () => {
-    const caps = { llm: true, p1: false, replayScrubber: true, replaySidecar: true, serverVersion: 'x', playerTypes: [] }
+    const caps = { llm: true, p1: false, replayScrubber: true, serverVersion: 'x', playerTypes: [] }
     const gv = makeGameView({
       players: [makePlayer({ playerId: 'me', name: 'Me', controlled: true })],
       myPlayerId: 'me',

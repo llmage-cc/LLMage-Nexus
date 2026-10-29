@@ -322,6 +322,9 @@ export const CONSTRUCTED_TOURNAMENT_TYPES = [
 
 export const DEFAULT_DRAFT_TOURNAMENT_TYPE = 'Booster Draft Elimination'
 
+export const DEFAULT_ATTACK_OPTION = 'MULTIPLE'
+export const DEFAULT_RANGE = 'ALL'
+
 export function tournamentTypeNameOf(t: unknown): string {
   if (typeof t === 'string') return t
   if (t && typeof t === 'object' && 'name' in t && typeof (t as { name: unknown }).name === 'string') {
@@ -506,6 +509,44 @@ export function recommendedFreeMulligans(gameType: string, numPlayers: number): 
   if (n.includes('free for all')) return 1
   if ((n.includes('commander') || n.includes('oathbreaker')) && numPlayers > 2) return 1
   return 0
+}
+
+const FORMAT_START_LIFE: Record<string, number> = {
+  'Two Player Duel': 20,
+  'Free For All': 20,
+  'Commander Two Player Duel': 40,
+  'Commander Free For All': 40,
+  'Tiny Leaders Two Player Duel': 25,
+  'Canadian Highlander Two Player Duel': 20,
+  'Penny Dreadful Commander Free For All': 40,
+  'Freeform Commander Two Player Duel': 40,
+  'Freeform Commander Free For All': 40,
+  'Freeform Unlimited Commander': 40,
+  'Oathbreaker Two Player Duel': 20,
+  'Oathbreaker Free For All': 20,
+  'Brawl Two Player Duel': 25,
+  'Brawl Free For All': 30,
+  'Momir Basic Two Player Duel': 24,
+  'Momir Basic Free For All': 24,
+  'Custom Pillar of the Paruns Two Player Duel': 25,
+}
+
+const DECK_TYPE_START_LIFE: Record<string, Record<string, number>> = {
+  'Commander Two Player Duel': {
+    'Variant Magic - Duel Commander': 20,
+    'Variant Magic - MTGO 1v1 Commander': 30,
+    'Variant Magic - Centurion Commander': 25,
+  },
+  'Commander Free For All': {
+    'Variant Magic - Duel Commander': 30,
+  },
+  'Penny Dreadful Commander Free For All': {
+    'Variant Magic - Duel Penny Dreadful Commander': 30,
+  },
+}
+
+export function formatStartLife(gameType: string, deckType: string): number | null {
+  return DECK_TYPE_START_LIFE[gameType]?.[deckType] ?? FORMAT_START_LIFE[gameType] ?? null
 }
 
 export function getEffectiveMaxPlayers(gameType: string, gameTypes: GameTypeInfo[], isDraft: boolean): number {

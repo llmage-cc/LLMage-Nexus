@@ -104,6 +104,27 @@ describe('SeatsTab — COMPUTER_P1 seat option + training-deck picker', () => {
     expect(setSeatType).toHaveBeenCalledWith(0, P1_SEAT)
   })
 
+  it('states the create/join-only P1 limit where the seat type is offered, and only there', () => {
+    // The policy runtime is not provisioned, so the seat joins and never plays.
+    const { unmount } = render(<SeatsTab form={stubForm({
+      humanSeat: false,
+      p1Enabled: false,
+      playerTypes: ['COMPUTER_MAD'],
+    })} />)
+    expect(screen.queryByTestId('p1-runtime-note-0')).toBeNull()
+    unmount()
+
+    render(<SeatsTab form={stubForm({
+      humanSeat: false,
+      p1Enabled: true,
+      playerTypes: ['COMPUTER_MAD', P1_SEAT],
+    })} />)
+    const note = screen.getByTestId('p1-runtime-note-0')
+    expect(note.textContent).toMatch(/solo crear\/unirse|create\/join-only/i)
+    // the note is a statement, not a control: no provisioning action is offered
+    expect(within(note).queryByRole('button')).toBeNull()
+  })
+
   it('shows the picker (not the saved-deck carousel) for a COMPUTER_P1 seat', () => {
     const { container } = render(<SeatsTab form={stubForm({
       humanSeat: false,

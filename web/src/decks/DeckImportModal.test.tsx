@@ -1,6 +1,9 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 import { DeckImportModal } from './DeckImportModal'
+import { captureUnhandledRejections, settle } from '../utils/unhandledRejections'
+
+const DECK_TEXT = 'Deck\n4 Lightning Bolt\n20 Mountain'
 
 describe('DeckImportModal', () => {
   afterEach(() => {
@@ -32,6 +35,18 @@ describe('DeckImportModal', () => {
 
     expect(screen.getByText(/Reconocidas:/)).toBeDefined()
     expect(screen.getByText(/24/)).toBeDefined() // 4 + 20
+  })
+
+  it('DCK-2: picking a deck file imports it and clears the picker so the same file can be picked again', async () => {
+    const rejections = captureUnhandledRejections()
+    render(<DeckImportModal deckName="Burn" onImport={vi.fn()} onClose={vi.fn()} />)
+    const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!
+    const file = Object.assign(new File([DECK_TEXT], 'burn.dck', { type: 'text/plain' }), { text: async () => DECK_TEXT })
+    fireEvent.change(picker, { target: { files: [file] } })
+    await waitFor(() => expect(document.querySelector('textarea')!.value).toContain('Lightning Bolt'))
+    await waitFor(() => expect(picker.value).toBe(''))
+    await settle()
+    expect(rejections).toEqual([])
   })
 
   it('supports toggling between add and replace mode', () => {    const onImport = vi.fn()
@@ -67,6 +82,21 @@ describe('DeckImportModal', () => {
       mode: 'replace',
     })
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('DCK-7: the piles of an imported .dck reach the import result', () => {
+    const onImport = vi.fn()
+    render(<DeckImportModal deckName="Burn" onImport={onImport} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByText(/Reemplazar mazo completo/))
+    fireEvent.change(screen.getByPlaceholderText(/Importar mazo|Import deck/i), {
+      target: {
+        value: '4 [M10:146] Lightning Bolt\nLAYOUT MAIN:(1,1)(NONE,false,50)|([M10:146],[M10:146],[M10:146],[M10:146])\n',
+      },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Reemplazar mazo completo \(\d+ Total Cartas\)/i }))
+    expect(onImport).toHaveBeenCalledWith(expect.objectContaining({
+      stackPiles: expect.objectContaining({ assign: { 'M10:146:Lightning Bolt': { p1: 4 } } }),
+    }))
   })
 
   it('pastes deck text from the clipboard (U7-5)', async () => {

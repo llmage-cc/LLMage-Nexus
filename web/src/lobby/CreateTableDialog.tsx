@@ -52,7 +52,7 @@ function CreateTableDialogBody({ onClose, onEditDeck, kind = 'match', onReset }:
   }
 
   /**
-   * Cancel discards the unsubmitted form state (parity 2026-10-10 gap 2): the
+   * Cancel discards the unsubmitted form state: the
    * persisted draft — including an explored Tournament preset — must not
    * survive a Cancel and preselect the preset on reopen. The discard lives in
    * the hook (`form.cancel`), which owns the draft persistence effect; every

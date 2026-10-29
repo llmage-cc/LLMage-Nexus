@@ -12,7 +12,6 @@ The left side of the bar shows the server address and the number of players in t
 
 | Control | What it does |
 |---|---|
-| **New Table** | Opens the create-table wizard. |
 | **My active table** | Appears only while a table holds a seat for you. With one table it opens the waiting room, or the board if the match is already running; with several it takes you to the table list. A count appears when you hold more than one. |
 | **Tables** | Shows the table list. The label carries the number of tables in the room. |
 | **Decks** | Opens your deck gallery and the deck builder. |
@@ -26,7 +25,9 @@ Latency badges appear only when that player's client has reported a measurement,
 
 ## The table list
 
-Each table is one card. The card carries the information you need to decide whether to join, without opening it.
+The list is grouped under three headings — **Waiting for players** (waiting and ready to start), **In progress** (dueling, sideboarding, drafting, constructing) and **Finished**, which starts folded. In the last two groups a table is drawn as one aligned row instead of a card, so the columns line up down the list.
+
+A waiting table is one card. The card carries the information you need to decide whether to join, without opening it.
 
 | Element | What it tells you |
 |---|---|
@@ -34,7 +35,7 @@ Each table is one card. The card carries the information you need to decide whet
 | **Match** or **Tournament** | Whether the table is a single match or a tournament. |
 | **Private** | The table requires a password. |
 | State chip | What the table is doing right now. |
-| Game type and format chips | For example `Two Player Duel` and `Modern`. Long server format names are shortened on the card and spelled out in a tooltip. |
+| Game type and format chips | For example `Two Player Duel` and `Modern`. Long server format names are shortened on the card and spelled out in a tooltip. The format chip is coloured by family — Commander, Standard, Pioneer, Modern, Eternal, Pauper, Limited, casual. |
 | Seats | Filled seats out of the total, for example `1/2`. |
 | Skill stars | The skill level the host expects: one star for Beginner, two for Casual, three for Competitive. |
 | **Rated** or **Unrated** | Whether the match counts for ELO. |
@@ -55,9 +56,11 @@ The state chip uses these values:
 | **Drafting**, **Constructing** | Tournament phases before the first round. |
 | **Finished** | The match is over. |
 
-A card offers the actions that fit its state: **Join (Human)** when a human seat is open, **Start Match** on a table that is ready (only the host's press starts the game), **Spectate** on any table whose game is already running, **View Bracket** on a tournament, **Return to table** when you hold a seat but left the waiting room, and **Join match** when your game is already running. The host also sees **Delete table** on a table that has not started.
+A table offers the actions that fit its state: **Join (Human)** when a human seat is open, **Start Match** on a table that is ready (only the host's press starts the game), **Spectate** on any table whose game is already running — and on a table whose seats are all bots, which has no human seat to join — **View Bracket** on a tournament, **Return to table** when you hold a seat but left the waiting room, and **Join match** when your game is already running. The host also sees **Delete table** on a table that has not started; the server ties the table to the host's account, so the host can still delete it after a disconnect and reconnect.
 
-Double-clicking a card picks the same action: it re-enters your own table, joins a table with an open human seat, resumes or watches a running game, and otherwise tries to spectate.
+Double-clicking a table picks the same action: it re-enters your own table, joins a table with an open human seat, resumes or watches a running game, and otherwise tries to spectate.
+
+Creating left the top bar: the filter bar's right end holds a **Create** menu with **New Table** (1v1 or multiplayer, against people or the AI) and **New Tournament** (draft, sealed or a constructed bracket), next to the **Active deck** badge.
 
 ## Filtering and sorting
 

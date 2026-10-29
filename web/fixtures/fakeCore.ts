@@ -95,10 +95,8 @@ export const DEFAULT_RESULTS: Record<string, unknown> = {
 
 /**
  * Capabilities block for scenarios that need the FULL set of gated LLMage
- * surfaces. Carries `llm` + `p1` + both replay gates and the FORK nexus
+ * surfaces. Carries `llm` + `p1` + the replay scrubber gate and the FORK nexus
  * player-type list (getPlayerTypes-shaped, COMPUTER_LLM and
- * COMPUTER_P1 included) so a scenario can drive the LLM seat, the P1 training
- * picker and the replay-file browser in one go.
  *
  * The DEFAULT fake connect result carries NO capabilities — stock-server
  * parity. Pair it with a getPlayerTypes override that lists the fork types:
@@ -109,7 +107,6 @@ export const LLM_FAKE_CAPABILITIES: Record<string, unknown> = {
   llm: true,
   p1: true,
   replayScrubber: true,
-  replaySidecar: true,
   serverVersion: '1.4.62-V1',
   playerTypes: ['HUMAN', 'SIM', 'COMPUTER_MAD', 'COMPUTER_DRAFT_BOT', 'COMPUTER_LLM', 'COMPUTER_P1'],
 }
@@ -124,7 +121,6 @@ export const STOCK_FAKE_CAPABILITIES: Record<string, unknown> = {
   llm: false,
   p1: false,
   replayScrubber: false,
-  replaySidecar: false,
   serverVersion: '1.4.62-V1',
   playerTypes: ['HUMAN', 'SIM', 'COMPUTER_MAD', 'COMPUTER_DRAFT_BOT'],
 }
@@ -142,6 +138,9 @@ export interface MakeTableOptions {
   controllerName?: string
   seats?: SeatView[]
   isTournament?: boolean
+  /** Server-side table state the client branches on (e.g. DUELING refuses a staging watch). */
+  tableState?: string
+  tableStateText?: string
 }
 
 export function makeTable(opts: MakeTableOptions): TableView {
@@ -158,9 +157,9 @@ export function makeTable(opts: MakeTableOptions): TableView {
     additionalInfoShort: '2/2',
     additionalInfoFull: '',
     createTime: Date.now(),
-    tableState: 'READY_TO_START',
+    tableState: opts.tableState ?? 'READY_TO_START',
     skillLevel: 'Casual',
-    tableStateText: 'Lista',
+    tableStateText: opts.tableStateText ?? 'Lista',
     seatsInfo: '2/2',
     isTournament: opts.isTournament ?? false,
     seats,
@@ -196,6 +195,8 @@ export interface BaseScenarioOptions {
   seats?: SeatView[]
   gameType?: string
   isTournament?: boolean
+  tableState?: string
+  tableStateText?: string
   getGameView?: () => GameView
   selectMessage?: string
   onConnect?: (conn: FakeConn) => void
@@ -243,7 +244,7 @@ const argString = (args: Record<string, unknown>, ...keys: string[]): string => 
 }
 
 export function makeBaseScenario(opts: BaseScenarioOptions): Scenario {
-  const table = makeTable({ tableId: opts.tableId, tableName: opts.tableName, gameId: opts.gameId, seats: opts.seats, gameType: opts.gameType, isTournament: opts.isTournament })
+  const table = makeTable({ tableId: opts.tableId, tableName: opts.tableName, gameId: opts.gameId, seats: opts.seats, gameType: opts.gameType, isTournament: opts.isTournament, tableState: opts.tableState, tableStateText: opts.tableStateText })
   const getGv = opts.getGameView ?? (() => opts.gameView as GameView)
   const selectMessage = opts.selectMessage ?? 'Main 1: Cast spells or activate abilities'
   let activeConn: FakeConn | null = null
@@ -445,8 +446,8 @@ export interface FakeSocketHandle {
 }
 
 class FakeConnection implements FakeConn {
-  private seq = 0
   username?: string
+  private answering: { requestId: string | number; answered: boolean } | null = null
   constructor(
     readonly id: number,
     private readonly ws: FakeSocket,
@@ -468,19 +469,30 @@ class FakeConnection implements FakeConn {
   }
 
   event(method: string, data: unknown, objectId: string | null = null): void {
-    const obj = { type: 'event', method, messageId: ++this.seq, objectId, data }
+    const obj = { type: 'event', method, messageId: this.server.nextMessageId(), objectId, data }
     this.delayed(() => this.raw(obj))
   }
 
   broadcast(method: string, data: unknown, objectId: string | null = null): void {
-    const obj = { type: 'event', method, messageId: ++this.seq, objectId, data }
+    const obj = { type: 'event', method, messageId: this.server.nextMessageId(), objectId, data }
     this.delayed(() => {
       this.raw(obj)
       this.server.broadcast(obj, this.id)
     })
   }
 
+  beginRequest(requestId: string | number): void {
+    this.answering = { requestId, answered: false }
+  }
+
+  endRequest(): boolean {
+    const answered = this.answering?.answered ?? false
+    this.answering = null
+    return answered
+  }
+
   ok(requestId: string | number, action: string, data?: unknown): void {
+    this.markAnswered(requestId)
     const obj = { type: 'result', action, requestId, ok: true, data }
     if (this.echoDelayMs > 0 && DELAYED_RESULT_ACTIONS.test(action)) {
       this.delayed(() => this.raw(obj))
@@ -490,7 +502,12 @@ class FakeConnection implements FakeConn {
   }
 
   fail(requestId: string | number, action: string, error: string, errorCode?: string): void {
+    this.markAnswered(requestId)
     this.raw({ type: 'result', action, requestId, ok: false, error, errorCode })
+  }
+
+  private markAnswered(requestId: string | number): void {
+    if (this.answering?.requestId === requestId) this.answering.answered = true
   }
 
   lobby(tables: TableView[], users: UsersView[] = []): void {
@@ -512,6 +529,7 @@ export class FakeServerCore {
   private conns = new Set<FakeConnection>()
   private cleanups: (() => void)[] = []
   private scenarioInstance: Scenario | null = null
+  private messageSeq = 0
 
   constructor(
     private readonly makeScenario: () => Scenario,
@@ -560,16 +578,25 @@ export class FakeServerCore {
           return
         }
       }
+      conn.beginRequest(requestId)
       try {
         scenario.onAction?.(conn, action, args, requestId)
       } catch (err) {
         console.error(`[fake] handler for "${action}" failed: ${(err as Error).message}`)
         conn.fail(requestId, action, `fixture error: ${(err as Error).message}`)
+        conn.endRequest()
         return
       }
-      conn.ok(requestId, action, DEFAULT_RESULTS[action])
+      if (!conn.endRequest()) conn.ok(requestId, action, DEFAULT_RESULTS[action])
     }
     return { message, close }
+  }
+
+  /** Session messageId (one server-wide counter, like the proxy's): the client orders a
+   *  game's events by it, so an event emitted from another connection must never look
+   *  older than the ones before it. */
+  nextMessageId(): number {
+    return ++this.messageSeq
   }
 
   broadcast(obj: unknown, exceptId?: number): void {

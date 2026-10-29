@@ -29,7 +29,6 @@ The runtime dependencies stay small: React, `lucide-react` for icons, and `idb-k
 | `src/i18n/` | Translation function, language store, nine locale files |
 | `src/audio/` | Sound manager and the dispatcher that maps game events to sounds |
 | `src/appearance/` | Sleeves, playmats, custom art, zoom and CJK scaling |
-| `src/demo/` | In-browser demo transport, seeded session, guided scenarios |
 | `src/dev/` | Development-only state gallery |
 | `src/ui/`, `src/system/` | Shared controls, dialogs, error capture, attribution |
 
@@ -37,7 +36,7 @@ Tests sit next to the code they cover, as `*.test.ts` or `*.test.tsx`. Browser t
 
 ## Boot and screen routing
 
-`src/main.tsx` installs the error capture, starts loading the saved language, and schedules the heavy warm-up (the offline card-image index and the bundled decks) for idle time. In a demo build it also seeds the demo session before rendering.
+`src/main.tsx` installs the error capture, starts loading the saved language, and schedules the heavy warm-up (the offline card-image index and the bundled decks) for idle time.
 
 `src/App.tsx` is a phase router. The phase lives in the session slice, and each value maps to one screen:
 
@@ -137,15 +136,9 @@ The bridge recomputes positions every 500 ms and skips a tick while a card fligh
 
 Both hooks are read-only contracts for tests. Changing a field name means changing the specs that read it.
 
-## Fake server and demo mode
+## Fake server
 
-The client can run without a proxy in two ways, and both use the same scenario engine.
-
-The **fake server** is a Node WebSocket server in `web/fixtures/fake.ts` built on `fakeCore.ts`. It answers the actions from `src/net/commands.ts` with result envelopes and emits scripted callbacks. A test starts it on a free port, points the page at that port, and gets a deterministic match. The core also enforces server rules that would otherwise drift, such as the user-name length limits. Scenarios under `web/fixtures/scenarios/` are declarative: starting hands, lands, prompt sequences, and resolution effects. They are typed against `src/net/types.ts`, so the typecheck fails when the fake and the client disagree.
-
-The **demo build** replaces the network with the same core inside the page. `npm run build:demo` sets the `__DEMO__` build flag and writes `dist-demo/`. At runtime `Gateway` constructs `DemoSocket` instead of a real `WebSocket`; the socket attaches to the fake core and presents frames with demo data. Boot seeds a demo account and a starter deck set, and `?scenario=<id>` selects one of the guided scenarios. Because the demo bundle imports the scenario files into the browser, scenario code must stay free of Node APIs.
-
-`node scripts/verify-demo.mjs dist-demo` serves the build and walks every scenario in a headless browser, failing on page errors.
+The client can run without a proxy. The **fake server** is a Node WebSocket server in `web/fixtures/fake.ts` built on `fakeCore.ts`. It answers the actions from `src/net/commands.ts` with result envelopes and emits scripted callbacks. A test starts it on a free port, points the page at that port, and gets a deterministic match. The core also enforces server rules that would otherwise drift, such as the user-name length limits. Scenarios under `web/fixtures/scenarios/` are declarative: starting hands, lands, prompt sequences, and resolution effects. They are typed against `src/net/types.ts`, so the typecheck fails when the fake and the client disagree.
 
 ## Internationalisation
 

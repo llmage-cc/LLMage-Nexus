@@ -52,6 +52,7 @@ when the server supports them.
 | [The WebSocket protocol](developer-guide/protocol.md) | Connection, messages, actions, events, types, and versioning |
 | [Web client](developer-guide/web-client.md) | React structure, state, board rendering, and test hooks |
 | [Testing](developer-guide/testing.md) | Test layers, fake and real backends, fixtures, and the recorder |
+| [Behavior specs](specs/README.md) | How the web client must behave, per area, as numbered rules linked to their tests |
 | [MCP server](developer-guide/mcp.md) | The `mage_*` automation tools and the gameplay loop |
 | [Contributing](developer-guide/contributing.md) | Workflow, adding events and types, style, and tests |
 | [Lessons learned](lessons.md) | Durable engineering lessons behind specific fixes |

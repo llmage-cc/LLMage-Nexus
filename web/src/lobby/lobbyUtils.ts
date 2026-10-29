@@ -1,7 +1,17 @@
 import type { TableView, UsersView } from '../net/types'
 import { t as tStatic } from '../i18n'
+import { knownDeckType } from './formatFamily'
 
 export type LobbyTab = 'tables' | 'decks' | 'community' | 'matches' | 'ranking'
+
+export type TableGroup = 'waiting' | 'playing' | 'finished'
+
+/** The lobby section a table is listed under (LBY-22). */
+export function tableGroup(t: Pick<TableView, 'tableState'>): TableGroup {
+  if (t.tableState === 'WAITING' || t.tableState === 'READY_TO_START') return 'waiting'
+  if (t.tableState === 'FINISHED') return 'finished'
+  return 'playing'
+}
 
 /**
  * Paridad con TablesPanel.openTableAction (desktop): un torneo limitado
@@ -53,8 +63,9 @@ export function getSkillBadge(skill?: string): { label: string; stars: number; c
   }
 }
 
-export function formatDeckTypeName(deckType?: string): { short: string; full: string } {
-  if (!deckType) return { short: tStatic('lobby','deck_unknown'), full: '' }
+export function formatDeckTypeName(rawDeckType?: string): { short: string; full: string } {
+  const deckType = knownDeckType(rawDeckType)
+  if (!deckType) return { short: tStatic('lobby','format_unknown'), full: '' }
   const boosterMatches = deckType.match(/(\d+x[A-Z0-9]+)/g)
   if (boosterMatches && boosterMatches.length > 3) {
     const totalBoosters = boosterMatches.reduce((acc, str) => {
@@ -208,6 +219,10 @@ export function isUserInGame(infoGames?: string | null): boolean {
   return /Match:|Sideb:|Draft:|Const:|Tourn:/.test(infoGames)
 }
 
+export function tableOwnerName(t: TableView): string {
+  return (t.controllerName ?? '').split(',')[0].trim()
+}
+
 /** Comprueba si el usuario conectado es el creador o un jugador de la mesa. */
 export function isMyTable(table: TableView, username?: string, stagingTableId?: string | null): boolean {
   if (!table) return false
@@ -215,9 +230,26 @@ export function isMyTable(table: TableView, username?: string, stagingTableId?: 
   if (!username) return false
   const norm = username.trim().toLowerCase()
   if (!norm) return false
-  const isOwner = (table.controllerName ?? '').toLowerCase().includes(norm)
+  const isOwner = tableOwnerName(table).toLowerCase() === norm
   const isSeated = table.seats?.some((s) => s.playerName?.toLowerCase() === norm) ?? false
   return isOwner || isSeated
+}
+
+/** Is there an open seat a human could take? Bot seats cannot be taken. */
+export function hasJoinableSeat(table: TableView): boolean {
+  return (table.seats ?? []).some((s) => !s.playerName && (!s.playerType || s.playerType === 'HUMAN'))
+}
+
+/**
+ * Can the user rejoin **as a player** a game in progress? Only when they already
+ * hold a seat, or when a human seat is still open. On an all-bot table (the
+ * `LLM AI vs LLM AI` preset) the creator holds no seat and there is none to join:
+ * `joinGame` cannot work there, so the action falls back to spectating.
+ */
+export function canRejoinGame(table: TableView, username?: string): boolean {
+  const norm = (username ?? '').trim().toLowerCase()
+  const seated = !!norm && (table.seats ?? []).some((s) => s.playerName?.toLowerCase() === norm)
+  return seated || hasJoinableSeat(table)
 }
 
 /** Devuelve las mesas activas del usuario (en espera, listas o en juego). */

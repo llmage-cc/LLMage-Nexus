@@ -134,6 +134,25 @@ describe('a spectator who starts watching during staging', () => {
     expect(getState().game?.turn).toBe(1)
   })
 
+  it('treats a refused staging-time table watch as "not yet", not an error', () => {
+    setWatchingTable(table())
+    expect(getState().phase).toBe('spectating_pending')
+    expect(getState().error).toBeNull()
+
+    // The engine now returns the server's real answer, so a staging-table watch
+    // comes back ok:false. That is the expected "the table is not DUELING yet"
+    // case, not a user-visible failure: the lobby promotion subscribes to the
+    // game when it appears.
+    handleMessage({ type: 'result', action: 'watchTable', ok: false, error: 'Table is not dueling' } as never)
+    expect(getState().error).toBeNull()
+    expect(getState().phase).toBe('spectating_pending')
+
+    // Control: the same refusal outside the staging screen is still reported.
+    reset()
+    handleMessage({ type: 'result', action: 'watchTable', ok: false, error: 'Table is not dueling' } as never)
+    expect(getState().error).not.toBeNull()
+  })
+
   it('does not re-subscribe to the game it is already watching', () => {
     setWatchingTable(table())
     handleMessage(lobby([table({ tableState: 'DUELING', games: ['g-start'] })]))

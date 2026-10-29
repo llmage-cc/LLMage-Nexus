@@ -62,10 +62,9 @@ class ServerCapabilitiesTest {
                 PlayerType.HUMAN, PlayerType.COMPUTER_LLM}));
         assertTrue(caps.supportsLlm());
         assertFalse(caps.p1);
-        // the scrubber (seekTo) and sidecar metadata are LLMage additions with no signal of
-        // their own in this release: both ride the llm signal
+        // the scrubber (seekTo) is an LLMage addition with no signal of its own in this
+        // release: it rides the llm signal
         assertTrue(caps.replayScrubber);
-        assertTrue(caps.replaySidecar);
         assertEquals("1.4.62-V1", caps.serverVersion);
         assertEquals(Arrays.asList("HUMAN", "COMPUTER_LLM"), caps.playerTypes);
     }
@@ -118,7 +117,7 @@ class ServerCapabilitiesTest {
 
     @Test
     void theWireShapeCarriesEveryContractField() {
-        ServerCapabilities caps = ServerCapabilities.forTest(true, false, true, true, "1.4.62-V1",
+        ServerCapabilities caps = ServerCapabilities.forTest(true, false, true, "1.4.62-V1",
                 Collections.singletonList("HUMAN"));
         JsonObject data = new JsonObject();
         caps.addTo(data);
@@ -126,7 +125,8 @@ class ServerCapabilitiesTest {
         assertEquals(true, wire.get("llm").getAsBoolean());
         assertEquals(false, wire.get("p1").getAsBoolean());
         assertEquals(true, wire.get("replayScrubber").getAsBoolean());
-        assertEquals(true, wire.get("replaySidecar").getAsBoolean());
+        // the retired replaySidecar flag must not come back on the wire
+        assertFalse(wire.has("replaySidecar"), "retired capability must stay off the wire");
         assertEquals("1.4.62-V1", wire.get("serverVersion").getAsString());
         assertEquals(1, wire.getAsJsonArray("playerTypes").size());
         assertEquals("HUMAN", wire.getAsJsonArray("playerTypes").get(0).getAsString());
@@ -138,7 +138,6 @@ class ServerCapabilitiesTest {
         assertFalse(none.supportsLlm());
         assertFalse(none.supportsP1());
         assertFalse(none.replayScrubber);
-        assertFalse(none.replaySidecar);
         assertEquals("unknown", none.serverVersion);
         assertTrue(none.playerTypes.isEmpty());
     }

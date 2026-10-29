@@ -40,12 +40,12 @@ class P1DeckCommandsTest {
         }
 
         static ServerCapabilities p1Server() {
-            return ServerCapabilities.forTest(false, true, false, false, "1.4.62-V1",
+            return ServerCapabilities.forTest(false, true, false, "1.4.62-V1",
                     Arrays.asList("HUMAN", "COMPUTER_P1"));
         }
 
         static ServerCapabilities llmOnlyServer() {
-            return ServerCapabilities.forTest(true, false, true, true, "1.4.62-V1",
+            return ServerCapabilities.forTest(true, false, true, "1.4.62-V1",
                     Arrays.asList("HUMAN", "COMPUTER_LLM"));
         }
 

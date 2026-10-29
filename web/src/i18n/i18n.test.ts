@@ -198,6 +198,34 @@ describe('translateError — el fallback de un FAILED desnudo depende de la supe
     expect(translateError('FAILED')).toBe(t('errors.create_table_failed'))
   })
 
+  it('cada acción de la partida tiene su propia copia, no la de crear mesa', async () => {
+    // Un rollback/undo/asiento rechazado caía en "No se pudo crear la mesa".
+    expect(translateError('FAILED', 'rollback')).toBe(t('errors.rollback_failed'))
+    expect(translateError('FAILED', 'voteRollback')).toBe(t('errors.rollback_vote_send_failed'))
+    expect(translateError('FAILED', 'undo')).toBe(t('errors.undo_failed'))
+    expect(translateError('FAILED', 'swapSeats')).toBe(t('errors.swap_seats_failed'))
+    expect(translateError('FAILED', 'leaveTable')).toBe(t('errors.leave_table_failed'))
+    for (const action of ['rollback', 'voteRollback', 'undo', 'swapSeats', 'leaveTable']) {
+      expect(translateError('FAILED', action), action).not.toBe(t('errors.create_table_failed'))
+      expect(translateError('FAILED', action, 'FAILED'), action).toBe(translateError('FAILED', action))
+    }
+  })
+
+  it('un endpoint fuera de --allowedModelHosts se presenta como copia accionable, con el motivo del proxy', async () => {
+    // El proxy contesta `llmConfigs[i]: LLM endpoint host '…' is not in the model-endpoint
+    // allowlist (--allowedModelHosts)`: frase en inglés de protocolo. Se envuelve como copia
+    // traducida sin perder el texto del proxy ni el flag que el operador debe tocar.
+    const raw = "llmConfigs[1]: LLM endpoint host 'api.openai.com' is not in the model-endpoint allowlist (--allowedModelHosts)"
+    const copy = translateError(raw, 'createTable', 'INVALID_ARGUMENT')
+    expect(copy).toContain('api.openai.com')
+    expect(copy).toContain('--allowedModelHosts')
+    expect(copy).toContain(raw)
+    expect(copy).not.toBe(raw)
+    expect(copy).not.toBe(t('errors.create_table_failed'))
+    // el diálogo traduce otra vez lo ya traducido: la envoltura no se duplica
+    expect(translateError(copy)).toBe(copy)
+  })
+
   it('un texto ya traducido (p. ej. el de version mismatch) pasa intacto por la superficie login', async () => {
     const mismatch = t('errors', 'server_version_mismatch', { server: '1.4.63-V1', proxy: '1.4.62-V1' })
     expect(mismatch).toContain('1.4.63-V1')

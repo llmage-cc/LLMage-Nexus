@@ -111,15 +111,16 @@ final class MatchOptionsParser {
      * <p>The webui's LLM drawer tab is offered to a spectator only when the table is
      * marked {@code llmChatPublic}. But the one-click "LLM vs LLM" preset
      * creates an all-bot table exactly so the human can WATCH it (the creator holds no
-     * seat, {@code humanSeat=false}), and the web never sends this flag — so without this
-     * default every preset table is private and its LLM tab is unreachable by design.
+     * seat, {@code humanSeat=false}) — so the inference below keeps every preset table
+     * public instead of unreachable by design.
      *
      * <p>Rule: a table with LLM seats and NO HUMAN seat is a public showcase — mark it
      * public. Any table with a HUMAN seat keeps the private (per-seat) default, so an
      * opponent still cannot read a human's LLM reasoning mid-game.
      *
-     * <p>An explicit client {@code llmChatPublic} always wins (forward-compat: a client
-     * whose table setup exposes the checkbox can send it); today the webui omits it.
+     * <p>An explicit client {@code llmChatPublic} always wins (mirroring the create-table
+     * wizard's Share LLM Chat Live checkbox, which sends the field whenever the table has
+     * an LLM seat).
      */
     static boolean resolveLlmChatPublic(JsonObject args, List<PlayerType> playerTypes) {
         if (args.has("llmChatPublic") && args.get("llmChatPublic").isJsonPrimitive()) {

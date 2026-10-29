@@ -39,7 +39,7 @@ npm run gen-types:validate && npm run gen-zod:validate && npm run gen-server-sta
 
 ## Anti-drift guards (all run in `unit`)
 
-- `callbackCoverage.test.ts` — every `ClientCallbackMethod` has a handler in `eventHandler.ts`/`feedback.ts` or is allow-listed, and `INTERACTION_COVERAGE.md` lists it.
+- `callbackCoverage.test.ts` — every `ClientCallbackMethod` has a handler in `eventHandler.ts`/`feedback.ts` or is allow-listed, and (since 2026-10-29) `web/INTERACTION_COVERAGE.md` must list every callback in the enum. The matrix leg now reads the real path, fails fast when the file is missing, and a mutation control proves it can fail.
 - `mechanicsCoverage.test.ts` — every field the server *can* emit (`scripts/view-schema.mjs` → `server-view-schema.json`) is modeled in `contract.schema.json`.
 - `engineViewCoverage.test.ts` — engine state not copied into view DTOs is tracked against `engine-view-gap.baseline.json` (e.g. `harnessed`/`monstrous`/`renowned`/player abilities are server-invisible by design; `goad` arrives via `rules` + `cardIcons`, not a dedicated field).
 - `serverStateCoverage.test.ts` — game/deck types from `config.xml` stay covered.

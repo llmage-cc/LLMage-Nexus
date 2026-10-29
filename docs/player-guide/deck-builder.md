@@ -22,23 +22,11 @@ without losing the current edit.
 
 ## The editing screen
 
-The screen is split in two:
-
-- **Left:** a **Search** tab with the Scryfall browser, and a **Suggestions** tab with EDHREC
-  recommendations for the current commander.
-- **Right:** the deck header, an optional mana-curve panel, the basic-land bar, the main deck and
-  sideboard lists, and the action footer.
+The editor is one screen: a top bar, a toolbar and the card sheet. Top bar: the back link to My Decks, the deck name, the format selector, the main/sideboard counts, the save state and the legality chip, with Export, Import Deck, Test Sample Hand, Equip and Done at its right end. Toolbar: Add cards (opens or folds the search drawer), View, and — in piles — Group, Copies, Sort, Separate creatures where the group allows it, and the card-size slider. Card sheet: the deck as piles or as a list; with the drawer open the Scryfall search and the EDHREC Suggestions tab sit on its left.
 
 ![Deck builder with a Scryfall search on the left and the deck list and curve on the right](../media/player-guide/deck-builder-overview.png)
 
-The header holds the deck name, the format selector, and a count such as `60/60 Total Cards`. The
-count turns red when the deck breaks a rule. The two icons on the right of the header toggle the
-mana curve and switch the card list between two layouts:
-
-| Layout | What it shows |
-|---|---|
-| Vertical (default) | Cards grouped by type: creatures, planeswalkers, instants, sorceries, artifacts, enchantments, lands, other |
-| Horizontal | One column per mana value, from 0 to 7+ |
+View switches between Piles (default) and List. Group decides what a column means: Type (default), Mana value (MV 0 to MV 6+, then lands), Colour (white, blue, black, red, green, multicolour, colourless, lands), Rarity (mythic, rare, uncommon, common, other), Colour identity (one column per identity), EDH power (one column per level), Free (your own piles plus an Unsorted column). Free is the editable grouping: drop a card on the trailing column to make a pile, rename or remove a pile from its header, drag cards between piles; the deck remembers them. Copies draws several copies as separate cards or as one card with a count; Sort orders a column by mana value or by name. In List view the header toggle chooses grouped-by-type or one column per mana value. On a phone the top bar keeps name, format, counts and legality, and the toolbar and card-size control move into the More menu, with search, curve and deck list as sheets.
 
 Double-click the header to open the **Deck Inspector**: the full list, the curve, a **Copy** button
 that puts a plain-text decklist on the clipboard, and a shortcut back to editing.

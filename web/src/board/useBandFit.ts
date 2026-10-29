@@ -25,18 +25,32 @@ export function useBandFit(el: HTMLElement | null, baseW: number, compact: boole
     let rafId: number | null = null
     let applied = -1
     let initialized = false
+    let ceiling = Infinity
+    let ceilingKey = ''
+    /** The layout key the applied width belongs to: a real layout change may resize
+     *  by any amount, the SAME layout may only re-apply a ≥2px delta (see below). */
+    let appliedKey = ''
     const minW = compact ? MIN_BAND_CARD_W_POD : MIN_BAND_CARD_W
 
-    const apply = (cardW: number, lines: number) => {
+    const apply = (cardW: number, lines: number, sameLayout: boolean) => {
       let changed = false
       const shrunk = cardW < baseW
+      // `fitBand` solves w = w·room / (itemCount·w + fixed) by iterating from the
+      // width currently applied, and that map has period-2 orbits around the fixed
+      // point when the children carry a per-card constant (borders/margins) on top
+      // of `--card-w`: measured on a 13-permanent band at 2136×900, 74px computed
+      // 73px and 73px computed 74px, so the band re-applied a 1px change on every
+      // frame forever — each one also dispatching BOARD_RELAYOUT_EVENT and
+      // re-measuring every sibling. A 1px round-off is below layout significance,
+      // so within one measured layout ignore it; a changed key still resizes freely.
+      const roundOff = sameLayout && applied !== -1 && Math.abs(cardW - applied) <= 1
       if (!shrunk) {
         if (applied !== -1) {
           el.style.removeProperty('--card-w')
           changed = true
         }
         applied = -1
-      } else if (cardW !== applied) {
+      } else if (cardW !== applied && !roundOff) {
         el.style.setProperty('--card-w', `${cardW}px`)
         applied = cardW
         changed = true
@@ -59,7 +73,7 @@ export function useBandFit(el: HTMLElement | null, baseW: number, compact: boole
       const availH = el.clientHeight - px(style.paddingTop) - px(style.paddingBottom)
       const children = Array.from(el.children) as HTMLElement[]
       if (children.length === 0 || availW <= 0 || availH <= 0) {
-        apply(baseW, 1)
+        apply(baseW, 1, false)
         return
       }
 
@@ -82,7 +96,18 @@ export function useBandFit(el: HTMLElement | null, baseW: number, compact: boole
         minW,
         aspect,
       })
-      apply(fit.cardW, fit.lines)
+
+      const key = `${children.length}|${availW}|${el.offsetHeight}|${baseW}`
+      const sameLayout = key === appliedKey
+      if (key !== ceilingKey) {
+        ceilingKey = key
+        ceiling = Infinity
+      }
+      if (!el.hasAttribute('data-band-lines') && el.scrollWidth > el.clientWidth) ceiling = Math.min(ceiling, measuredW)
+      const floor = Math.min(minW, baseW)
+      const cardW = fit.lines === 1 && fit.cardW >= ceiling ? Math.max(floor, ceiling - 1) : fit.cardW
+      apply(cardW, fit.lines, sameLayout)
+      appliedKey = key
     }
 
     const schedule = () => {

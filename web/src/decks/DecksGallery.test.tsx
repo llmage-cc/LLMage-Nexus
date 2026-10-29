@@ -4,6 +4,9 @@ import DecksGallery, { mergeEnrichedColors, pruneSelectedId } from './DecksGalle
 import { cloneDeckForEdit } from './cloneDeck'
 import { setBundledCorpusForTests } from './bundledDecks'
 import type { DeckV2 } from './types'
+import { alertDialog } from '../ui/confirmDialog'
+import { captureUnhandledRejections, settle } from '../utils/unhandledRejections'
+import { t } from '../i18n'
 
 const storeState = vi.hoisted(() => ({ decks: [] as DeckV2[] }))
 const confirmState = vi.hoisted(() => ({ calls: [] as string[], resolve: true }))
@@ -334,6 +337,18 @@ describe('DecksGallery empty state (gallery polish)', () => {
     expect(screen.getByTestId('decks-empty-browse')).not.toBeNull()
   })
 
+  it('DCK-2: picking a backup file clears the restore picker without an unhandled rejection', async () => {
+    const rejections = captureUnhandledRejections()
+    storeState.decks = []
+    render(<DecksGallery onEdit={() => {}} />)
+    const picker = document.querySelector<HTMLInputElement>('input[type="file"][accept=".json"]')!
+    const backup = Object.assign(new File(['{}'], 'backup.json', { type: 'application/json' }), { text: async () => '{}' })
+    fireEvent.change(picker, { target: { files: [backup] } })
+    await waitFor(() => expect(alertDialog).toHaveBeenCalled())
+    await settle()
+    expect(rejections).toEqual([])
+  })
+
   it('el chip ★ Favoritos filtra a solo favoritos y se desactiva', async () => {
     storeState.decks = [customDeck({ id: 'fav1', name: 'Fav One', favorite: true }), customDeck({ id: 'plain1', name: 'Plain One', favorite: false })]
     render(<DecksGallery onEdit={() => {}} />)
@@ -367,5 +382,41 @@ describe('DecksGallery empty state (gallery polish)', () => {
     fireEvent.click(comfort)
     await waitFor(() => expect(document.querySelector('.decks-grid')?.classList.contains('decks-grid--compact')).toBe(false))
     if (safeGet() !== null) expect(safeGet()).toBe('comfortable')
+  })
+
+  it('DCK-5: a deck saved in the editor is listed with its saved contents when the gallery is shown again', async () => {
+    storeState.decks = [customDeck()]
+    const first = render(<DecksGallery onEdit={() => {}} />)
+    await screen.findAllByText('Mi Burn')
+    first.unmount()
+    storeState.decks = [customDeck({ name: 'Mi Burn Editado' })]
+    render(<DecksGallery onEdit={() => {}} />)
+    await screen.findAllByText('Mi Burn Editado')
+    expect(screen.queryAllByText('Mi Burn')).toHaveLength(0)
+  })
+
+  it('DCK-5: the gallery opens a deck with one Open button', async () => {
+    const onEdit = vi.fn()
+    storeState.decks = [customDeck()]
+    render(<DecksGallery onEdit={onEdit} />)
+    await screen.findAllByText('Mi Burn')
+    expect(document.querySelector('.decks-stacks-btn')).toBeNull()
+    const open = screen.getAllByRole('button', { name: t('decks', 'editor_open') })
+    expect(open).toHaveLength(1)
+    expect(open[0].classList.contains('decks-edit-btn')).toBe(true)
+    fireEvent.click(open[0])
+    await waitFor(() => expect(onEdit).toHaveBeenCalledWith('c1'))
+    expect(onEdit).toHaveBeenCalledTimes(1)
+  })
+
+  it('DCK-5: Open on a precon clones it first and opens the clone', async () => {
+    const onEdit = vi.fn()
+    render(<DecksGallery onEdit={onEdit} />)
+    fireEvent.click(await screen.findByText('Mage Web bolt'))
+    fireEvent.click(screen.getByRole('button', { name: t('decks', 'editor_open') }))
+    await waitFor(() => expect(onEdit).toHaveBeenCalledTimes(1))
+    const openedId = onEdit.mock.calls[0][0] as string
+    expect(openedId.startsWith('precon-')).toBe(false)
+    expect(storeState.decks.find((d) => d.id === openedId)?.source).toBe('custom')
   })
 })

@@ -132,7 +132,7 @@ describe('SetupWizard', () => {
       next(3)
       fireEvent.click(screen.getByTestId('setup-enter'))
       // finish() is async: it may await the /config probe when the store
-      // is still all-defaults and nothing is cached — settle its tail before
+      // is still all-defaults and nothing is cached) — settle its tail before
       // asserting on the wizard's completed state.
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     } finally {
@@ -145,7 +145,7 @@ describe('SetupWizard', () => {
     expect(seen).toHaveLength(1)
   })
 
-  it('custom server preset reveals network fields', () => {
+  it('LBY-1: custom server preset reveals network fields', () => {
     render(<SetupWizard onClose={() => {}} />)
     next(2)
     expect(screen.queryByTestId('setup-server-host')).toBeNull()
@@ -153,6 +153,37 @@ describe('SetupWizard', () => {
     expect(screen.getByTestId('setup-proxy-host')).toBeTruthy()
     expect(screen.getByTestId('setup-server-host')).toBeTruthy()
     expect(screen.getByTestId('setup-port')).toBeTruthy()
+  })
+
+  it('LBY-1: saves the proxy port typed for a custom server', () => {
+    render(<SetupWizard onClose={() => {}} />)
+    next(2)
+    fireEvent.click(screen.getByTestId('setup-preset-custom'))
+    fireEvent.change(screen.getByTestId('setup-proxy-port'), { target: { value: '8800' } })
+    next(3)
+    fireEvent.click(screen.getByTestId('setup-enter'))
+    expect(loadConn()?.proxyPort).toBe(8800)
+  })
+
+  it('LBY-1: refuses an out-of-range port on a custom server instead of replacing it', () => {
+    render(<SetupWizard onClose={() => {}} />)
+    next(2)
+    fireEvent.click(screen.getByTestId('setup-preset-custom'))
+    fireEvent.change(screen.getByTestId('setup-port'), { target: { value: '99999' } })
+    next()
+    expect(screen.getByTestId('setup-preset-custom')).toBeTruthy()
+    expect(screen.getByTestId('setup-server-port-error')).toBeTruthy()
+    expect(screen.queryByTestId('setup-counter')?.textContent).toContain('3')
+  })
+
+  it('LBY-1: refuses a non-numeric proxy port', () => {
+    render(<SetupWizard onClose={() => {}} />)
+    next(2)
+    fireEvent.click(screen.getByTestId('setup-preset-custom'))
+    fireEvent.change(screen.getByTestId('setup-proxy-port'), { target: { value: 'abc' } })
+    next()
+    expect(screen.getByTestId('setup-proxy-port-error')).toBeTruthy()
+    expect(screen.getByTestId('setup-counter').textContent).toContain('3')
   })
 
   it('✕ close button closes without saving or marking setup done', () => {
@@ -184,7 +215,7 @@ describe('SetupWizard', () => {
     expect(isSetupDone()).toBe(false)
   })
 
-  it('disables the password with the official preset (beta)', () => {
+  it('LBY-3: disables the account password with the official (beta) preset', () => {
     render(<SetupWizard onClose={() => {}} />)
     next(2)
     fireEvent.click(screen.getByTestId('setup-preset-official'))
@@ -195,7 +226,7 @@ describe('SetupWizard', () => {
     expect(screen.getByText(/no usa contraseña|no password/i)).toBeTruthy()
   })
 
-  it('bloquea avanzar con el nombre vacío y lo exige al entrar (AUDIT)', () => {
+  it('blocks Next with an empty name and requires it on entry', () => {
     render(<SetupWizard onClose={() => {}} />)
     next()
     fireEvent.change(screen.getByTestId('setup-username'), { target: { value: '   ' } })
@@ -259,13 +290,13 @@ describe('SetupWizard — locked deployment (VITE_LOCK_DEPLOYMENT)', () => {
     fireEvent.change(screen.getByTestId('setup-username'), { target: { value: 'locked' } })
     next(3)
     fireEvent.click(screen.getByTestId('setup-enter'))
-    // finish() is async — settle its tail before reading the save.
+    // finish() is async (L8) — settle its tail before reading the save.
     await waitFor(() => expect(loadConn()?.serverHost).not.toBe('beta.xmage.today'))
     const saved = loadConn()
     expect(saved?.serverHost).not.toBe('beta.xmage.today')
   })
 
-  it('Enter connects using the just-built connection', async () => {
+  it('Enter connects using the just-built connection (D1-02)', async () => {
     vi.stubEnv('VITE_LOCK_DEPLOYMENT', '1')
     vi.mocked(doConnect).mockClear()
     const onClose = vi.fn()
@@ -274,7 +305,7 @@ describe('SetupWizard — locked deployment (VITE_LOCK_DEPLOYMENT)', () => {
     fireEvent.change(screen.getByTestId('setup-username'), { target: { value: 'locked' } })
     next(3)
     fireEvent.click(screen.getByTestId('setup-enter'))
-    // finish() is async — settle its tail before asserting the connect.
+    // finish() is async (L8) — settle its tail before asserting the connect.
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
     expect(doConnect).toHaveBeenCalledTimes(1)
     // same connection the wizard persisted, and the built target leads
@@ -284,7 +315,7 @@ describe('SetupWizard — locked deployment (VITE_LOCK_DEPLOYMENT)', () => {
   })
 })
 
-describe('SetupWizard — token hand-off on Enter', () => {
+describe('SetupWizard — token hand-off on Enter (F6)', () => {
   const walkToDone = () => {
     next() // language -> identity
     fireEvent.change(screen.getByTestId('setup-username'), { target: { value: 'op' } })
@@ -358,7 +389,7 @@ describe('SetupWizard — token hand-off on Enter', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('stays login-neutral guard: a non-token deployment still connects on Enter', () => {
+  it('stays login-neutral guard: a non-token deployment still connects on Enter (F1)', () => {
     setState({ proxyConfig: { ...DEFAULT_PROXY_CONFIG, authRequired: false } })
     clearAuthToken()
     render(<SetupWizard onClose={() => {}} />)
@@ -369,11 +400,11 @@ describe('SetupWizard — token hand-off on Enter', () => {
     expect(vi.mocked(doConnect).mock.calls[0][8]).toBeUndefined()
   })
 
-  // ─── Enter can race the App-mount /config probe ─────────────────────────
+  // ─── Enter can race the App-mount /config probe ───────────────────────────
 
   it('Enter beats the probe: the store still all-defaults + nothing cached → finish awaits a FRESH probe and a gated answer is caught (no tokenless connect)', async () => {
     // The App-mount probe has not settled: the store holds the ALL-DEFAULTS
-    // boot shape and the module cache is empty — the exact race. The probe
+    // boot shape and the module cache is empty — the exact L8 race. The probe
     // answers GATED, so the fresh look must see authRequired and refuse the
     // tokenless connect instead of firing it into a 4401.
     setState({ proxyConfig: DEFAULT_PROXY_CONFIG })
@@ -396,7 +427,7 @@ describe('SetupWizard — token hand-off on Enter', () => {
     expect(loadConn()?.username).toBe('op')
   })
 
-  it('Enter with the store still all-defaults on a stock proxy (404) still connects on Enter (unaffected by the await)', async () => {
+  it('Enter with the store still all-defaults on a stock proxy (404) still connects on Enter (F1 unaffected by the await)', async () => {
     setState({ proxyConfig: DEFAULT_PROXY_CONFIG })
     resetProxyConfigCache()
     clearAuthToken()

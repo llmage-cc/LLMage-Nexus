@@ -3,16 +3,16 @@ import type { GameEndInfo } from '../net/types'
 export type EndTone = 'victory' | 'defeat' | 'neutral'
 
 /** Which title the end dialog shows. */
-export type EndVariant = 'spectator' | 'victory' | 'victory_forfeit' | 'defeat'
+export type EndVariant = 'spectator' | 'victory' | 'victory_forfeit' | 'technical_error' | 'defeat'
 
 export interface EndDialogPresentation {
   tone: EndTone
   variant: EndVariant
-  kickerIcon: 'trophy' | 'skull'
+  kickerIcon: 'trophy' | 'skull' | 'alert'
   /** i18n key (category `game`) for the dialog title. */
-  titleKey: 'game_over' | 'victory' | 'victory_forfeit' | 'defeat'
+  titleKey: 'game_over' | 'victory' | 'victory_forfeit' | 'technical_error' | 'defeat'
   /** i18n key (category `game`) for the explanatory note, null when there is none. */
-  noteKey: 'end_forfeit_note' | null
+  noteKey: 'end_forfeit_note' | 'end_technical_note' | null
 }
 
 /**
@@ -21,10 +21,12 @@ export interface EndDialogPresentation {
  * reason (GameEndReason): only `llm_failure` means the game did not play out —
  * concede/timeout/idle/quit are ordinary defeats for the seat that dropped, so
  * the winner still sees a plain Victory (a click-concede is not a technical
- * failure). An absent reason (watcher, older server) keeps the pre-endReason
- * behavior exactly.
+ * failure). `technical_error` is a server-side abort: it voids the game for
+ * every seat, so it is checked before `won` — otherwise the seat the server
+ * marked as losing would read a Defeat it never played for. An absent reason
+ * (watcher, older server) keeps the pre-endReason behavior exactly.
  *
- * Precedence: spectator > defeated > forfeit win > plain win.
+ * Precedence: spectator > technical error > defeated > forfeit win > plain win.
  */
 export function endDialogPresentation(
   end: GameEndInfo | null | undefined,
@@ -37,6 +39,16 @@ export function endDialogPresentation(
       kickerIcon: 'trophy',
       titleKey: 'game_over',
       noteKey: null,
+    }
+  }
+
+  if (end.endReason === 'technical_error') {
+    return {
+      tone: 'neutral',
+      variant: 'technical_error',
+      kickerIcon: 'alert',
+      titleKey: 'technical_error',
+      noteKey: 'end_technical_note',
     }
   }
 

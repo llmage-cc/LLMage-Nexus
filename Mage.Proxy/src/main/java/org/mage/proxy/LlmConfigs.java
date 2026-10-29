@@ -117,6 +117,13 @@ final class LlmConfigs {
         if (reasoningEffort != null && !"default".equals(reasoningEffort)) {
             out.setReasoningEffort(reasoningEffort); // "default" = leave null (server default)
         }
+        // apiDialect: the engine is the authority for the value — it validates it and fails fast
+        // on an unknown dialect at seat construction, so the proxy passes it through verbatim
+        // (no allowlist of its own). Null/"default" = leave unset, i.e. the server default.
+        String apiDialect = string(c, "apiDialect", idx);
+        if (apiDialect != null && !"default".equals(apiDialect)) {
+            out.setApiDialect(apiDialect);
+        }
         List<String> levels = stringArray(c, "reasoningEffortLevels", idx);
         if (levels != null && !levels.isEmpty()) {
             out.setReasoningEffortLevels(levels); // null/empty = server default ladder

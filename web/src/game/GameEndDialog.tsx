@@ -107,7 +107,7 @@ export default function GameEndDialog() {
   const presentation = endDialogPresentation(end, isSpectator)
   const tone = presentation.tone
   const title = t('game', presentation.titleKey)
-  const forfeitNote = presentation.noteKey ? t('game', presentation.noteKey) : null
+  const endNote = presentation.noteKey ? t('game', presentation.noteKey) : null
   const stats = getMatchStats()
   const ownStats = !isSpectator && stats.gameId != null && stats.gameId === watchedGameId
   const keyCard = ownStats ? keyCardOf(stats) : null
@@ -142,8 +142,8 @@ export default function GameEndDialog() {
           </div>
         )}
 
-        {forfeitNote && (
-          <p className="end-forfeit-note" data-testid="end-forfeit-note">{forfeitNote}</p>
+        {endNote && (
+          <p className="end-forfeit-note" data-testid="end-note" data-note={presentation.noteKey}>{endNote}</p>
         )}
 
         {(end.gameInfo || (end.matchInfo && end.matchInfo !== end.gameInfo)) && (

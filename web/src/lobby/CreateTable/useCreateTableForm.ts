@@ -42,6 +42,8 @@ import {
   type TournamentCategory,
   buildWizardSteps,
   type CreateKind,
+  DEFAULT_ATTACK_OPTION,
+  DEFAULT_RANGE,
 } from './constants'
 import { defaultLlmConfig, stripApiKeyFromSeatConfigs } from './llmConfig'
 import { p1DefaultDeckText, p1SeatDeckIsTraining } from './p1Decks'
@@ -52,7 +54,10 @@ import {
   healTournamentBranch,
   tournamentTypeForCategory,
   uniformDraftSet,
+  computeMatchSeats,
+  computeTournamentSeats,
 } from './tableKind'
+import { resolveLlmChatPublic } from './llmChatPublic'
 import type { CreateTableForm, P1PoolStatus } from './types'
 import { useDeckChoices } from './useDeckChoices'
 import { submitCreateTable, runDemoTable as runDemoTableCommand } from './submitTable'
@@ -303,6 +308,9 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
     scrubTournamentType()
     setHumanSeat(false)
     setPlayerTypesSel([LLM_SEAT])
+    // The preset IS the public showcase (all-bot, creator spectates): a toggle
+    // left over from an earlier shape must not make it private.
+    setLlmChatPublicOverride(null)
     // The preset is discoverable one-click play: seat the curated REAL bundled
     // corpus deck (Boros Burn) into the LLM seats — UNCONDITIONALLY, because the
     // wizard fills fresh seats with the global sim deck, whose own default
@@ -339,6 +347,9 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
       scrubTournamentType()
       setHumanSeat(true)
       setPlayerTypesSel(['SIM'])
+      // A preset rebuilds the whole shape: a previous explicit "share LLM chat"
+      // choice belongs to the old shape, not to the seats this one restores.
+      setLlmChatPublicOverride(null)
     }
     if (key === 'modern_bo3') {
       setTableCategoryState('duel')
@@ -387,8 +398,8 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
   const [customStartHandSizeEnabled, setCustomStartHandSizeEnabled] = useState(false)
   const [customStartHandSize, setCustomStartHandSize] = useState(7)
   const [planeChase, setPlaneChase] = useState(false)
-  const [attackOption, setAttackOption] = useState('MULTIPLE')
-  const [range, setRange] = useState('ALL')
+  const [attackOption, setAttackOption] = useState(DEFAULT_ATTACK_OPTION)
+  const [range, setRange] = useState(DEFAULT_RANGE)
 
   // Security & Permissions tab
   const [password, setPassword] = useState('')
@@ -396,6 +407,13 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
   const [bannedUsersRaw, setBannedUsersRaw] = useState('')
   const [spectatorsAllowed, setSpectatorsAllowed] = useState(true)
   const [rollbackTurnsAllowed, setRollbackTurnsAllowed] = useState(true)
+  // "Share LLM Chat Live". `null` = no explicit
+  // choice yet: the checkbox shows — and the payload carries — the rule the
+  // proxy applies on its own (an all-LLM table with no human seat is public).
+  // A toggle stores the explicit value, which the proxy honours over its own
+  // inference. Deliberately NOT persisted: a restored flag could contradict the
+  // restored seat list and publish a table the user never opted into.
+  const [llmChatPublicOverride, setLlmChatPublicOverride] = useState<boolean | null>(null)
   const [minimumRating, setMinimumRating] = useState(0)
   const [quitRatio, setQuitRatio] = useState(100)
   const [edhPowerLevel, setEdhPowerLevel] = useState(0)
@@ -617,6 +635,19 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
   })
   const { isDraftLimited, isConstructedTournament, isTournament } = tableResolution
 
+  // "Share LLM Chat Live" reads the SAME final seat list submit will send
+  // (same pure helpers, same inputs), so the control and the payload can never
+  // disagree about which seats this table has. `llmChatPublic` is the effective
+  // value: the toggle when there is one, else the proxy's own rule.
+  const finalSeatTypes = useMemo(
+    () => (isTournament
+      ? computeTournamentSeats({ seatConfigs, playerTypesSel, numPlayers, humanSeat, draft: isDraftLimited }).playerTypesFinal
+      : computeMatchSeats({ seatConfigs, playerTypesSel, numPlayers, humanSeat }).playerTypesFinal),
+    [isTournament, isDraftLimited, seatConfigs, playerTypesSel, numPlayers, humanSeat],
+  )
+  const tableHasLlmSeat = llmEnabled && finalSeatTypes.some((t) => isLlmSeatType(t))
+  const llmChatPublic = resolveLlmChatPublic(finalSeatTypes, llmChatPublicOverride)
+
   const wizardSteps: WizardStep[] = useMemo(
     () => buildWizardSteps({ draft: isDraftLimited, dev: import.meta.env.DEV }),
     [isDraftLimited],
@@ -820,7 +851,7 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
     rollbackTurnsAllowed, minimumRating, quitRatio, edhPowerLevel, numPlayers,
     seatConfigs, humanSeat, myDeck, simDeck, playerTypesSel, mySkill,
     skipInitShuffling, skipStartingPlayerChoice, showRangeAttack, isDraftLimited,
-    isTournament, compatibilityError,
+    isTournament, compatibilityError, llmChatPublicOverride,
     username, tableResolution, findDeck,
   }, { t, tError, setBusy, setError, onClose })
   }
@@ -919,6 +950,10 @@ export function useCreateTableForm(onClose: () => void, kind: CreateKind = 'matc
     setSpectatorsAllowed,
     rollbackTurnsAllowed,
     setRollbackTurnsAllowed,
+    hasLlmSeat: tableHasLlmSeat,
+    llmChatPublic,
+    setLlmChatPublic: setLlmChatPublicOverride,
+    llmChatPublicOverride,
     minimumRating,
     setMinimumRating,
     quitRatio,

@@ -7,6 +7,10 @@ import { dirname, resolve } from 'node:path'
 const here = dirname(fileURLToPath(import.meta.url))
 
 // 1. Lista canónica de callbacks (fuente: Mage.Common ClientCallbackMethod.java).
+// `Mage.Common` is not part of this repo: the engine lives in a separate checkout (and the
+// upstream fork checkout next to it predates the fork-only callbacks), so this path never
+// resolves in this tree and the leg always falls back. `FALLBACK_CALLBACKS` is therefore the
+// authoritative list here and must be kept in sync with the engine enum by hand.
 const JAVA_ENUM = resolve(
   here,
   '../../../Mage.Common/src/main/java/mage/interfaces/callback/ClientCallbackMethod.java',
@@ -18,6 +22,7 @@ const FALLBACK_CALLBACKS = [
   'START_TOURNAMENT', 'TOURNAMENT_INIT', 'TOURNAMENT_UPDATE', 'TOURNAMENT_OVER',
   'START_DRAFT', 'SIDEBOARD', 'CONSTRUCT', 'DRAFT_OVER', 'DRAFT_INIT', 'DRAFT_PICK', 'DRAFT_UPDATE',
   'SHOW_TOURNAMENT', 'WATCHGAME', 'VIEW_LIMITED_DECK', 'VIEW_SIDEBOARD', 'USER_REQUEST_DIALOG', 'GAME_REDRAW_GUI',
+  'LLM_PROMPT',
   'START_GAME', 'GAME_INIT', 'GAME_UPDATE_AND_INFORM', 'GAME_INFORM_PERSONAL', 'GAME_ERROR', 'GAME_UPDATE',
   'GAME_TARGET', 'GAME_CHOOSE_ABILITY', 'GAME_CHOOSE_PILE', 'GAME_CHOOSE_CHOICE', 'GAME_ASK', 'GAME_SELECT',
   'GAME_PLAY_MANA', 'GAME_PLAY_XMANA', 'GAME_GET_AMOUNT', 'GAME_GET_MULTI_AMOUNT', 'GAME_OVER', 'END_GAME_INFO',
@@ -39,6 +44,9 @@ function extractCallbacks(): string[] {
 
 // 2. Callbacks sin UI hoy (planeados). Deben tener `case` en eventHandler/feedback O estar aquí.
 const KNOWN_UNHANDLED: Record<string, string> = {
+  // Fork-only prompt callback: it reaches the client as the `llmPrompt` envelope
+  // (net/types.ts), never as a generic callback, so there is no `case` by design.
+  LLM_PROMPT: 'fork-only prompt callback delivered as the llmPrompt envelope (net/types.ts)',
 }
 
 const eventHandlerSrc = readFileSync(resolve(here, './eventHandler.ts'), 'utf8')
@@ -71,10 +79,16 @@ describe('callback coverage — eventHandler/feedback', () => {
 })
 
 // 3. Drift doc <-> código: la matriz debe listar exactamente los callbacks del enum.
-const COVERAGE_MD = resolve(here, '../INTERACTION_COVERAGE.md')
+// From `web/src/state` up two is `web/`, where the matrix lives.
+const COVERAGE_MD = resolve(here, '../../INTERACTION_COVERAGE.md')
 describe('callback coverage — matriz de documentación', () => {
   it('INTERACTION_COVERAGE.md lista todos los callbacks del enum', () => {
-    if (!existsSync(COVERAGE_MD)) return
+    // Fail fast: the matrix is a tracked file here, so a missing one is a broken guard,
+    // not an environment we may skip.
+    expect(
+      existsSync(COVERAGE_MD),
+      `INTERACTION_COVERAGE.md is missing at the resolved path ${COVERAGE_MD} — the documentation leg cannot run`,
+    ).toBe(true)
     const md = readFileSync(COVERAGE_MD, 'utf8')
     const enumSet = new Set(extractCallbacks())
     const docSet = new Set<string>()

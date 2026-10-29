@@ -23,16 +23,17 @@ proxy over a JSON WebSocket and contains **no XMage/Java code**.
   **FakeServer** (`web/fixtures/fake.ts`): a Node WS server that speaks the real
   protocol derived from `web/src/net/types.ts`. No proxy, no server, no flakes.
   Dynamic port per test (`FakeServer.start(0)` + `setFakePort`; 8788 is the Java
-  proxy's HTTP test page — never use it here), `fullyParallel` with up to 4
-  workers (`E2E_WORKERS` to override).
+  proxy's HTTP test page — never use it here), `fullyParallel` with up to 6
+  workers (`E2E_WORKERS` to override; ~10.5 min for the whole suite on 12 cores).
+  Vite listens on 5175 unless `E2E_PORT` is set, so two runs can share the tree.
+- `npm run test:e2e:changed` — only the specs the diff against `origin/master` reaches
+  (Playwright `--only-changed`): the default loop while iterating. It selects specs through their
+  imports, so a diff that touches only `src/` usually selects ZERO specs and passes without running
+  anything; run the related specs by name too (`npx playwright test e2e/<spec>.spec.ts`).
+- `npm run test:e2e:timing` — the `@timing` lane (wall-clock / animation-order specs; CI
+  runs it as its own job with retries and excludes it from the shards).
 - `E2E_BACKEND=real npm run test:e2e:real` — against a live stack (needs the
   proxy running; see `Mage.Proxy/AGENTS.md`). Use only as the anti-drift net.
-- `npm run build:demo` — static in-browser demo (`vite build --mode demo` → `dist-demo/`,
-  published as `site/demo/`): `src/demo/` swaps the WebSocket for the FakeServer core, so the
-  scenarios under `fixtures/` are imported by `src/` and type-checked by `tsc -b`; keep them free
-  of Node APIs. Preview with `npx vite preview --outDir dist-demo`, verify with
-  `node ../scripts/verify-demo.mjs dist-demo`. New build-time constants go in both
-  `vite.config.ts` and `vitest.config.ts`.
 - `#/gallery` — P3 gallery of states (dev only): 160+ entries (the builder
   reads `web/fixtures/recorded/manifest.json` dynamically: 125 recorded frames
   today + prompts + screens/variants), no stack needed. `npx playwright test

@@ -29,7 +29,7 @@
              MatchOptions.setLlmPlayerConfigs, Personality.allNames) over real
              upstream 1.4.62 code — the stock Adamychen 1.4.62 artifacts lack
              every one of them, so never build against those. Override to build
-             for another server release: -Dmage.version=1.5.8 (XDHS fork). -->
+             for another server release: -Dmage.version=1.6.1 (XDHS fork). -->
         <mage.version>${project.version}</mage.version>
     </properties>
 

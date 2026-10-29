@@ -1,24 +1,20 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { TABLE } from '../fixtures/table-names'
 import { test, expect } from './fixtures'
 import { fakeOnly } from './support/fake-mode'
 import { withFakeServer } from './support/fake-backend'
 import { dismissInfoWindows } from './support/info-windows'
-import { startGame } from './support/start-game'
+import { quickStartGame } from './support/start-game'
 import { openDrawerTab } from './support/game-screen'
 import { mechanicsScenario } from '../fixtures/scenarios/mechanics'
-import { DECK } from '../fixtures/deck-names'
 fakeOnly()
 
 test.describe('Feed unificado con diseño carta', () => {
   test('las líneas genéricas del log se ven como cartas con tint por tipo @mechanics @feed', async ({ page }) => {
     await withFakeServer(mechanicsScenario, async () => {
-      const { pageErrors } = await startGame(page, {
+      const { pageErrors } = await quickStartGame(page, {
         prefix: 'feed',
-        tableName: TABLE.mechanics,
-        deck: DECK.advanced,
       })
       // the scenario reveals a card, which latches its viewer open over the board
       await dismissInfoWindows(page)
@@ -55,14 +51,12 @@ test.describe('Feed unificado con diseño carta', () => {
         'ni un solo banner del diseño antiguo'
       ).toHaveCount(0)
 
-      const drawCard = feed.locator('.action-feed-card.type-draw', { hasText: 'roba 7 cartas' })
-      await expect(drawCard).toHaveCount(1)
-      await expect(drawCard.locator('.action-card-bg--tint.tint-draw')).toHaveCount(1)
-      await expect(drawCard.locator('.action-player-tag', { hasText: 'feedp1' })).toHaveCount(1)
+      const drawRow = feed.locator('.action-feed-row[data-type="draw"]', { hasText: 'roba 7 cartas' })
+      await expect(drawRow).toHaveCount(1)
+      await expect(drawRow.locator('.is-player', { hasText: 'feedp1' })).toHaveCount(1)
 
-      const waitCard = feed.locator('.action-feed-card.type-phase', { hasText: 'Esperando a feedp1' })
-      await expect(waitCard).toHaveCount(1)
-      await expect(waitCard.locator('.action-card-bg--tint.tint-phase')).toHaveCount(1)
+      const waitRow = feed.locator('.action-feed-row[data-type="phase"]', { hasText: 'Esperando a feedp1' })
+      await expect(waitRow).toHaveCount(1)
 
       const shotsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'shots', 'feed-unified')
       fs.mkdirSync(shotsDir, { recursive: true })

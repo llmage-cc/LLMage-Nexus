@@ -3,6 +3,7 @@ import { normalizePrioritySound, type PrioritySoundMode } from '../audio/priorit
 import type { DeckJson } from '../net/types'
 import type { ConstructState, DraftState } from './slices/limited'
 import { mergePhaseStops } from '../game/phaseStops'
+import { normalizeDeckStacksScale } from '../decks/stacksScale'
 
 export interface ConnectionInfo {
   /** Host del proxy WebSocket (ws://wsHost:proxyPort). */
@@ -14,6 +15,7 @@ export interface ConnectionInfo {
   serverHost: string
   port: number
   username: string
+  /** Login input only: never written to storage (LBY-17). loadConn returns it empty. */
   password: string
   flagName?: string
   avatarId?: number
@@ -76,6 +78,13 @@ function writeJson(key: string, value: unknown) {
   } catch {}
 }
 
+/** The connection record as stored on the device: everything except the password (LBY-17). */
+function toSavedRecord(conn: ConnectionInfo): Partial<ConnectionInfo> {
+  const saved: Partial<ConnectionInfo> = { ...conn }
+  delete saved.password
+  return saved
+}
+
 function readJson<T>(key: string): T | undefined {
   try {
     const raw = getStorage().getItem(key)
@@ -104,7 +113,7 @@ function followBuildTunnel(conn: ConnectionInfo): ConnectionInfo {
   if (!isQuickTunnel(build) || !isQuickTunnel(conn.wsHost)) return conn
   if (hostOf(conn.wsHost) === hostOf(build)) return conn
   const next = { ...conn, wsHost: build }
-  writeJson(STORAGE_KEY, next)
+  writeJson(STORAGE_KEY, toSavedRecord(next))
   return next
 }
 
@@ -118,21 +127,26 @@ function readConn(): ConnectionInfo | null {
         serverHost: parsed.host ?? parsed.serverHost ?? 'localhost',
         port: parsed.port ?? 17171,
         username: parsed.username ?? '',
-        password: parsed.password ?? '',
+        password: '',
       }
     }
-    return { proxyPort: 8787, ...parsed } as ConnectionInfo
+    return { proxyPort: 8787, ...parsed, password: '' } as ConnectionInfo
   }
   return null
 }
 
 export function loadConn(): ConnectionInfo | null {
+  const stored = readJson<Record<string, unknown>>(STORAGE_KEY)
+  // a record written before LBY-17 still holds the password: drop it from the device
+  if (stored && typeof stored === 'object' && 'password' in stored) {
+    writeJson(STORAGE_KEY, toSavedRecord(stored as unknown as ConnectionInfo))
+  }
   const conn = readConn()
   return conn ? followBuildTunnel(conn) : null
 }
 
 export function saveConn(conn: ConnectionInfo | null) {
-  if (conn) writeJson(STORAGE_KEY, conn)
+  if (conn) writeJson(STORAGE_KEY, toSavedRecord(conn))
   else try { getStorage().removeItem(STORAGE_KEY) } catch {}
 }
 
@@ -268,11 +282,25 @@ export function loadActiveDraft(): ActiveDraftPersistence | null {
     typeof parsed.savedAt === 'number'
   ) {
     if (Date.now() - parsed.savedAt < ACTIVE_DRAFT_MAX_AGE_MS) {
-      return parsed
+      return withElapsedPickTime(parsed)
     }
     clearActiveDraft()
   }
   return null
+}
+
+/** The pick that was running keeps running on the server, so the time that
+ *  passed since the snapshot was saved comes off its timeout (the snapshot is
+ *  only written when a pick view arrives, so `savedAt` is the pick's start). */
+function withElapsedPickTime(parsed: ActiveDraftPersistence): ActiveDraftPersistence {
+  const pick = parsed.draft.message.draftPickView
+  if (!pick?.picking) return parsed
+  const elapsedSecs = (Date.now() - parsed.savedAt) / 1000
+  const timeout = Math.max(0, Math.round(pick.timeout - elapsedSecs))
+  return {
+    ...parsed,
+    draft: { ...parsed.draft, message: { ...parsed.draft.message, draftPickView: { ...pick, timeout } } },
+  }
 }
 
 export function saveActiveDraft(draft: DraftState | null, tournamentId?: string | null) {
@@ -429,7 +457,7 @@ export interface FxSettings {
   animationSpeed: number
 }
 
-const FX_SETTINGS_KEY = 'mage-web-settings'
+export const FX_SETTINGS_KEY = 'mage-web-settings'
 const FX_SPEEDS = [0.5, 1, 1.5]
 export const DEFAULT_FX_SETTINGS: FxSettings = { effects: true, animationSpeed: 1 }
 
@@ -457,7 +485,7 @@ export interface AutoAnswerStored {
   key?: string
 }
 
-const AUTO_ANSWERS_KEY = 'mage-web-auto-answers'
+export const AUTO_ANSWERS_KEY = 'mage-web-auto-answers'
 
 export function loadAutoAnswers(): AutoAnswerStored[] {
   const parsed = readJson<unknown>(AUTO_ANSWERS_KEY)
@@ -485,7 +513,7 @@ export interface ChoiceMemoryStored {
   value: string
 }
 
-const CHOICE_MEMORY_KEY = 'mage-web-choice-memory'
+export const CHOICE_MEMORY_KEY = 'mage-web-choice-memory'
 
 export function loadChoiceMemory(): ChoiceMemoryStored[] {
   const parsed = readJson<unknown>(CHOICE_MEMORY_KEY)
@@ -512,7 +540,7 @@ export interface ManaPaymentStored {
   smart: boolean
 }
 
-const MANA_PAYMENT_KEY = 'mage-web-mana-payment'
+export const MANA_PAYMENT_KEY = 'mage-web-mana-payment'
 export const DEFAULT_MANA_PAYMENT: ManaPaymentStored = {
   auto: true,
   restricted: true,
@@ -555,7 +583,7 @@ export function saveHandRequestsAllowed(allowed: boolean) {
   writeJson(HAND_REQUESTS_KEY, allowed)
 }
 
-const SMART_STOPS_KEY = 'mage-web-smart-stops'
+export const SMART_STOPS_KEY = 'mage-web-smart-stops'
 
 export function loadSmartStops(): boolean {
   try {
@@ -568,6 +596,90 @@ export function saveSmartStops(enabled: boolean) {
   try {
     getStorage().setItem(SMART_STOPS_KEY, String(enabled))
   } catch {}
+}
+
+export const DECK_STACKS_SCALE_KEY = 'mage-web-deck-stacks-scale'
+
+export function loadDeckStacksScale(): number {
+  return normalizeDeckStacksScale(readJson<unknown>(DECK_STACKS_SCALE_KEY))
+}
+
+export function saveDeckStacksScale(scale: number) {
+  writeJson(DECK_STACKS_SCALE_KEY, normalizeDeckStacksScale(scale))
+}
+
+export type DeckEditorView = 'piles' | 'list'
+export type DeckStacksGroup = 'type' | 'cmc' | 'color' | 'identity' | 'edh' | 'rarity' | 'free'
+export type DeckStacksSort = 'cmc' | 'name'
+export type DeckStacksCopies = 'separate' | 'together'
+
+const DECK_EDITOR_VIEWS: readonly DeckEditorView[] = ['piles', 'list']
+const DECK_STACKS_GROUPS: readonly DeckStacksGroup[] = ['type', 'cmc', 'color', 'identity', 'edh', 'rarity', 'free']
+const DECK_STACKS_SORTS: readonly DeckStacksSort[] = ['cmc', 'name']
+const DECK_STACKS_COPIES: readonly DeckStacksCopies[] = ['separate', 'together']
+
+function normalizeChoice<T extends string>(value: unknown, choices: readonly T[], fallback: T): T {
+  return choices.find((choice) => choice === value) ?? fallback
+}
+
+export const DECK_EDITOR_VIEW_KEY = 'mage-web-deck-editor-view'
+
+export function loadDeckEditorView(): DeckEditorView {
+  return normalizeChoice(readJson<unknown>(DECK_EDITOR_VIEW_KEY), DECK_EDITOR_VIEWS, 'piles')
+}
+
+export function saveDeckEditorView(view: DeckEditorView) {
+  writeJson(DECK_EDITOR_VIEW_KEY, normalizeChoice(view, DECK_EDITOR_VIEWS, 'piles'))
+}
+
+export const DECK_STACKS_GROUP_KEY = 'mage-web-deck-stacks-group'
+
+export function loadDeckStacksGroup(): DeckStacksGroup {
+  return normalizeChoice(readJson<unknown>(DECK_STACKS_GROUP_KEY), DECK_STACKS_GROUPS, 'type')
+}
+
+export function saveDeckStacksGroup(group: DeckStacksGroup) {
+  writeJson(DECK_STACKS_GROUP_KEY, normalizeChoice(group, DECK_STACKS_GROUPS, 'type'))
+}
+
+export const DECK_STACKS_SORT_KEY = 'mage-web-deck-stacks-sort'
+
+export function loadDeckStacksSort(): DeckStacksSort {
+  return normalizeChoice(readJson<unknown>(DECK_STACKS_SORT_KEY), DECK_STACKS_SORTS, 'cmc')
+}
+
+export function saveDeckStacksSort(sort: DeckStacksSort) {
+  writeJson(DECK_STACKS_SORT_KEY, normalizeChoice(sort, DECK_STACKS_SORTS, 'cmc'))
+}
+
+export const DECK_STACKS_COPIES_KEY = 'mage-web-deck-stacks-copies'
+
+export function loadDeckStacksCopies(): DeckStacksCopies {
+  return normalizeChoice(readJson<unknown>(DECK_STACKS_COPIES_KEY), DECK_STACKS_COPIES, 'separate')
+}
+
+export function saveDeckStacksCopies(copies: DeckStacksCopies) {
+  writeJson(DECK_STACKS_COPIES_KEY, normalizeChoice(copies, DECK_STACKS_COPIES, 'separate'))
+}
+
+export const DECK_EDITOR_DRAWER_KEY = 'mage-web-deck-editor-drawer'
+
+export function loadDeckEditorDrawer(): boolean {
+  return readJson<unknown>(DECK_EDITOR_DRAWER_KEY) !== false
+}
+
+export function saveDeckEditorDrawer(open: boolean) {
+  writeJson(DECK_EDITOR_DRAWER_KEY, open !== false)
+}
+
+export const DECK_STACKS_SEPARATE_CREATURES_KEY = 'mage-web-deck-stacks-separate-creatures'
+
+export function loadDeckStacksSeparateCreatures(): boolean {
+  return readJson<unknown>(DECK_STACKS_SEPARATE_CREATURES_KEY) === true
+}
+
+export function saveDeckStacksSeparateCreatures(separate: boolean) {
+  writeJson(DECK_STACKS_SEPARATE_CREATURES_KEY, separate === true)
 }
 
 const GAMEPLAY_PRESET_KEY = 'mage-web-gameplay-preset'
@@ -588,6 +700,8 @@ export function saveGameplayPreset(id: string | null) {
 
 const BROWSER_NOTIFICATIONS_KEY = 'mage-web-browser-notifications'
 const BOARD_REWIND_KEY = 'mage-web-board-rewind'
+const LOG_TICKER_EXPANDED_KEY = 'mage-web-log-ticker-expanded'
+const TURN_RECAP_KEY = 'mage-web-turn-recap'
 const DRAFT_HELPER_KEY = 'mage-web-draft-helper'
 const NOTIFICATION_ASKED_KEY = 'mage-web-notification-asked'
 
@@ -605,6 +719,22 @@ export function loadBoardRewind(): boolean {
 
 export function saveBoardRewind(enabled: boolean) {
   writeJson(BOARD_REWIND_KEY, enabled)
+}
+
+export function loadLogTickerExpanded(): boolean {
+  return readJson<unknown>(LOG_TICKER_EXPANDED_KEY) === true
+}
+
+export function saveLogTickerExpanded(expanded: boolean) {
+  writeJson(LOG_TICKER_EXPANDED_KEY, expanded)
+}
+
+export function loadTurnRecap(): boolean {
+  return readJson<unknown>(TURN_RECAP_KEY) === true
+}
+
+export function saveTurnRecap(enabled: boolean) {
+  writeJson(TURN_RECAP_KEY, enabled)
 }
 
 export function loadBrowserNotifications(): boolean {
@@ -630,7 +760,7 @@ export function saveNotificationAsked() {
   } catch {}
 }
 
-const PHASE_STOPS_KEY = 'mage-web-phase-stops'
+export const PHASE_STOPS_KEY = 'mage-web-phase-stops'
 export function loadPhaseStops(): PhaseStops {
   const parsed = readJson<unknown>(PHASE_STOPS_KEY)
   if (parsed) return mergePhaseStops(parsed)
@@ -661,7 +791,7 @@ export interface AudioSettings {
   prioritySound: PrioritySoundMode
 }
 
-const AUDIO_SETTINGS_KEY = 'mage-web-audio'
+export const AUDIO_SETTINGS_KEY = 'mage-web-audio'
 export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   soundEnabled: true,
   masterVolume: 0.8,
@@ -693,7 +823,7 @@ export interface MusicSettings {
   musicVolume: number
 }
 
-const MUSIC_SETTINGS_KEY = 'mage-web-music'
+export const MUSIC_SETTINGS_KEY = 'mage-web-music'
 export const DEFAULT_MUSIC_SETTINGS: MusicSettings = { musicEnabled: true, musicVolume: 0.35 }
 
 export function loadMusicSettings(): MusicSettings {
@@ -712,15 +842,18 @@ export function saveMusicSettings(settings: MusicSettings) {
 }
 
 import { ZOOM_DEFAULT, normalizeZoom } from '../appearance/zoom'
+import { normalizeAppearanceChoice, type AppearanceChoice } from '../appearance/appearanceChoice'
 import { normalizeCardStyle, normalizeTapStyle, type CardStyle, type TapStyle } from '../board/compactCard'
 import { normalizeGameUi, DEFAULT_GAME_UI, type GameUi } from '../game/gameUi'
-import { normalizeBoardFill, normalizeStackCaption, normalizeCardRender, normalizeHandRail, normalizeHandRailWidth, normalizeHandRow, normalizePtBadgeMode, normalizeShowHandCost, normalizeShowManaSource, normalizeSicknessStyle, type CardRender, type PtBadgeMode, type SicknessStyle } from '../board/cardOverlays'
+import { CARD_PREVIEW_SCALE_DEFAULT, normalizeCardPreviewScale } from '../board/cardPreviewScale'
+import { normalizeBoardSpotlight, normalizeBoardSpotlightPanel, normalizeBoardFill, normalizeStackCaption, normalizeCardRender, normalizeHandRail, normalizeHandRailWidth, normalizeHandRow, normalizePtBadgeMode, normalizeShowHandCost, normalizeShowManaSource, normalizeSicknessStyle, normalizeKeywordIconSet, normalizeKeywordAuraMode, type CardRender, type KeywordIconSet, type KeywordAuraMode, type PtBadgeMode, type SicknessStyle } from '../board/cardOverlays'
 
 export type BoardLayoutPref = 'standard' | 'pod' | 'arena'
 export type ZoomLevel = number
 
 export interface AppearanceSettings {
   sleeveId: string
+  appearance?: AppearanceChoice
   boardLayout: BoardLayoutPref
   uiScale: ZoomLevel
   cjkBoost: boolean
@@ -733,17 +866,22 @@ export interface AppearanceSettings {
   showManaSource?: boolean
   ptBadgeMode?: PtBadgeMode
   sicknessStyle?: SicknessStyle
+  keywordIcons?: KeywordIconSet
+  keywordAura?: KeywordAuraMode
   cardRender?: CardRender
   handRail?: boolean
   handRailWidth?: number
   handRow?: boolean
   boardFill?: boolean
+  boardSpotlight?: boolean
+  boardSpotlightPanel?: number
   stackCaption?: boolean
   gameUi?: GameUi
+  cardPreviewScale?: number
 }
 
-const APPEARANCE_KEY = 'mage-web-appearance'
-export const DEFAULT_APPEARANCE: AppearanceSettings = { sleeveId: 'classic', boardLayout: 'standard', uiScale: ZOOM_DEFAULT, cjkBoost: true, boardLayoutManual: false, transparentDialogs: false, showHandCost: true, showManaSource: false, ptBadgeMode: 'always', sicknessStyle: 'badge', cardRender: 'image', handRail: false, handRailWidth: 260, handRow: false, boardFill: true, stackCaption: true, gameUi: DEFAULT_GAME_UI }
+export const APPEARANCE_KEY = 'mage-web-appearance'
+export const DEFAULT_APPEARANCE: AppearanceSettings = { sleeveId: 'classic', appearance: 'dark', boardLayout: 'standard', uiScale: ZOOM_DEFAULT, cjkBoost: true, boardLayoutManual: false, transparentDialogs: false, showHandCost: true, showManaSource: false, ptBadgeMode: 'always', sicknessStyle: 'badge', keywordAura: 'subtle', cardRender: 'image', handRail: false, handRailWidth: 260, handRow: false, boardFill: true, boardSpotlight: false, boardSpotlightPanel: 22, stackCaption: true, gameUi: DEFAULT_GAME_UI, cardPreviewScale: CARD_PREVIEW_SCALE_DEFAULT }
 
 const VALID_LAYOUTS: BoardLayoutPref[] = ['standard', 'pod', 'arena']
 
@@ -758,7 +896,7 @@ export function loadAppearanceSettings(): AppearanceSettings {
     const cjkBoost = typeof parsed.cjkBoost === 'boolean' ? parsed.cjkBoost : DEFAULT_APPEARANCE.cjkBoost
     const playmatId = typeof parsed.playmatId === 'string' ? parsed.playmatId : undefined
     const transparentDialogs = parsed.transparentDialogs === true
-    return { sleeveId: sid, boardLayout: layout, uiScale: scale, cjkBoost, boardLayoutManual: parsed.boardLayoutManual === true, cardStyle: normalizeCardStyle(parsed.cardStyle), tapStyle: normalizeTapStyle(parsed.tapStyle), transparentDialogs, showHandCost: normalizeShowHandCost(parsed.showHandCost), showManaSource: normalizeShowManaSource(parsed.showManaSource), ptBadgeMode: normalizePtBadgeMode(parsed.ptBadgeMode), sicknessStyle: normalizeSicknessStyle(parsed.sicknessStyle), cardRender: normalizeCardRender(parsed.cardRender), handRail: normalizeHandRail(parsed.handRail), handRailWidth: normalizeHandRailWidth(parsed.handRailWidth), handRow: normalizeHandRow(parsed.handRow), boardFill: normalizeBoardFill(parsed.boardFill), stackCaption: normalizeStackCaption(parsed.stackCaption), gameUi: normalizeGameUi(parsed.gameUi), ...(playmatId ? { playmatId } : null) }
+    return { sleeveId: sid, appearance: normalizeAppearanceChoice(parsed.appearance), boardLayout: layout, uiScale: scale, cjkBoost, boardLayoutManual: parsed.boardLayoutManual === true, cardStyle: normalizeCardStyle(parsed.cardStyle), tapStyle: normalizeTapStyle(parsed.tapStyle), transparentDialogs, showHandCost: normalizeShowHandCost(parsed.showHandCost), showManaSource: normalizeShowManaSource(parsed.showManaSource), ptBadgeMode: normalizePtBadgeMode(parsed.ptBadgeMode), sicknessStyle: normalizeSicknessStyle(parsed.sicknessStyle), keywordIcons: normalizeKeywordIconSet(parsed.keywordIcons), keywordAura: normalizeKeywordAuraMode(parsed.keywordAura), cardRender: normalizeCardRender(parsed.cardRender), handRail: normalizeHandRail(parsed.handRail), handRailWidth: normalizeHandRailWidth(parsed.handRailWidth), handRow: normalizeHandRow(parsed.handRow), boardFill: normalizeBoardFill(parsed.boardFill), boardSpotlight: normalizeBoardSpotlight(parsed.boardSpotlight), boardSpotlightPanel: normalizeBoardSpotlightPanel(parsed.boardSpotlightPanel), stackCaption: normalizeStackCaption(parsed.stackCaption), gameUi: normalizeGameUi(parsed.gameUi), cardPreviewScale: normalizeCardPreviewScale(parsed.cardPreviewScale), ...(playmatId ? { playmatId } : null) }
   }
   return { ...DEFAULT_APPEARANCE }
 }

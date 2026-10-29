@@ -8,7 +8,7 @@ import { setState } from './state/state'
 import { parseDeepLink } from './lobby/deepLink'
 import { canAutoConnect } from './lobby/autoConnect'
 import { getAuthToken } from './net/authToken'
-import { setSetting } from './state/actions'
+import { setSetting, watchAppearanceStorage } from './state/actions'
 import { ZOOM_DEFAULT, stepZoom } from './appearance/zoom'
 import { applyFxRoot } from './board/fx'
 import { useTranslation } from './i18n'
@@ -16,6 +16,7 @@ import { soundManager } from './audio/soundManager'
 import { useLobbyMusic } from './audio/useLobbyMusic'
 import { installUiClickSound } from './audio/uiClickSound'
 import { loadAudioSettings, loadMusicSettings, loadAppearanceSettings, applyAppearanceToDocument } from './state/persistence'
+import { applyAppearanceChoice } from './appearance/appearanceChoice'
 import './ui/screenMotion.css'
 import LoginScreen from './lobby/LoginScreen'
 import ManaPips from './lobby/ManaPips'
@@ -27,7 +28,6 @@ import DeckIssuesDialog from './lobby/DeckIssuesDialog'
 import SetupWizard from './setup/SetupWizard'
 import { OPEN_SETUP_EVENT } from './setup/setupFlag'
 import { bootPlanFromStorage } from './setup/bootRestore'
-import GameScreen from './game/GameScreen'
 import GameEndDialog from './game/GameEndDialog'
 import EliminatedDialog from './game/EliminatedDialog'
 import ConfirmHost from './ui/ConfirmHost'
@@ -35,11 +35,11 @@ import DraftScreen from './game/DraftScreen'
 import ConstructScreen from './game/ConstructScreen'
 import Attribution from './system/Attribution'
 import LoginRetryHint from './system/LoginRetryHint'
-import DemoTour from './demo/DemoTour'
 
 // State gallery (dev only). The dynamic import sits behind
 // `import.meta.env.DEV`, so the production build does not include the frames.
 const GalleryScreen = import.meta.env.DEV ? lazy(() => import('./dev/GalleryScreen')) : null
+const GameScreen = lazy(() => import('./game/GameScreen'))
 
 export default function App() {
   const { t, lang } = useTranslation()
@@ -160,6 +160,12 @@ export default function App() {
   }, [lang])
 
   useEffect(() => {
+    applyAppearanceChoice(settings.appearance)
+  }, [settings.appearance])
+
+  useEffect(() => watchAppearanceStorage(), [])
+
+  useEffect(() => {
     const onBeforeUnload = () => undefined
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
@@ -182,6 +188,10 @@ export default function App() {
     window.addEventListener('keydown', onZoomKeys)
     return () => window.removeEventListener('keydown', onZoomKeys)
   }, [settings.uiScale])
+
+  useEffect(() => {
+    if (phase === 'lobby' || phase === 'staging' || phase === 'spectating_pending') void import('./game/GameScreen')
+  }, [phase])
 
   const banner = linkBanner({ connecting, wsAlive, link, linkAttempt })
 
@@ -222,7 +232,9 @@ export default function App() {
         ) : phase === 'staging' ? (
           <SpectatorStagingScreen mode="player" />
         ) : phase === 'game' ? (
-          <GameScreen />
+          <Suspense fallback={null}>
+            <GameScreen />
+          </Suspense>
         ) : phase === 'connecting' ? (
           <div className="login-wrap">
             <div className="login-card panel connecting-splash">
@@ -244,9 +256,8 @@ export default function App() {
       <EliminatedDialog />
       <ConfirmHost />
       <DeckIssuesDialog />
-      {__DEMO__ && <DemoTour />}
       {showSetup && <SetupWizard onClose={() => setShowSetup(false)} />}
-      {phase !== 'game' && (
+      {phase !== 'game' && screenKey !== 'login' && (
         <footer className="app-attribution">
           <Attribution />
         </footer>

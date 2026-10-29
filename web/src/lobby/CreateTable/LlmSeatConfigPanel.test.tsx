@@ -43,6 +43,12 @@ describe('LlmSeatConfigPanel — model/personality pickers', () => {
     expect(screen.queryByTestId('llm-model-select')).toBeNull()
   })
 
+  it('carries the allowlist hint under the provider field (a remote host must be allowed by the proxy)', () => {
+    renderPanel()
+    expect(screen.getByTestId('llm-provider')).toBeDefined()
+    expect(screen.getByText(/--allowedModelHosts/)).toBeDefined()
+  })
+
   it('fetch success fills the select AND clears the loading flag', async () => {
     let resolve!: (v: cmds.LlmListResult) => void
     onModelFetch().mockReturnValue(new Promise((r) => { resolve = r }))
@@ -168,5 +174,63 @@ describe('LlmSeatConfigPanel — endpoint requirement (gap 2)', () => {
   it('flags a custom endpoint that is not an http(s) URL, quoting it', () => {
     renderPanel({ apiEndpoint: 'not-a-url' })
     expect(screen.getByTestId('llm-endpoint-problem-1').textContent).toContain('not-a-url')
+  })
+})
+
+/**
+ * Per-seat API dialect: chat-completions by default, or the Responses / Anthropic
+ * Messages wire shapes. "default" is a UI sentinel — a fresh config materialises
+ * '' so the create payload omits the key (the engine throws on an unknown value).
+ */
+describe('LlmSeatConfigPanel — API dialect selector', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  function renderPanel(config: Record<string, unknown> = {}) {
+    const onChange = vi.fn()
+    render(
+      <LlmSeatConfigPanel
+        seatIndex={0}
+        config={{ ...defaultLlmConfig(), ...config }}
+        onChange={onChange}
+      />,
+    )
+    return { onChange }
+  }
+
+  it('renders the dialect select with the default plus the three dialects', () => {
+    renderPanel()
+    const select = screen.getByTestId('llm-apiDialect') as HTMLSelectElement
+    expect(Array.from(select.options).map((o) => o.value)).toEqual([
+      'default',
+      'chat-completions',
+      'openai-responses',
+      'anthropic-messages',
+    ])
+    // A fresh config stores '' (see defaultLlmConfig) yet the control shows the
+    // default option instead of going blank.
+    expect(select.value).toBe('default')
+  })
+
+  it('shows a stored explicit dialect', () => {
+    renderPanel({ apiDialect: 'openai-responses' })
+    expect((screen.getByTestId('llm-apiDialect') as HTMLSelectElement).value).toBe('openai-responses')
+  })
+
+  it('choosing a dialect writes it into the seat config', () => {
+    const { onChange } = renderPanel()
+    fireEvent.change(screen.getByTestId('llm-apiDialect'), { target: { value: 'anthropic-messages' } })
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ apiDialect: 'anthropic-messages' }))
+  })
+
+  it('choosing the default option stores the sentinel, which the wire conversion drops', () => {
+    const { onChange } = renderPanel({ apiDialect: 'chat-completions' })
+    fireEvent.change(screen.getByTestId('llm-apiDialect'), { target: { value: 'default' } })
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ apiDialect: 'default' }))
   })
 })

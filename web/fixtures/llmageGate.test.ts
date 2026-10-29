@@ -58,7 +58,6 @@ describe('llmageScenario — verb shapes', () => {
           llm: true,
           p1: true,
           replayScrubber: true,
-          replaySidecar: true,
           serverVersion: '1.4.62-V1',
         },
       })
@@ -172,7 +171,7 @@ describe('llmageScenario — verb shapes', () => {
     const ws = await connect(server)
     try {
       const connect = await request(ws, 'connect', { username: 'tester' })
-      expect(connect.data).toMatchObject({ capabilities: { llm: false, p1: false, replayScrubber: false, replaySidecar: false } })
+      expect(connect.data).toMatchObject({ capabilities: { llm: false, p1: false, replayScrubber: false } })
       const types = (await request(ws, 'getPlayerTypes')).data as string[]
       expect(types).not.toContain('COMPUTER_LLM')
       expect(types).not.toContain('COMPUTER_P1')

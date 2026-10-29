@@ -2,8 +2,7 @@ import type { TableView } from '../net/types'
 import Button from '../ui/Button'
 import Icon from '../ui/Icon'
 import { useTranslation, toBcp47Locale } from '../i18n'
-import { formatDeckTypeName, formatTimeAgo } from './lobbyUtils'
-import { tableOwnerName } from './TableFilterBar'
+import { canRejoinGame, formatDeckTypeName, formatTimeAgo, tableOwnerName } from './lobbyUtils'
 import './ActiveTablesBar.css'
 
 interface Props {
@@ -17,7 +16,7 @@ interface Props {
   onRemove?: (t: TableView) => void
 }
 
-export default function ActiveTablesBar({ tables, username, busyTable, onOpenStaging, onStart, onResume, onRemove }: Props) {
+export default function ActiveTablesBar({ tables, username, busyTable, onOpenStaging, onStart, onWatch, onResume, onRemove }: Props) {
   const { t, lang } = useTranslation()
 
   if (!tables || tables.length === 0) return null
@@ -38,6 +37,8 @@ export default function ActiveTablesBar({ tables, username, busyTable, onOpenSta
         const totalSeats = tTable.seats?.length ?? 0
         const filledSeats = tTable.seats?.filter((s) => !!s.playerName).length ?? 0
         const owner = tableOwnerName(tTable)
+        // On an all-bot table there is no seat to reclaim.
+        const canRejoin = canRejoinGame(tTable, username)
         const canRemove = !!onRemove && !isPlaying && tTable.tableState !== 'FINISHED'
           && !!owner && !!username && owner.toLowerCase() === username.toLowerCase()
 
@@ -90,11 +91,19 @@ export default function ActiveTablesBar({ tables, username, busyTable, onOpenSta
                 </Button>
               )}
               {isPlaying && (
-                <Button variant="soft" size="sm" data-testid="btn-resume"
-                  onClick={() => onResume(tTable)}
-                  title={t('lobby', 'active_table_resume')}>
-                  <Icon name="swords" size={13} /> {t('lobby', 'active_table_resume')}
-                </Button>
+                canRejoin ? (
+                  <Button variant="soft" size="sm" data-testid="btn-resume"
+                    onClick={() => onResume(tTable)}
+                    title={t('lobby', 'active_table_resume')}>
+                    <Icon name="swords" size={13} /> {t('lobby', 'active_table_resume')}
+                  </Button>
+                ) : (
+                  <Button variant="soft" size="sm" data-testid="btn-spectate"
+                    onClick={() => onWatch(tTable)}
+                    title={t('lobby', 'watch_btn')}>
+                    <Icon name="eye" size={13} /> {t('lobby', 'watch_btn')}
+                  </Button>
+                )
               )}
               {!isPlaying && (
                 <Button variant="subtle" size="sm" data-testid="btn-staging"

@@ -89,9 +89,22 @@ describe('SidePanel header', () => {
     const { container, onClose } = renderPanel()
     const close = container.querySelector<HTMLButtonElement>('.side-panel-head .side-panel-close')
     expect(close).not.toBeNull()
+    expect(close!.getAttribute('data-testid')).toBe('side-panel-close')
     expect(close!.getAttribute('aria-label')).toBeTruthy()
     fireEvent.click(close!)
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('PNL-10: Escape closes the open panel', () => {
+    const { onClose } = renderPanel()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('PNL-10: another key does not close the panel', () => {
+    const { onClose } = renderPanel()
+    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('PNL-1: the title bar names the active tab in a heading and keeps the head slot', () => {

@@ -49,7 +49,7 @@ let loadPromise: Promise<Deck[]> | null = null
 function toDeck(entry: BundledDeckEntry): Deck {
   // Basic lands arrive plain (empty printing) and get their preset printing
   // filled in here, client-side, exactly like an imported text decklist.
-  return {
+  const deck: Deck = {
     id: entry.id,
     name: entry.name,
     // The library travels with the deck: it is what groups the deck pickers
@@ -58,6 +58,14 @@ function toDeck(entry: BundledDeckEntry): Deck {
     cards: normalizeDeckCards(entry.cards.map(expandBundledCard)),
     sideboard: normalizeDeckCards(entry.sideboard.map(expandBundledCard)),
   }
+  if (entry.commanders && entry.commanders.length > 0) {
+    // Commander decks ship with the command zone designated (the generator
+    // lifted the old `SB:` commander into `cards` and recorded it here). The
+    // deck pickers/validators and `prepareDeckForXMage` read this to send the
+    // explicit `commanders` field to the proxy.
+    deck.commanders = normalizeDeckCards(entry.commanders.map(expandBundledCard))
+  }
+  return deck
 }
 
 /** Manifest of the loaded corpus (deck count + per-format breakdown), or null. */

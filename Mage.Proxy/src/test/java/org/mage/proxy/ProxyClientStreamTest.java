@@ -36,7 +36,11 @@ class ProxyClientStreamTest {
         final List<Sent> sent = new ArrayList<>();
 
         RecordingGateway() {
-            super(Config.parse(new String[]{"--wsPort", "0", "--simRoster", "none"}));
+            this(Config.parse(new String[]{"--wsPort", "0", "--simRoster", "none"}));
+        }
+
+        RecordingGateway(Config config) {
+            super(config);
         }
 
         @Override

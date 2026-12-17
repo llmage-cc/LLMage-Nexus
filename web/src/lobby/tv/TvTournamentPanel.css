@@ -1,0 +1,266 @@
+/* Tournament directory / follow panel (TV Mode). */
+.tv-tournament-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: 100%;
+  min-width: 0;
+  color: var(--fg-1);
+}
+
+/* ── Directory ─────────────────────────────────────────────────────────── */
+.tv-tournament-directory {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.tv-tournament-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tv-tournament-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.tv-tournament-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-2h) var(--sp-3);
+  border: 1px solid var(--veil-2);
+  border-radius: var(--r-base);
+  background: rgb(var(--ink-2-rgb) / 0.6);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.tv-tournament-item:hover,
+.tv-tournament-item:focus-visible,
+.tv-tournament-entry.is-open .tv-tournament-item {
+  border-color: rgb(var(--brand-rgb) / 0.55);
+  background: rgb(var(--brand-rgb) / 0.1);
+  outline: none;
+}
+
+.tv-tournament-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.tv-tournament-item-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1h);
+  font-weight: 700;
+  color: var(--fg-hi);
+  overflow-wrap: anywhere;
+}
+
+.tv-tournament-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1h);
+  font-size: var(--fs-2xs);
+  color: var(--fg-3);
+}
+
+.tv-tournament-type {
+  color: var(--gold-300);
+  font-weight: 600;
+}
+
+.tv-tournament-item-go {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-shrink: 0;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  color: var(--brand-fg);
+}
+
+.tv-tournament-follow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-1) var(--sp-1);
+}
+
+/* ── Followed event ────────────────────────────────────────────────────── */
+.tv-tournament-target {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2h);
+  min-width: 0;
+}
+
+.tv-tournament-target-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.tv-tournament-target-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1h);
+  min-width: 0;
+}
+
+.tv-tournament-name {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 800;
+  color: var(--fg-hi);
+  overflow-wrap: anywhere;
+}
+
+.tv-tournament-heading {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  color: var(--fg-1);
+}
+
+.tv-tournament-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--fg-3);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.tv-tournament-waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1h);
+  padding: var(--sp-3);
+  border: 1px solid var(--veil-2);
+  border-radius: var(--r-base);
+  background: rgb(var(--ink-rgb) / 0.35);
+}
+
+.tv-tournament-waiting-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 800;
+  color: var(--fg-hi);
+}
+
+.tv-tournament-leader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-2h);
+  border: 1px solid rgb(var(--gold-rgb) / 0.3);
+  border-radius: var(--r-base);
+  background: rgb(var(--gold-rgb) / 0.08);
+}
+
+.tv-tournament-leader-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1h);
+  font-weight: 700;
+  color: var(--gold-300);
+}
+
+.tv-tournament-leader-points {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--fg-2);
+}
+
+.tv-tournament-players {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  max-height: min(34vh, 320px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.tv-tournament-player {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-2) var(--sp-2h);
+  border: 1px solid var(--veil-2);
+  border-radius: var(--r-base);
+  background: rgb(var(--ink-2-rgb) / 0.5);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.tv-tournament-player:hover:not(:disabled),
+.tv-tournament-player:focus-visible:not(:disabled) {
+  border-color: rgb(var(--brand-rgb) / 0.55);
+  background: rgb(var(--brand-rgb) / 0.1);
+  outline: none;
+}
+
+.tv-tournament-player:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.tv-tournament-player-name {
+  font-weight: 700;
+  color: var(--fg-1);
+  overflow-wrap: anywhere;
+}
+
+.tv-tournament-player-points {
+  margin-left: auto;
+  font-weight: 800;
+  color: var(--ok);
+  white-space: nowrap;
+}
+
+.tv-tournament-player-results {
+  max-width: 45%;
+  font-size: var(--fs-2xs);
+  color: var(--fg-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-tournament-standings {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.tv-tournament-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+}

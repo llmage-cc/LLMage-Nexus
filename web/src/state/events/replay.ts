@@ -16,6 +16,10 @@ export function handleReplayGame(objectId: string | null): void {
   const s = getState()
   const base = s.replay && s.replay.gameId === objectId ? s.replay : null
   setState({
+    // A replay is a different screen: a live game's result dialog must not
+    // hover over it (TV can load a replay right after a held result).
+    gameEnd: null,
+    gameEndLlmSeats: null,
     replay: {
       gameId: objectId,
       frame: base?.frame ?? null,

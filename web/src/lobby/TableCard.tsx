@@ -384,6 +384,7 @@ export default function TableCard({
           </Button>
         ) : (
           <IconButton size="sm" icon="eye" data-testid="watch-btn"
+            className="watch-eye"
             label={watchBlocked ? t('lobby', 'no_spectators') : t('lobby.watch_btn')}
             disabled={busyTable === tTable.tableId || watchBlocked}
             onClick={() => onWatch(tTable)} />

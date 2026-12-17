@@ -824,13 +824,13 @@ export interface MusicSettings {
 }
 
 export const MUSIC_SETTINGS_KEY = 'mage-web-music'
-export const DEFAULT_MUSIC_SETTINGS: MusicSettings = { musicEnabled: true, musicVolume: 0.35 }
+export const DEFAULT_MUSIC_SETTINGS: MusicSettings = { musicEnabled: false, musicVolume: 0.35 }
 
 export function loadMusicSettings(): MusicSettings {
   const parsed = readJson<Partial<MusicSettings>>(MUSIC_SETTINGS_KEY)
   if (parsed) {
     return {
-      musicEnabled: parsed.musicEnabled !== false,
+      musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : DEFAULT_MUSIC_SETTINGS.musicEnabled,
       musicVolume: typeof parsed.musicVolume === 'number' ? Math.max(0, Math.min(1, parsed.musicVolume)) : DEFAULT_MUSIC_SETTINGS.musicVolume,
     }
   }

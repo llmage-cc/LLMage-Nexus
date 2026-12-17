@@ -77,7 +77,7 @@ A result echoes the action and the request id:
  "errorCode": "PASSWORD", "error": "Wrong password"}
 ```
 
-The client keeps one pending promise per request id and arms a 30-second timeout. A request that never receives a result resolves on the client as a failed result with `errorCode: "TIMEOUT"`, so a dropped frame cannot leave a dialog spinning forever. If a reply arrives without a request id, the client falls back to the oldest pending request for that action.
+The client keeps one pending promise per request id and arms a 30-second timeout by default; long-running actions such as `connect`, `joinGame` and `startMatch` use 120 seconds. A request that never receives a result resolves on the client as a failed result with `errorCode: "TIMEOUT"`, so a dropped frame cannot leave a dialog spinning forever. If a reply arrives without a request id, the client falls back to the oldest pending request for that action.
 
 Only `connect` and `ping` are allowed before login. Everything else on an unauthorized connection answers `NOT_AUTHORIZED`. `ping` is answered immediately on the WebSocket thread, never queued behind session work, because the client's heartbeat treats a slow queue as a dead socket.
 
@@ -186,8 +186,8 @@ Errors are actionable, not decorative: the client maps a version mismatch to a d
 
 Two versions travel independently:
 
-- **The JSON protocol version** is a single number, currently `1`, reported by `getServerInfo`. It changes only when the envelope contract changes incompatibly.
-- **The XMage release** is the engine version the proxy compiles against, currently `1.4.62-V1`. The server's handshake requires a matching release; a different one is refused with `VERSION_MISMATCH` and a detail naming both versions. No retry helps; the proxy must be built against that release.
+- **The JSON protocol version** is a single string, currently `"1"` (emitted as `"protocolVersion": "1"`), reported by `getServerInfo`. It changes only when the envelope contract changes incompatibly.
+- **The XMage release** is the engine version the proxy compiles against, currently `1.4.63-V2`. The server's handshake requires a matching release; a different one is refused with `VERSION_MISMATCH` and a detail naming both versions. No retry helps; the proxy must be built against that release.
 
 Compatibility inside one release is additive. New view fields appear in the schema and the generated types, and a client that does not know a field ignores it. New events are added to the known-method list; unknown methods are ignored rather than crashing the router.
 
@@ -195,7 +195,7 @@ The `capabilities` object on a successful connect tells the client what the conn
 
 ```json
 {"llm": true, "p1": false, "replayScrubber": true,
- "serverVersion": "1.4.62-V1", "playerTypes": ["HUMAN", "COMPUTER_LLM"]}
+ "serverVersion": "1.4.63-V2", "playerTypes": ["HUMAN", "COMPUTER_LLM"]}
 ```
 
 A missing block means an old proxy or a stock server, and every capability-gated feature stays hidden. Two-sided gating is deliberate: the client hides the controls, and the proxy rejects a request that carries gated content before any server call.

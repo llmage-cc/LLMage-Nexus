@@ -28,8 +28,9 @@ its `ws_open` activity lines, so tunnel visitors are counted by real IP. This se
 
 1. listens on its own port (`8790`) that has **no public tunnel** (the cloudflared units only forward 8788 web,
    8787 WebSocket and 8797 XDHS);
-2. accepts only clients whose socket address is inside `STATUS_ALLOW` (default private IPv4 ranges; the unit uses
-   `192.168.1.0/24`) and **rejects loopback**, so even a tunnel pointed at 8790 by mistake gets `403`;
+2. accepts only clients whose socket address is inside `STATUS_ALLOW` (default private IPv4 ranges; narrow it to
+   your `<lan-subnet>` in the unit if you want LAN-only). The default list excludes loopback, so even a tunnel
+   pointed at 8790 by mistake gets `403`;
 3. ignores `X-Forwarded-For`, serves only `GET`, and sends a strict CSP.
 
 Never add `127.0.0.0/8` to `STATUS_ALLOW` on the host (the service logs a warning if you do).
@@ -41,7 +42,7 @@ Never add `127.0.0.0/8` to `STATUS_ALLOW` on the host (the service logs a warnin
 | `STATUS_PORT` / `STATUS_BIND` | `8790` / `0.0.0.0` |
 | `STATUS_ALLOW` | `192.168.0.0/16,10.0.0.0/8,172.16.0.0/12` |
 | `STATUS_DB` | `./data/status.db` |
-| `PROXY_UNIT` / `TUNNELS_USER` | `xmage-proxy` / `adam` (owner of the cloudflared user units) |
+| `PROXY_UNIT` / `TUNNELS_USER` | `xmage-proxy` / the account running this service; set `TUNNELS_USER` to the owner of the cloudflared user units when they differ |
 | `XMAGE_HOST` / `XMAGE_PORT` | `beta.xmage.today` / `17171` |
 | `PROXY_HTTP` | `http://127.0.0.1:8788/` |
 | `STATUS_SAMPLE_SECS` / `STATUS_SAMPLE_RETENTION_DAYS` | `30` / `180` |
@@ -50,24 +51,35 @@ Never add `127.0.0.0/8` to `STATUS_ALLOW` on the host (the service logs a warnin
 
 The service user must be able to read the journal (group `adm` or `systemd-journal`).
 
+## Install (first time)
+
+The unit runs as the `xmage-status` service account from the `/opt/xmage-status` prefix:
+
+```bash
+sudo useradd --system --user-group --home-dir /opt/xmage-status --shell /usr/sbin/nologin xmage-status
+sudo install -d -o xmage-status -g xmage-status /opt/xmage-status /opt/xmage-status/data
+sudo usermod -aG systemd-journal xmage-status    # or the `adm` group: journal read access
+```
+
 ## Deploy / update
 
 ```bash
-ops/status/deploy.sh                 # default host adam@192.168.1.225; asks for the sudo password once
+ops/status/deploy.sh user@host       # target is required; asks for the sudo password once
 ```
 
-It copies `server.mjs`, `public/` and the unit to `~/xmage-status/`, installs
+It copies `server.mjs`, `ranking.mjs`, `public/` and the unit into `$PREFIX` (default `/opt/xmage-status`), installs
 `/etc/systemd/system/xmage-status.service` and restarts it. Updating the dashboard never restarts the proxy.
-Open `http://192.168.1.225:8790/` from any machine on the LAN.
+Open `http://<host>:8790/` from any machine on the LAN.
 
 ## Local development
 
 ```bash
-ssh adam@192.168.1.225 'journalctl -u xmage-proxy -o json --output-fields=MESSAGE,SYSLOG_IDENTIFIER,_PID' > /tmp/journal.json
+ssh user@host 'journalctl -u xmage-proxy -o json --output-fields=MESSAGE,SYSLOG_IDENTIFIER,_PID' > /tmp/journal.json
 STATUS_ALLOW=127.0.0.0/8 STATUS_DB=/tmp/status.db STATUS_JOURNAL_FILE=/tmp/journal.json node ops/status/server.mjs
 ```
 
 ## API
 
-`GET /api/live`, `/api/stats?range=24h|7d|30d|90d|all`, `/api/players?range=…`, `/api/system?range=24h|7d|30d|90d`,
+`GET /api/live`, `/api/stats?range=24h|7d|30d|90d|all`, `/api/players?range=…`, `/api/reports?range=…`,
+`/api/report?id=…`, `/api/system?range=24h|7d|30d|90d`,
 `/api/logs?source=proxy&view=clean|all|activity|problems&q=…&after=<cursor>`, `/api/health`.

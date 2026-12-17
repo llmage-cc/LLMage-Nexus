@@ -4,6 +4,7 @@
   width: var(--dial-w);
   height: var(--dial-h);
   pointer-events: none;
+  --dial-pip: 38px;
 }
 
 .phase-dial::before {
@@ -49,10 +50,10 @@
 
 .phase-dial .phase-dial-pip {
   position: absolute;
-  width: 38px;
-  height: 38px;
+  width: var(--dial-pip);
+  height: var(--dial-pip);
   min-width: 0;
-  margin: -19px 0 0 -19px;
+  margin: calc(var(--dial-pip) / -2) 0 0 calc(var(--dial-pip) / -2);
   padding: 0;
   display: grid;
   place-items: center;
@@ -163,6 +164,7 @@
 .phase-dial .action-button-container--dial .big-action-btn.action-waiting,
 .phase-dial .action-button-container--dial .big-action-btn.disabled {
   opacity: 1;
+  padding-inline: var(--sp-1);
   color: var(--fg-2);
   background: var(--dial-wait);
   box-shadow: 0 0 0 4px var(--ink-gap), 0 0 0 5px var(--line-3);
@@ -251,6 +253,74 @@
   display: none;
 }
 
+/* Phone (rule 1, decision 7): the stop-scope switch sits at the top of the
+   opened dial, above the pip arc, so a tap reaches both choices without
+   covering a pip. Only rendered at ≤600 px (PhaseDial switches on narrow). */
+.phase-dial-scope {
+  position: absolute;
+  left: var(--dial-cx);
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: stretch;
+  padding: var(--sp-0h);
+  gap: var(--sp-0h);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-2);
+  background: rgb(var(--ink-1-rgb, 11 16 27) / 0.94);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.phase-dial-scope-btn {
+  min-height: 32px;
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--fg-3);
+  font-family: var(--font-display, sans-serif);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.phase-dial-scope-btn.is-on {
+  color: var(--ink-0);
+  background: linear-gradient(135deg, var(--gold-300), var(--gold-500));
+}
+
+/* The phone dial has no action button in its core: the action lives in the
+   slim bar. The core becomes the step label instead of an empty hole. */
+.phase-dial--phone .phase-dial-core {
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  background: rgb(var(--ink-1-rgb, 11 16 27) / 0.9);
+}
+
+.phase-dial--phone .phase-dial-name {
+  position: absolute;
+  left: var(--dial-cx);
+  top: var(--dial-cy);
+  display: block;
+  transform: translate(-50%, -50%);
+  width: auto;
+  max-width: calc(var(--dial-core) - 18px);
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-1);
+  pointer-events: none;
+}
+
 @container board (max-width: 520px) {
   .phase-dial-name {
     position: absolute;
@@ -292,7 +362,7 @@
 .phase-dial .action-button-container--dial .big-action-btn.disabled .action-btn-label {
   font-size: var(--fs-sm);
   letter-spacing: 0.02em;
-  max-width: calc(var(--dial-core) - 16px);
+  max-width: calc(var(--dial-core) - var(--sp-1) - var(--sp-1));
   text-align: center;
 }
 

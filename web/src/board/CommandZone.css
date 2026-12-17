@@ -147,3 +147,9 @@
   border-color: rgb(var(--mana-u-rgb) / 0.6);
   box-shadow: 0 0 12px rgb(var(--mana-u-rgb) / 0.4);
 }
+
+@media (max-width: 600px) {
+  .game--phone .emblems-wrap {
+    --card-w: clamp(44px, 15vw, 64px);
+  }
+}

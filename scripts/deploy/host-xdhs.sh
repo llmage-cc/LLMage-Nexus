@@ -10,7 +10,7 @@
 # Usage: scripts/deploy/host-xdhs.sh [XDHS_TAG]
 #
 # Env overrides:
-#   REPO=/path/to/repo            XDHS_DIR=~/Escritorio/xmage-xdhs
+#   REPO=/path/to/repo            XDHS_DIR=$HOME/xmage-xdhs
 #   XDHS_VERSION=1.6.1            SERVICE=xmage-proxy-xdhs
 #   PROXY_LINK=~/xmage-proxy-xdhs.jar
 #   WS_PORT=8797  HTTP_PORT=8798  BIND=127.0.0.1  READY_TIMEOUT=60
@@ -18,13 +18,13 @@
 #   JAVA_HOME=/path/to/jdk  MVN_BIN_DIR=/path/to/maven/bin  NVM_DIR=~/.nvm
 set -euo pipefail
 
-REPO="${REPO:-$HOME/Escritorio/xmage-nexus}"
-XDHS_DIR="${XDHS_DIR:-$HOME/Escritorio/xmage-xdhs}"
+REPO="${REPO:?set REPO to the repo checkout on this host (e.g. $HOME/xmage-nexus)}"
+XDHS_DIR="${XDHS_DIR:-$HOME/xmage-xdhs}"
 XDHS_TAG="${1:-1.6.1-XDHS-r2}"
 XDHS_VERSION="${XDHS_VERSION:-${XDHS_TAG%%-*}}"
 SERVICE="${SERVICE:-xmage-proxy-xdhs}"
 PROXY_LINK="${PROXY_LINK:-$HOME/xmage-proxy-xdhs.jar}"
-RUN_DIR="${RUN_DIR:-$HOME/Escritorio/xmage-xdhs-run}"
+RUN_DIR="${RUN_DIR:-$HOME/xmage-xdhs-run}"
 WS_PORT="${WS_PORT:-8797}"
 HTTP_PORT="${HTTP_PORT:-8798}"
 READY_TIMEOUT="${READY_TIMEOUT:-60}"

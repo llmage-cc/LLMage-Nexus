@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import ArenaBoard from './ArenaBoard'
-import { setSeatFocus, setSetting } from '../state/store'
+import { reset, setSeatFocus, setSetting, setState } from '../state/store'
+import { NARROW_QUERY } from '../game/useNarrowScreen'
 import { makeCard, makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import type { CardView, GameView } from '../net/types'
 
@@ -340,6 +341,134 @@ describe('ArenaBoard', () => {
       const strip = container.querySelector('[data-seat-mode="status"][data-player-id="p3"]') as HTMLElement
       fireEvent.click(strip)
       expect(getByTestId('seat-focus-p3').getAttribute('aria-pressed')).toBe('true')
+    })
+  })
+
+  describe('watched games on a phone (rule 4)', () => {
+    const originalMatchMedia = window.matchMedia
+
+    function setNarrow(narrow: boolean) {
+      window.matchMedia = ((query: string) => ({
+        matches: narrow && query === NARROW_QUERY,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia
+    }
+
+    function spectatorGame(): GameView {
+      return makeGameView({
+        activePlayerId: 'p2',
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', life: 40 }),
+          makePlayer({ playerId: 'p2', name: 'Bob', life: 40 }),
+          makePlayer({ playerId: 'p3', name: 'Carol', life: 40 }),
+        ],
+      })
+    }
+
+    function replayState(game: GameView) {
+      return {
+        gameId: 'replay-1',
+        frame: game,
+        stateIndex: 0,
+        stateCount: 1,
+        frameCount: 1,
+        playing: false,
+        done: null,
+        llmFrames: [],
+        gameLog: [],
+        hasLlmPlayers: null,
+        perspectivePlayerId: null,
+      }
+    }
+
+    afterEach(() => {
+      window.matchMedia = originalMatchMedia
+      reset()
+      cleanup()
+    })
+
+    it('a spectator at phone width gets the bottom seat as a mirrored opponent seat', () => {
+      setNarrow(true)
+      const { container, queryByTestId } = render(<ArenaBoard game={spectatorGame()} />)
+      const bottom = container.querySelector('.arena-board > .opponent-zone') as HTMLElement | null
+      expect(bottom).not.toBeNull()
+      expect(bottom!.classList.contains('mirrored')).toBe(true)
+      expect(bottom!.getAttribute('data-player-name')).toBe('Carol')
+      expect(bottom!.getAttribute('data-role')).toBe('opponent')
+      expect(container.querySelector('.arena-board > .player-zone')).toBeNull()
+      expect(queryByTestId('hand-bar')).toBeNull()
+      const topZones = container.querySelectorAll('.arena-opp-cell .opponent-zone')
+      expect(topZones.length).toBe(2)
+      topZones.forEach((zone) => expect(zone.classList.contains('mirrored')).toBe(false))
+    })
+
+    it('a replay at phone width draws the perspective seat as a mirrored opponent seat', () => {
+      setNarrow(true)
+      const game = makeGameView({
+        activePlayerId: 'p2',
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', life: 20 }),
+          makePlayer({ playerId: 'p2', name: 'Bob', life: 18 }),
+        ],
+      })
+      setState({ replay: replayState(game), conn: null })
+      const { container } = render(<ArenaBoard game={game} />)
+      const bottom = container.querySelector('.arena-board > .opponent-zone.mirrored') as HTMLElement | null
+      expect(bottom).not.toBeNull()
+      expect(bottom!.getAttribute('data-player-name')).toBe('Alice')
+      expect(bottom!.getAttribute('data-role')).toBe('opponent')
+      expect(container.querySelector('.arena-board > .player-zone')).toBeNull()
+      expect(container.querySelector('.arena-opp-cell .opponent-zone')?.getAttribute('data-player-name')).toBe('Bob')
+    })
+
+    it('a replay frame that carries a controlled seat still draws every seat as an opponent at phone width', () => {
+      setNarrow(true)
+      const game = multiplayerGame()
+      setState({ replay: replayState(game), conn: null })
+      const { container } = render(<ArenaBoard game={game} />)
+      expect(container.querySelector('.arena-board > .player-zone')).toBeNull()
+      const bottom = container.querySelector('.arena-board > .opponent-zone.mirrored') as HTMLElement | null
+      expect(bottom).not.toBeNull()
+      expect(bottom!.getAttribute('data-player-name')).toBe('Alice')
+      expect(container.querySelector('[data-testid="hand-bar"]')).toBeNull()
+    })
+
+    it('play mode at phone width keeps the own seat unmirrored', () => {
+      setNarrow(true)
+      const game = multiplayerGame({
+        myPlayerId: 'p1',
+        myHand: { 'h-1': makeCard({ id: 'h-1', name: 'Lightning Bolt', parentId: 'h-1' }) },
+      })
+      const { container, getByTestId } = render(<ArenaBoard game={game} />)
+      const bottom = container.querySelector('.arena-board > .player-zone') as HTMLElement | null
+      expect(bottom).not.toBeNull()
+      expect(bottom!.classList.contains('mirrored')).toBe(false)
+      expect(bottom!.getAttribute('data-player-name')).toBe('Alice')
+      expect(bottom!.getAttribute('data-role')).toBe('player')
+      expect(getByTestId('hand-bar')).not.toBeNull()
+    })
+
+    it('a replay on the desktop board keeps the perspective seat as the own zone', () => {
+      setNarrow(false)
+      const game = makeGameView({
+        activePlayerId: 'p2',
+        players: [
+          makePlayer({ playerId: 'p1', name: 'Alice', life: 20 }),
+          makePlayer({ playerId: 'p2', name: 'Bob', life: 18 }),
+        ],
+      })
+      setState({ replay: replayState(game), conn: null })
+      const { container } = render(<ArenaBoard game={game} />)
+      const bottom = container.querySelector('.arena-board > .player-zone') as HTMLElement | null
+      expect(bottom).not.toBeNull()
+      expect(bottom!.getAttribute('data-player-name')).toBe('Alice')
+      expect(container.querySelector('.arena-board > .opponent-zone.mirrored')).toBeNull()
     })
   })
 })

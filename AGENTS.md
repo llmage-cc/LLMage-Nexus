@@ -24,7 +24,10 @@ verifies that **every field the server can emit is modeled** in
 client can ever show it — e.g. `goad` reaches the client via `cardIcons`/`rules`,
 but `harnessed`/`monstrous`/`renowned`/player-targeting do not). It compares the
 engine→view gap against a committed baseline and fails on any change, forcing a
-triage. See `web/INTERACTION_COVERAGE.md`.
+triage. The **fourth engine-source guard**, `web/src/state/hintCoverage.test.ts` (backed by
+`scripts/hint-schema.mjs`), verifies the engine hint sources against
+`web/src/board/hintRegistry.ts`; together with `serverStateCoverage` and `specCoverage` that makes
+six guards. See `web/INTERACTION_COVERAGE.md`.
 
 **Contributor docs:**
 - `Mage.Proxy/README.md` — proxy architecture, full protocol reference (all events/actions), serialization rules, type system
@@ -42,20 +45,23 @@ triage. See `web/INTERACTION_COVERAGE.md`.
   the proxy; `build.mjs` stops it on its own) — afterwards `node scripts/ctl.mjs restart proxy`
 - Full build (server + plugins + proxy): `node scripts/build.mjs` (engine
   steps run inside the fork checkout; the proxy builds standalone in this repo)
-- XMage version: **1.4.62-V1** (upstream magefree/mage; merge of tag `xmage_1.4.62V1`).
-  Proxy jar: `Mage.Proxy/target/mage-proxy-1.4.62.jar` — `Mage.Proxy/pom.xml` sets
-  `<version>1.4.62</version>` with `mage.version` = `${project.version}`, so by default the proxy
-  compiles against the fork's own `1.4.62` artifacts, which carry the fork-only
-  `COMPUTER_LLM`/`LLMPlayerConfig` symbols (the stock `1.4.62` artifacts lack them).
+- XMage version: **1.4.63-V2** (upstream magefree/mage; MageVersion release info V2).
+  Proxy jar: `Mage.Proxy/target/mage-proxy-1.4.63.jar` — `Mage.Proxy/pom.xml` sets
+  `<version>1.4.63</version>` with `mage.version` = `${project.version}`, so by default the proxy
+  compiles against the fork's own `1.4.63` artifacts, which carry the fork-only
+  `COMPUTER_LLM`/`LLMPlayerConfig` symbols (the stock `1.4.63` artifacts lack them).
   A second proxy flavor is built against the
   **XDHS fork** (xenohedron/mage, tag `1.6.1-XDHS-r2`) for `mage.xdhs.net`:
   `mage-proxy-1.6.1.jar` + `patches/xdhs/*.patch` + `-Dmage.version=1.6.1`
   (see `patches/xdhs/README.md`; launcher component `proxy-xdhs`, host script
-  `scripts/deploy/host-xdhs.sh`). The proxy's default server is **`beta.xmage.today:17171`** (current official server; `beta.xmage.de` is obsolete).
+  `scripts/deploy/host-xdhs.sh`). The proxy's default server is **`beta.xmage.today:17171`** (current official server; `beta.xmage.de` is obsolete). **Version gate:** the proxy must target a server on the same release as the fork. The fork is on **1.4.63-V2**; a server must report the same release string; `play.llmage.cc` runs our own server either way.
   If the remote server changes release (strict version check `MAGE_VERSION_RELEASE_INFO_MUST_BE_SAME`),
   the proxy won't connect: the fork must be updated (fetch upstream + merge, in
   `../xmage-fork`) and everything rebuilt. `scripts/check-upstream-release.mjs` reports when
-  magefree/mage tags a newer release than the fork's `MageVersion`; run it from cron or by hand.
+  magefree/mage tags a newer release than the fork's `MageVersion`; run it from cron or by
+  hand. A newer upstream tag is **informational, not an upgrade order**: the pin above is
+  deliberate, and taking the newer release is required only before the proxy can talk to
+  `beta.xmage.today` again.
 - Smoke test against the public server: works via the proxy (WS probe: login, SIM table, WATCHGAME/GAME_INIT/updates).
   **Anonymous login to `beta.xmage.today` is stable** (measured 2026-09-20: 17/17 logins, ~1.6 s each).
   The former "intermittent beta handshake bug" was a **misdiagnosis**: the server rejects any username
@@ -68,7 +74,7 @@ triage. See `web/INTERACTION_COVERAGE.md`.
   apparent intermittency was generated usernames of varying length (`warmup-825244967` = 16 chars
   failed, `warmup-510227` = 13 passed). Keep every generated username **≤ 14 chars**; `LoginScreen`
   already enforces `maxLength={14}` and the `FakeServer` validates it so fake mode catches drift.
-  (The local server `localhost:17171` remains the oracle for real-protocol CI — it is deterministic,
+  (The local server `localhost:17171` remains the oracle for real-protocol tests — it is deterministic,
   not because beta is broken.)
 - **Web login already separates Proxy and XMage Server**: `LoginScreen` has independent fields for the
   proxy WS (`Proxy` host/port) and the target server (`XMage Server` host/port). No host-split work remains.
@@ -79,8 +85,8 @@ triage. See `web/INTERACTION_COVERAGE.md`.
 ### Real-protocol validation harness (anti-drift)
 The goal is a client that works against `beta.xmage.today`, but the public server is shared, latency-prone
 and not reproducible. So the **oracle for
-"real protocol" in CI is the local XMage server** (`node scripts/ctl.mjs restart all` →
-`localhost:17171`, same 1.4.62-V1 fork). The recorder captures real frames and the fake-mode tests
+"real protocol" in the local test suite is the local XMage server** (`node scripts/ctl.mjs restart all` →
+`localhost:17171`, same 1.4.63-V2 fork). The recorder captures real frames and the fake-mode tests
 replay them, giving drift detection without depending on beta:
 
 - `scripts/rec-lib.mjs` + `scripts/record.mjs <mechanic|all>` — a single WS recorder that drives a
@@ -98,7 +104,7 @@ replay them, giving drift detection without depending on beta:
   mechanic-specific DOM). Run with `npx playwright test recorded.spec.ts`.
 
 Workflow: after changing the proxy/web, regenerate golden frames with `record.mjs all` against the
-local server, commit `web/fixtures/recorded/*.json`, and let CI validate + replay them.
+local server, commit `web/fixtures/recorded/*.json`, and let the unit/e2e layers validate + replay them.
 
 
 ## Working model & isolation
@@ -114,9 +120,10 @@ This repo has three independent concerns, each developable on its own:
   pom (`mvn -f Mage.Proxy/pom.xml test`). Scoped doc: `Mage.Proxy/AGENTS.md`.
 - **XMage fork (`Mage.*`)** — the rules engine, in a SEPARATE checkout, NOT in
   this repo. Resolution order (`scripts/lib.mjs` `forkDir()`):
-  `NEXUS_FORK_DIR` env → `../xmage-fork` → error with instructions. Clone it
+  `NEXUS_FORK_DIR` env → `../xmage-fork` (if it has `Mage/pom.xml`) → this repo
+  (if it has `Mage/pom.xml`) → error with instructions. Clone it
   once: `git clone https://github.com/Adamychen/xmage-nexus.git -b nexus ../xmage-fork`
-  (branch `nexus` = upstream tag `xmage_1.4.62V1` + our test-mode/view patches;
+  (branch `nexus` = upstream 1.4.63-V2 + our test-mode/view patches;
   upstream releases merge cleanly there). Rebuild only when the XMage version
   changes or the test-mode patches change.
 
@@ -163,11 +170,12 @@ Orchestrator: `node scripts/test.mjs [layer...] [--skip=unit,e2e]` — layers:
 `build` (tsc -b && vite build) · `java` (mvn -f Mage.Proxy/pom.xml test) ·
 `self-test` (headless E2E against the proxy; requires stack) ·
 `human-test` (E2E human player vs AI; requires stack) ·
-`verify` (9 anti-drift scripts: multi-tenant isolation, hand permissions, player leave,
-range attack, rollback vote, spectator end, swiss, tournament watch, create-table matrix) ·
+`verify` (10 anti-drift scripts: player leave, multi-tenant, wizard matrix, hand permissions,
+spectator end, range attack, rollback vote, swiss, tournament watch, report) ·
 `verify-restart` (`verify-reconnect.mjs`; restarts the proxy, so it runs alone) ·
-`fuzz` (`fuzz.mjs` self-play soak; nightly, not per push) ·
-`e2e` (playwright in web; requires vite) · `i18n` (translation coverage guard)
+`fuzz` (`fuzz.mjs` self-play soak; run on demand) ·
+`e2e` (playwright in web; requires vite) · `i18n` (translation coverage guard) ·
+`scripts` (node --test over scripts/*.test.mjs)
 
 The stack layers wait for the proxy's `/ready`, not just for its port: a proxy that has just
 started answers on 8787 while its card database is still building, and every script then fails
@@ -183,7 +191,7 @@ proxy holds each session (and its SIM seats) for the whole grace period, so a ru
 degraded server; `clientsAlive` in the watchdog line went from `created=21 disposed=0` to
 `created=47 disposed=46`.
 
-Success criteria and details in the `mage-test-suite` skill.
+Success criteria and details are in the workspace-only `mage-test-suite` skill (not shipped in this repo).
 
 ## MCP server (`mcp/`)
 
@@ -223,7 +231,7 @@ Browser E2E (Playwright) runs in **two modes with the SAME specs**:
    vite only in fake mode.
 - **real (`E2E_BACKEND=real npm run test:e2e:real`)**: against the stack
    (server+proxy+vite). This is the anti-drift net: if the real protocol moves,
-   this mode detects it. Runs in CI/nightly and on demand.
+   this mode detects it. Runs on demand (`scripts/integration-report.mjs`); this repository ships no hosted CI.
 
 The FakeServer is typed against `types.ts` (typecheck guards consistency) and
 the frames it emits are validated with `fixtures/schema.ts` (zod) — if the real
@@ -251,7 +259,7 @@ numbered 1-8, then 10, then 9).
 - The proxy's **watchdog** is what would catch a leak like those again: one line per minute with `threads`,
   `clientsAlive` (`clientsCreated - clientsDisposed`), `openConns`, `accounts`, `wsErrors` and the card-DB
   state, plus the same under `/admin/status` (`runtime`, with per-connection detail under `sessions`). It is
-  on **stderr** (`.run/proxy.err.log`), because the fork routes JUL through log4j. Read `clientsAlive`
+  on **stderr** (`.run/proxy.err.log`), because the proxy loggers use `java.util.logging` and its default ConsoleHandler writes to stderr. Read `clientsAlive`
   across ticks: one live session accounts for one, a client released after a rejected login for none, so a
   climb with flat `openConns`/`accounts` is a client nothing can reach.
 
@@ -260,8 +268,8 @@ numbered 1-8, then 10, then 9).
 UI E2E uses scripted opponents (fake) and a `HumanHelper` over WS (`web/e2e/wshelper.ts`) that
 plays lands, passes priorities, discards and answers asks — fragile actions go
 over WS and the UI only verifies (dialogs, render, pageerrors). Tests do NOT
-enable the web's auto-pass (it competes with the launch windows). Load `mage-e2e-sim`
-before touching or debugging any E2E.
+enable the web's auto-pass (it competes with the launch windows). When using the workspace agent
+skills, load `mage-e2e-sim` before touching or debugging any E2E (not shipped in this repo).
 
 **Modular architecture (2026-08-17)**: tests by functionality, independent
 game per test. Common libraries in `web/e2e/support/`
@@ -270,9 +278,11 @@ game per test. Common libraries in `web/e2e/support/`
 `web/fixtures/scenarios/` (mini-engine `humanGame.ts`). Tags by
 domain: `@spells`, `@targeting`, `@combat`, `@fullflow`, `@board`, `@site` (scripts
 `test:e2e:spells|targeting|combat|fullflow|board|site`). Every spec runs in fake
-(no stack, ~9 min for all 312) and can run in real; the nightly real-mode job
-covers the five protocol-sensitive specs (`deckvalidation`, `multi-user`,
-`priority-stop-real`, `skips`, `full-flow`) plus the `verify` layer, not all 312.
+(no stack) and can run in real; the on-demand real-mode run
+(`scripts/integration-report.mjs` `REAL_E2E_SPECS`) covers 11 protocol-sensitive
+specs (`deckvalidation`, `multi-user`, `priority-stop-real`, `skips`, `full-flow`,
+`reconnect-real`, `smart-mana-real`, `smart-stops-real`, `xmage-catalog-real`,
+`learn-real`, `draft-real-reload`) plus the `verify` layer, not all 152.
 When touching `e2e/support/` or the scenarios, run the full fake + real suite.
 **The helper does NOT answer the mulligan** (the web's auto-keep already does it;
 a second false breaks the test window).
@@ -342,12 +352,8 @@ for `mechanics.spec.ts`, so a fixture change must be checked against every spec 
 
 - Generator: `scripts/gen-dashboard.mjs` (merges `site/content.json` + test artefacts).
 - Local orchestrator: `scripts/dashboard-ci.mjs` (unit+coverage, typecheck, build, fake-e2e, proxy java).
-- Red gate: `scripts/check-status.mjs` runs as the **last** Pages step and exits non-zero when any
-  layer of `status.json` is `fail`. It runs after the deploy on purpose: the page publishes the
-  truth and the run is red with it. Before 2026-10-10 every nightly step carried
-  `continue-on-error: true` and nothing read the result, so the nightly ran green for days while
-  the published `status.json` said fake-e2e FAIL + integration FAIL.
-- Nightly real-stack: `scripts/integration-report.mjs` (self-test/human-test/e2e-real →
+- Optional local gate: `scripts/check-status.mjs` exits non-zero when any layer of `status.json` is `fail`; run it after `scripts/gen-dashboard.mjs`.
+- Real-stack report (on demand): `scripts/integration-report.mjs` (self-test/human-test/e2e-real →
   `reports/integration-result.json`). It waits for the proxy's `/ready` and runs one warm-up game
   first, like `test.mjs` does: without those gates it reported 0.3 s failures against a cold proxy
   ("Proxy is still loading card data") as an integration red.

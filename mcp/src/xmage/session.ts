@@ -189,7 +189,11 @@ function attach(state: SessionState, client: ProxyClient): void {
     if (state.client === client && !client.autoReconnect) {
       state.client = null
     }
-    state.loggedIn = false
+    // Keep the logical login across an automatic reconnect: the reopen path
+    // re-authenticates (resyncAfterReconnect) and clears this flag itself if
+    // the resync fails. Clearing it here made every tool call issued during
+    // the reconnect window fail with "sesión XMage no autenticada".
+    if (!client.autoReconnect) state.loggedIn = false
     recordEvent(state, 'WS_CLOSED', null)
   })
   client.on('reopened', () => {

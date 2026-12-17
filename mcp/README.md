@@ -18,7 +18,7 @@ cambiar la config. Para probarlo a mano (desde `mcp/`):
 
 ```bash
 npm install          # una vez
-npm test             # vitest en serie (--maxWorkers=1): cada fichero levanta el server por stdio y los timeouts de 30s flakean en paralelo (CI 2026-09-11)
+npm test             # vitest en serie (--maxWorkers=1): cada fichero levanta el server por stdio y los timeouts de 30s flakean en paralelo
 npm run typecheck
 node src/index.ts    # servidor stdio (espera JSON-RPC por stdin)
 ```
@@ -32,7 +32,7 @@ node src/index.ts    # servidor stdio (espera JSON-RPC por stdin)
 | `mage_run_tests` | `layers[]`, `skip[]`, `timeoutSec` | `scripts/test.mjs`; devuelve resultado por capa y cola de salida si falla. |
 | `mage_build` | `target`(proxy/full), `timeoutSec` | `scripts/build.mjs` (proxy requiere reiniciarlo después). |
 | `mage_record_fixture` | `mechanic`, `timeoutSec` | `scripts/record.mjs` (requiere stack arriba). |
-| `mage_validate_generated` | — | Validadores `--validate` de gen-types/gen-zod/gen-server-state/gen-splash-i18n. |
+| `mage_validate_generated` | — | Validadores `--validate` de gen-types/gen-zod/gen-server-state/gen-splash-i18n, y `gen-keywords-i18n --check`. |
 | `mage_e2e` | `spec?`, `grep?`, `backend`(fake/real), `timeoutSec?` | Playwright en `web/` (fake sin stack en 5175; real con stack en 5173). Ej: `spec=decks-gallery.spec.ts`, `grep=@decks`. |
 
 ## Tools — fase C1 (sesión / lobby / partida)
@@ -43,7 +43,7 @@ node src/index.ts    # servidor stdio (espera JSON-RPC por stdin)
 | `mage_disconnect` | `session?` | Cierra la sesión (pin o activa). |
 | `mage_reconnect` | `session?` | Reabre el WS con las credenciales guardadas, re-loguea (attach si la sesión sigue viva; `lastConnectAttached`) y resincroniza la partida con `joinGame`. El auto-reconnect (backoff 1s→10s) ya lo hace solo. |
 | `mage_lobby` | `limit?`, `session?` | Mesas de la sala (id, tipo, asientos, estado) + resumen de usuarios. |
-| `mage_create_table` | `name?`, `gameType?`, `deckType?`, `winsNeeded?`, `playerTypes?`, `simDecks?`, `seatSkills?`, `skipInitShuffling?`, `skipStartingPlayerChoice?`, `session?` | Crea mesa (default HUMAN+SIM) y devuelve `tableId`. |
+| `mage_create_table` | `name?`, `gameType?`, `deckType?`, `winsNeeded?`, `playerTypes?`, `simDecks?`, `seatSkills?`, `freeMulligans?`, `skipInitShuffling?`, `skipStartingPlayerChoice?`, `session?` | Crea mesa (default HUMAN+SIM) y devuelve `tableId`. |
 | `mage_join_table` | `tableId`, `deck` (DeckJson), `playerName?`, `playerType?`, `skill?`, `password?`, `session?` | Se une como jugador con mazo. |
 | `mage_start_match` | `tableId?`, `waitMs?`, `session?` | Starts the match and waits for the `START_GAME` event emitted after the call (`seq` cursor; late events of the previous game are ignored); returns `gameId`. |
 | `mage_leave_table` | `tableId?`, `remove?`, `session?` | Sale de la mesa o la elimina (dueño). |
@@ -53,7 +53,7 @@ node src/index.ts    # servidor stdio (espera JSON-RPC por stdin)
 
 | Tool | Args | Qué hace |
 |---|---|---|
-| `mage_create_tournament_table` | `name?`, `tournamentType?`(Constructed Elimination), `gameType?`, `deckType?`, `limited?`, `limitedOptions?`{setCodes, numberBoosters, constructionTime, draftCubeName, timing}, `playerTypes?`, `password?`, `winsNeeded?`, `numberRounds?`, `skillLevel?`, `rated?`, `spectatorsAllowed?`, `quitRatio?`, `session?` | Crea mesa de torneo (Sealed/Draft/Elimination…); limitado → `deckType:Limited` + sin mazo al unirse. Devuelve `tableId`. `tournamentType` debe ser un nombre registrado del config del server (un nombre inexistente → NPE). |
+| `mage_create_tournament_table` | `name?`, `tournamentType?`(Constructed Elimination), `gameType?`, `deckType?`, `limited?`, `limitedOptions?`{setCodes, sets, numberBoosters, constructionTime, draftCubeName, timing}, `playerTypes?`, `password?`, `winsNeeded?`, `numberRounds?`, `skillLevel?`, `rated?`, `spectatorsAllowed?`, `quitRatio?`, `session?` | Crea mesa de torneo (Sealed/Draft/Elimination…); limitado → `deckType:Limited` + sin mazo al unirse. Devuelve `tableId`. `tournamentType` debe ser un nombre registrado del config del server (un nombre inexistente → NPE). |
 | `mage_join_tournament_table` | `tableId`, `deck?` (opcional en limitado), `playerName?`, `playerType?`, `skill?`, `password?`, `deckType?`, `gameType?`, `session?` | Ocupa un asiento del torneo. |
 | `mage_start_tournament` | `tableId?`, `waitMs?`, `session?` | Arranca el torneo y espera `START_TOURNAMENT` para devolver el `tournamentId` (sin unirse al panel el torneo no avanza). |
 | `mage_join_tournament` | `tournamentId?` (= último visto), `session?` | Unión obligatoria al panel (idempotente: vale como re-join). |
@@ -80,7 +80,7 @@ igual que `gameId` de `START_GAME`/`GAME_*`, así que `join/get` lo resuelven po
 | `mage_action` | `kind`(uuid/boolean/integer/string/manaType/playerAction), `value?`, `action?`, `data?`, `playerId?`, `force?`, `session?` | Raw answer validated against the pending prompt: refused when no prompt is pending or the kind does not match its mode, unless `force=true`. `kind=boolean` requires `value`. |
 | `mage_choose` | `optionId?`, `value?`, `values?`, `session?` | Responde por opción/valor; sin args pasa (select/combat). |
 | `mage_play_card` | `cardId`, `session?` | `sendPlayerUUID` de una carta/fuente/habilidad jugable. Requires a pending prompt that accepts a uuid (`requireDecision`). |
-| `mage_pay_mana` | `sourceId?`, `manaType?`, `session?` | Paga con una fuente (`sendPlayerUUID`) o del pool (`sendPlayerManaType`). Requires a pending prompt (`requireDecision`); `special` needs a mana prompt. |
+| `mage_pay_mana` | `sourceId?`, `manaType?`, `special?`, `session?` | Paga con una fuente (`sendPlayerUUID`) o del pool (`sendPlayerManaType`). Requires a pending prompt (`requireDecision`); `special` needs a mana prompt. |
 | `mage_pass_priority` | `session?` | `sendPlayerBoolean(false)`: pasar/confirmar/rechazar. Requires a pending boolean-compatible prompt (`requireDecision`). |
 | `mage_combat` | `attackers?`, `blockers?`, `blockTargets?`, `confirm?`, `targetTimeoutMs?`, `session?` | Declara atacantes; bloqueadoras de una en una respondiendo el `GAME_TARGET` intercalado con `blockTargets[i]` (gang-block). Result: `stopped` (see below), `ok` (= `stopped === null`), `confirmed` (true only when the final boolean was sent), `sent`, `targetsAnswered`, `unresolved`. |
 | `mage_auto_pass` | `enabled`, `session?` | Auto-pass en ventanas de prioridad del rival o sin jugables (default ON; nunca en asks/maná). Anti-flood: si el servidor repite el mismo prompt >5 veces, lo desactiva y registra `AUTO_PASS_STOPPED`. |
@@ -168,13 +168,13 @@ determinista, `mage_e2e` ejecuta los specs reales de Playwright.
   pagos de maná y auto-pass. Verificado con una partida real completa vs Sim
   (`MCP_E2E=1 npm test` en `mcp/`).
 - **Fase C3 (hecha, 2026-09-11)**: endurecimiento en 4 sub-fases, en  orden **C3.3 → C3.1 → C3.2 → C3.4**:
-  - **C3.3 · Arnés FakeServer en CI** (hecha): tests del MCP contra
+  - **C3.3 · Arnés FakeServer** (hecha): tests del MCP contra
     `FakeServer.start(0, escenario)` de `web/fixtures/fake.ts` vía
     `test/support/fakeServer.ts` (import dinámico no-literal, porque `fake.ts`
     usa parameter properties y no corre en strip-only), partida scripted
     (`test/fakeGame.test.ts`), reconexión hermética (`test/reconnect.test.ts`) y
     anti-flood (`test/autoPass.test.ts`); capa `mcp` (typecheck+test) en
-    `scripts/dashboard-ci.mjs` + jobs `mcp` en los workflows (web-ci/pages).
+    `scripts/dashboard-ci.mjs` (local; este árbol no trae workflows de CI).
   - **C3.1 · Maná e interacciones complejas** (hecha): `mage_pay_mana special`
     (auto-pago → `sendPlayerString("special")`), `mage_choose optionId="special"`
     (all attack), botón especial expuesto en el prompt (`special`/`specialLabel`),

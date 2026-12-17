@@ -40,6 +40,21 @@ export interface BundledDeckEntry {
   source: string
   cards: BundledCardTuple[]
   sideboard: BundledCardTuple[]
+  /**
+   * Designated commander(s) of a Commander/cEDH deck. The source corpus keeps
+   * them as `SB:` lines (the old webui convention); the transform lifts them
+   * into the main list and records them here, so the shipped deck carries a
+   * real command zone instead of a sideboard.
+   */
+  commanders?: BundledCardTuple[]
+}
+
+/**
+ * Corpus groups whose sideboard is the commander zone, not a real sideboard.
+ * Every Commander precon and every mtgtop8 cEDH list is stored that way.
+ */
+function liftsCommandersFromSideboard(format: string, group: string): boolean {
+  return format === 'cEDH' || group === 'cEDH' || group === 'Commander'
 }
 
 /** The committed counts, so a test can pin the corpus without re-parsing. */
@@ -132,8 +147,27 @@ export function buildBundledDecksFile(corpus: BuiltinCorpus): BundledDecksFile {
   for (const d of corpus.decks) {
     if (seen.has(d.id)) throw new Error(`duplicate bundled deck id: ${d.id}`)
     seen.add(d.id)
-    const { cards, sideboard } = parseBuiltinDeckList(d.text)
-    decks.push({ id: d.id, name: d.name, format: d.format, group: d.group, source: d.source, cards, sideboard })
+    const parsed = parseBuiltinDeckList(d.text)
+    let { cards, sideboard } = parsed
+    let commanders: BundledCardTuple[] | undefined
+    if (liftsCommandersFromSideboard(d.format, d.group) && sideboard.length > 0) {
+      // The corpus stores commanders in the sideboard. Lift them into the main
+      // list (front, like the text importers) and mark them, so the deck is a
+      // legal 100-card Commander deck with a command zone and no sideboard.
+      commanders = sideboard
+      cards = [...commanders, ...cards]
+      sideboard = []
+    }
+    decks.push({
+      id: d.id,
+      name: d.name,
+      format: d.format,
+      group: d.group,
+      source: d.source,
+      cards,
+      sideboard,
+      ...(commanders ? { commanders } : {}),
+    })
     byFormat[d.format] = (byFormat[d.format] ?? 0) + 1
     byGroup[d.group] = (byGroup[d.group] ?? 0) + 1
     if (d.source === 'majors') majors += 1

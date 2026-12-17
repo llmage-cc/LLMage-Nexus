@@ -12,6 +12,9 @@ import FloatingCardPreview from './FloatingCardPreview'
 import { RecordedStackEntry, StackEntryCardName } from './StackZone'
 import { groupAdjacent } from './groupAdjacent'
 import { stackDeckFit, type DeckFit } from './stackDeckFit'
+import { fxDuration, fxEnabled } from './fx'
+import { useNarrowScreen } from '../game/useNarrowScreen'
+import StackButton from './StackButton'
 import {
   getControllerInfo,
   isStackAbility,
@@ -30,6 +33,8 @@ import { isBlockingModal, useStore } from '../state/store'
 import './StackDeck.css'
 
 export const STACK_DECK_MAX_TABS = 7
+export const STACK_DECK_LINGER_MS = 2500
+export const STACK_DECK_APPEAR_MS = 250
 
 interface StackDeckProps {
   stack: Record<string, CardView> | null | undefined
@@ -39,6 +44,7 @@ interface StackDeckProps {
   targetIds?: Set<string>
   onResolveClick?: () => void
   canResolve?: boolean
+  canRespond?: boolean
   players?: PlayerView[]
   myPlayerId?: string | null
   onFocusIds?: (ids: ReadonlySet<string> | null) => void
@@ -76,6 +82,7 @@ export default function StackDeck({
   onOpenChange,
   onCardClick,
   targetIds = NO_TARGETS,
+  canRespond = false,
   players,
   myPlayerId,
   onFocusIds,
@@ -98,6 +105,59 @@ export default function StackDeck({
   const hasTop = topId !== null
   const restCount = Math.max(0, groups.length - 1)
   const hoverId = hoverCard?.id ?? null
+  const phone = useNarrowScreen()
+  const [hiddenTopId, setHiddenTopId] = useState<string | null>(null)
+  const prevCanRespond = useRef(canRespond)
+  // The turn recap strip owns the top of the phone board for ~10 s. Stack
+  // chrome lives in the same corner, and while the strip is visible the only
+  // way back into the stack must stay tappable, so the button and the open
+  // deck drop below it (measured, because the strip grows with its summary).
+  const recapOpen = useStore((s) => s.turnRecap != null)
+  const [belowRecap, setBelowRecap] = useState<number | null>(null)
+
+  useLayoutEffect(() => {
+    if (!phone) {
+      setBelowRecap(null)
+      return
+    }
+    const strip = document.querySelector<HTMLElement>('[data-testid="turn-recap"]')
+    if (!strip) {
+      setBelowRecap(null)
+      return
+    }
+    const measure = () => {
+      const top = strip.offsetTop + strip.offsetHeight + 8
+      setBelowRecap((prev) => (prev === top ? prev : top))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [phone, recapOpen, open, topId])
+
+  const hideLarge = phone && !open && topId != null && hiddenTopId === topId
+
+  useEffect(() => {
+    const wasAble = prevCanRespond.current
+    prevCanRespond.current = canRespond
+    if (!phone) {
+      setHiddenTopId(null)
+      return
+    }
+    if (canRespond) {
+      setHiddenTopId(null)
+      return
+    }
+    if (wasAble) setHiddenTopId(topId)
+  }, [phone, canRespond, topId])
+
+  useEffect(() => {
+    if (!phone || open || canRespond || !topId || hiddenTopId === topId) return
+    const appear = fxEnabled() ? fxDuration(STACK_DECK_APPEAR_MS) : 0
+    const timer = window.setTimeout(() => setHiddenTopId(topId), appear + STACK_DECK_LINGER_MS)
+    return () => window.clearTimeout(timer)
+  }, [phone, open, canRespond, topId, hiddenTopId])
 
   useLayoutEffect(() => {
     const wrap = sectionRef.current?.parentElement
@@ -155,7 +215,12 @@ export default function StackDeck({
   if (entries.length === 0 || !topId) return null
 
   const total = entries.length
+  const stackTop = phone && belowRecap != null ? { top: `${belowRecap}px` } : null
+
+  if (hideLarge) return <StackButton count={total} onClick={() => onOpenChange(true)} style={stackTop ?? undefined} />
+
   const deckStyle = fit ? ({ '--card-w': `${fit.cardW}px`, '--deck-avail': `${fit.avail}px` } as CSSProperties) : undefined
+  const sectionStyle = stackTop ? { ...deckStyle, ...stackTop } : deckStyle
   const head = (
     <div className="stack-deck-head">
       <span className="stack-deck-title">
@@ -177,7 +242,7 @@ export default function StackDeck({
 
   if (open) {
     return (
-      <section ref={sectionRef} className="stack-deck is-open" data-testid="stack-deck" data-state="open" style={deckStyle} onTransitionEnd={relayout}>
+      <section ref={sectionRef} className="stack-deck is-open" data-testid="stack-deck" data-state="open" style={sectionStyle} onTransitionEnd={relayout}>
         {head}
         <div className="stack-timeline" data-testid="stack-timeline">
           {groups.map((group, i) => {
@@ -245,7 +310,7 @@ export default function StackDeck({
   const hidden = rest.length - shown.length
 
   return (
-    <section ref={sectionRef} className="stack-deck" data-testid="stack-deck" data-state="collapsed" style={deckStyle} onTransitionEnd={relayout}>
+    <section ref={sectionRef} className="stack-deck" data-testid="stack-deck" data-state="collapsed" style={sectionStyle} onTransitionEnd={relayout}>
       {head}
       <div className={`stack-deck-top owner-${topCtrl.isMe ? 'mine' : 'opponent'}`} data-testid="stack-deck-top" style={{ ['--seat' as string]: seatColorVar(seatIndexOf(players, topCtrl.id)) }}>
         <span className="stack-deck-ctrl" title={`${t('game', 'controller')}: ${topCtrl.name}`}>

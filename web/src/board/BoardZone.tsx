@@ -8,6 +8,7 @@ import ResourceBar from '../game/ResourceBar'
 import PlayerInfoBar from '../game/PlayerInfoBar'
 import CommandZone, { hasCommandObjects } from './CommandZone'
 import { useZoneScale } from './useZoneScale'
+import { useNarrowScreen } from '../game/useNarrowScreen'
 import { useDragScroll } from './useDragScroll'
 import { useBandFit } from './useBandFit'
 import { useTapFlip } from './useTapFlip'
@@ -138,7 +139,8 @@ export default function BoardZone({
   const isTop = effectivePosition === 'top'
 
   const rendered = useStore((s) => s.settings.cardRender) === 'rendered'
-  const portrait = useStore((s) => s.settings.gameUi) === 'v2'
+  const narrowScreen = useNarrowScreen()
+  const portrait = useStore((s) => s.settings.gameUi) === 'v2' && !narrowScreen
   const seatColor = useSeatColor(player?.playerId)
   const isTurnZone = useStore((s) => (s.game?.activePlayerId ? s.game.activePlayerId === player?.playerId : !!player?.isActive))
   const cardStyle = useStore((s) => s.settings.cardStyle)
@@ -184,6 +186,8 @@ export default function BoardZone({
         const applied = parseFloat(el.style.getPropertyValue('--card-w'))
         if (Number.isFinite(applied) && applied < w) w = applied
       }
+      const current = parseFloat(marqueeEl.style.getPropertyValue('--card-w'))
+      if (Number.isFinite(current) && Math.abs(w - current) <= 1) return
       if (w < cardW) marqueeEl.style.setProperty('--card-w', `${w}px`)
       else marqueeEl.style.removeProperty('--card-w')
     }
@@ -360,6 +364,7 @@ export default function BoardZone({
       <div
         ref={zoneRefWithShell}
         className={`board-zone empty ${isTop ? 'zone-top opponent-zone' : 'zone-bottom player-zone'} ${compactPod ? 'compact-pod' : ''} ${className}`}
+        data-seat-position={effectivePosition}
         style={{ '--card-w': `${cardW}px` } as React.CSSProperties}
       />
     )
@@ -591,7 +596,7 @@ export default function BoardZone({
       <PlayerInfoBar
         player={player}
         side={statusSide}
-        compact={compactPod}
+        compact={compactPod || narrowScreen}
         onClick={onCardClick ? () => onCardClick(player.playerId) : undefined}
         isTarget={targetIds.has(player.playerId)}
         onHover={onCardHover}
@@ -660,7 +665,7 @@ export default function BoardZone({
           targetIds={targetIds}
           isTargetZone={handTargeted}
           compact={isTop || compactPod || stackHand}
-          stackBacks={compactPod || stackHand}
+          stackBacks={compactPod || stackHand || narrowScreen}
           alwaysStack={stackHand}
           viewable={handViewable}
           viewKnownCount={knownHandEntries.length}
@@ -675,7 +680,7 @@ export default function BoardZone({
         player={player}
         side={statusSide}
         compact
-        micro={compactPod}
+        micro={compactPod || narrowScreen}
         noPiles={pileCards}
         crossZonePlayables={effectiveControlled ? crossZonePlayables : undefined}
         onPlayCrossZone={effectiveControlled ? onPlayCrossZone : undefined}
@@ -706,6 +711,7 @@ export default function BoardZone({
         data-player-id={player.playerId}
         data-player-name={player.name}
         data-role={effectivePosition === 'top' ? 'opponent' : 'player'}
+        data-seat-position={effectivePosition}
         data-seat-mode="status"
         onClick={onStripClick}
         style={{ '--seat': seatColor } as React.CSSProperties}
@@ -852,7 +858,8 @@ export default function BoardZone({
       ref={zoneRefWithShell}
       data-player-id={player.playerId}
       data-player-name={player.name}
-      data-role={isTop ? 'opponent' : 'player'}
+      data-role={effectiveControlled ? 'player' : 'opponent'}
+      data-seat-position={effectivePosition}
       data-turn={isTurnZone || undefined}
       data-priority={(player.hasPriority && !isDefeated) || undefined}
       style={{
@@ -860,7 +867,10 @@ export default function BoardZone({
         '--seat': seatColor,
         ...(pileCards ? { '--pile-corner-w': `${pileCornerW}px` } : null),
         ...(shares.uneven
-          ? { gridTemplateRows: isTop ? `auto ${shares.permanentsFr}fr ${shares.creaturesFr}fr` : `${shares.creaturesFr}fr ${shares.permanentsFr}fr auto` }
+          ? {
+              '--creatures-fr': `${shares.creaturesFr}fr`,
+              '--permanents-fr': `${shares.permanentsFr}fr`,
+            }
           : null),
       } as React.CSSProperties}
     >

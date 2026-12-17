@@ -422,6 +422,32 @@
   .table-actions .ui-btn {
     min-height: 44px;
   }
+  .table-actions {
+    gap: var(--sp-3);
+  }
+  .table-actions .watch-eye {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+  }
+  .table-actions .watch-eye:hover:not(:disabled) {
+    background: transparent;
+  }
+  .table-actions .watch-eye > svg {
+    box-sizing: content-box;
+    padding: 4.5px;
+    background: var(--veil-2);
+    border: 1px solid var(--veil-4);
+    border-radius: var(--r-sm);
+  }
+  .table-actions .watch-eye:hover:not(:disabled) > svg {
+    background: var(--veil-4);
+    color: var(--fg-hi);
+  }
   .lobby-appearance-btn {
     height: 44px;
     min-width: 44px;

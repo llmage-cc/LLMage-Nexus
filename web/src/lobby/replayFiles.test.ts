@@ -9,12 +9,14 @@ import {
   parseWinnerName,
   relativeTimeParts,
   replayDownloadUrl,
+  replayRowMatchesFilters,
   rowFromFile,
   rowMatches,
   type ReplayRow,
 } from './replayFiles'
+import { defaultReplayFilters } from './replayFilters'
 import type { MatchView } from '../net/types'
-import type { ReplayFileEntry } from '../net/commands'
+import type { ReplayFileEntry, ReplayFileMeta } from '../net/commands'
 
 function entry(over: Partial<ReplayFileEntry> & { gameId: string }): ReplayFileEntry {
   return { bytes: 1024, savedAtMs: Date.UTC(2026, 0, 1, 12, 0), ...over }
@@ -139,6 +141,32 @@ describe('replayFiles row model', () => {
     expect(row.bytes).toBe(512)
   })
 
+  it('reads the four filter fields of a current sidecar', () => {
+    const row = rowFromFile(entry({
+      gameId: 'g6',
+      meta: {
+        gameType: 'Commander',
+        players: [{ name: 'A' }, { name: 'B' }],
+        playerTypes: ['HUMAN', 'COMPUTER_MAD'],
+        ratings: [1600, 0],
+        timeLimitMin: 25,
+        private: true,
+      },
+    }))
+    expect(row.playerTypes).toEqual(['HUMAN', 'COMPUTER_MAD'])
+    expect(row.ratings).toEqual([1600, 0])
+    expect(row.timeLimitSeconds).toBe(1500)
+    expect(row.isPrivate).toBe(true)
+  })
+
+  it('leaves the four filter fields unknown on an old save', () => {
+    const row = rowFromFile(legacyEntry)
+    expect(row.playerTypes).toEqual([])
+    expect(row.ratings).toEqual([])
+    expect(row.timeLimitSeconds).toBeNull()
+    expect(row.isPrivate).toBe(false)
+  })
+
   it('leaves score blank when a sidecar knows the winner but no per-seat wins', () => {
     const row = rowFromFile(entry({ gameId: 'g5', meta: { winner: 'X is the winner', players: [{ name: 'X' }, { name: 'Y' }] } }))
     expect(row.score).toBe('')
@@ -169,6 +197,64 @@ describe('replayFiles row model', () => {
     expect(rowMatches(row, 'zzz')).toBe(false)
     expect(rowMatches(row, '')).toBe(true)
   })
+
+  it('leaves a password-protected game out of the browser, from either source', () => {
+    // The save's sidecar owns the flag, so a match row for the same game id is
+    // excluded too: finishing a private game must not bypass the rule.
+    const privateSave = entry({ gameId: 'g1', meta: { private: true, players: [{ name: 'Alice' }] } })
+    const rows = buildReplayRows([match], [privateSave, metaEntry], 'all')
+    expect(rows.map((r) => r.gameId).sort()).toEqual(['g2', 'g3'])
+    expect(buildReplayRows([match], [privateSave, metaEntry], 'match').map((r) => r.gameId)).toEqual(['g2'])
+  })
+
+  it('uses the save sidecar to filter a merged match row', () => {
+    const saveForG1 = entry({
+      gameId: 'g1',
+      meta: { players: [{ name: 'Alice' }, { name: 'Bob' }], playerTypes: ['HUMAN', 'HUMAN'] },
+    })
+    const g1 = buildReplayRows([match], [saveForG1], 'all').find((r) => r.gameId === 'g1')!
+    expect(g1.source).toBe('match')
+    expect(g1.playerTypes).toEqual(['HUMAN', 'HUMAN'])
+    expect(replayRowMatchesFilters(g1, { ...defaultReplayFilters, population: 'humans' })).toBe(true)
+    expect(replayRowMatchesFilters(g1, { ...defaultReplayFilters, population: 'bots' })).toBe(false)
+  })
+})
+
+describe('replay browser filters', () => {
+  const row = (metaOver: Partial<ReplayFileMeta> = {}): ReplayRow =>
+    rowFromFile(entry({
+      gameId: 'f',
+      meta: {
+        gameType: 'Commander',
+        players: [{ name: 'A' }, { name: 'B' }],
+        playerTypes: ['HUMAN', 'HUMAN'],
+        ratings: [1650, 1500],
+        timeLimitMin: 40,
+        ...metaOver,
+      },
+    }))
+
+  it('applies each of the four filters', () => {
+    expect(replayRowMatchesFilters(row(), { ...defaultReplayFilters, format: 'Commander' })).toBe(true)
+    expect(replayRowMatchesFilters(row(), { ...defaultReplayFilters, format: 'Modern' })).toBe(false)
+    expect(replayRowMatchesFilters(row(), { ...defaultReplayFilters, population: 'humans' })).toBe(true)
+    expect(replayRowMatchesFilters(row(), { ...defaultReplayFilters, population: 'bots' })).toBe(false)
+    expect(replayRowMatchesFilters(row(), { ...defaultReplayFilters, minElo: 1600 })).toBe(true)
+    expect(replayRowMatchesFilters(row(), { ...defaultReplayFilters, minElo: 1700 })).toBe(false)
+    expect(replayRowMatchesFilters(row(), { ...defaultReplayFilters, maxTimeLimitSeconds: 50 * 60 })).toBe(true)
+    expect(replayRowMatchesFilters(row(), { ...defaultReplayFilters, maxTimeLimitSeconds: 30 * 60 })).toBe(false)
+  })
+
+  it('passes an old row for the three new filters but still applies the format', () => {
+    const old = rowFromFile(legacyEntry)
+    expect(replayRowMatchesFilters(old, {
+      ...defaultReplayFilters,
+      population: 'bots',
+      minElo: 2000,
+      maxTimeLimitSeconds: 60,
+    })).toBe(true)
+    expect(replayRowMatchesFilters(old, { ...defaultReplayFilters, format: 'Commander' })).toBe(false)
+  })
 })
 
 describe('replayFiles sort', () => {
@@ -187,6 +273,10 @@ describe('replayFiles sort', () => {
     bytes: null,
     rated: false,
     legacy: true,
+    playerTypes: [],
+    ratings: [],
+    timeLimitSeconds: null,
+    isPrivate: false,
     ...over,
   })
 

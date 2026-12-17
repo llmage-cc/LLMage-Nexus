@@ -1,5 +1,5 @@
 /**
- * Perceived latency (plan4 §5.4): for every measurable action, (a) the visual
+ * Perceived latency: for every measurable action, (a) the visual
  * acknowledgement is painted in the same task as the click, (b) the server's
  * confirmation (echo) is recorded with its duration, and (c) while the echo is
  * delayed >1 s a waiting state is visible (disabled button / pending / is-busy).

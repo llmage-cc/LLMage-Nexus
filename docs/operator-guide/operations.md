@@ -17,6 +17,8 @@ size, back up, upgrade, and troubleshoot the service.
 | `GET /config` | Deployment configuration for the web client | `200`, `Cache-Control: no-store` |
 | `GET /admin/status` | Operational snapshot | `200` with a bearer token; absent without one |
 
+Example `GET /ready` response:
+
 ```json
 {"ok":true,"liveness":false,"ready":true,"cardDb":"READY","sessions":3,"threads":41,"uptimeSeconds":3600}
 ```
@@ -29,7 +31,12 @@ first start and again after an engine upgrade.
 `GET /admin/status` needs `Authorization: Bearer <admin-token>` in the header — never a query
 string, which would land in access logs and browser history. It reports uptime, open and total
 connections, live sessions, per-user detail (server, address, open windows, action count, last
-action), thread counts, and the last 500 events. Without `--adminToken` the route does not exist.
+action), thread counts, and the last 500 events. It also carries a `lobby` object: `observed`,
+`stale`, `observedSecondsAgo`, `sessionsReporting`, `tables`, `tournamentTables`,
+`liveTournaments`, `waitingTables`, `activeGames`, `sessionGamesInProgress` and `busy`, plus
+top-level `tables` and `activeGames` copies for simple scrapers. The lobby is a per-session
+observation: with no session connected `observed` is false, `observedSecondsAgo` is `-1`, `busy` is false and the counts are 0. Without
+`--adminToken` the route does not exist.
 
 ## Status dashboard
 
@@ -50,9 +57,10 @@ The journal is followed from a stored cursor into a SQLite database, so a restar
 does not lose history; the live player list is rebuilt by replaying activity events since the last
 proxy start. Samples are taken every 30 seconds and kept for 180 days by default.
 
-The page has five tabs: **Now** (players online with a 24-hour sparkline, service pills for proxy,
-tunnel, XMage server and web client, and how games end), **Statistics**, **Players**, **Logs**
-(clean, all, activity, or problems, with a search box), and **System**.
+The page has six tabs: **Now** (players online with a 24-hour sparkline, service pills for proxy,
+tunnel, XMage server and web client, and how games end), **Statistics**, **Players**, **Reports**
+(stored reports grouped by fingerprint, plus refusals), **Logs** (clean, all, activity, or
+problems, with a search box), and **System**.
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -65,6 +73,7 @@ tunnel, XMage server and web client, and how games end), **Statistics**, **Playe
 | `PROXY_HTTP` | `http://127.0.0.1:8788/` | Local web client probe |
 | `STATUS_SAMPLE_SECS` | `30` | Metric sampling interval |
 | `STATUS_SAMPLE_RETENTION_DAYS` | `180` | Sample retention |
+| `REPORTS_DIR` | unset | Set to the proxy's `--reportsDir` to open stored reports; without it the tab groups from the journal |
 | `STATUS_JOURNAL_FILE` | unset | Ingest a `journalctl -o json` dump instead of following the journal (development) |
 
 Access control is by source address, not by login. Requests from outside `STATUS_ALLOW` get
@@ -86,6 +95,8 @@ GET /api/health
 GET /api/live
 GET /api/stats?range=24h|7d|30d|90d|all
 GET /api/players?range=...
+GET /api/reports?range=...
+GET /api/report?id=<id>
 GET /api/system?range=24h|7d|30d|90d
 GET /api/logs?source=proxy&view=clean|all|activity|problems&q=<text>&after=<cursor>
 ```
@@ -95,8 +106,10 @@ GET /api/logs?source=proxy&view=clean|all|activity|problems&q=<text>&after=<curs
 The proxy writes one line per meaningful event to standard output:
 
 ```text
-[activity] <timestamp> login ok user=Player One ip=<client-ip> server=<server-host>:17171 windows=1
+[activity] <timestamp> login_ok user=Player One ip=<client-ip> server=<server-host>:17171
 ```
+
+An attach logs `login_attach`; the open-window count appears in `/admin/status` `users[].windows`.
 
 Every socket open and close, every login (success, failure, attach), every lifecycle action
 (create table, join table, watch game), and every session end is recorded. High-frequency input
@@ -156,8 +169,11 @@ sequenceDiagram
 | Re-login after a restart | A stored restore id lets the same account take its old session back instead of being refused as already connected |
 | Same anonymous name, two browsers | Refused before the dial with a 4401 close, so the two players cannot kick each other in a loop |
 
-When a session is superseded by another login of the same account, the proxy stops relinking and
-reports `failed` with reason `superseded` instead of fighting the newer login.
+A disconnect shortly after a relink can mean that another login took over the account. The proxy
+first probes the existing session and ignores the event if it answers or the result is unknown.
+After a definite miss it makes up to two sparse retry attempts within `--relinkSecs`; only if those fail
+does it report `failed` with reason `superseded`. The keep-alive path likewise requires three
+consecutive definite probe misses, not three unknown or inconclusive results.
 
 ## Capacity and scaling
 
@@ -191,6 +207,13 @@ container layout; on a native install they resolve against the process working d
 For a proxy-only deployment, back up the configuration (flags or environment file) and the reports
 directory if you use it. For the desktop app, the data root holds the server's `config.xml` and
 `saved/`; copy that directory while the app is closed.
+
+**Read the lobby before you stop the server.** A tournament that is between games keeps its table in
+the lobby with no game running, so a per-session `gamesInProgress` of 0 does not mean the stack is
+idle. `lobby.busy` in `/admin/status` is true while any table or any running game exists, and a
+`stale` observation still counts as busy (skipping one backup is cheaper than discarding a bracket).
+Check `lobby.busy` or `lobby.tables` before a cold copy of the server's data directory; `observed:
+false` means no session has published a lobby view, not that the lobby is empty.
 
 ## Upgrades
 

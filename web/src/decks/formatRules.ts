@@ -491,7 +491,12 @@ export function validateDeckForFormat(
   // 3. Commander identification and color identity (union over Partners, U7-7)
   let commanderColors: Set<string> | null = null
   if (config.hasCommander) {
-    const commanders = commanderCardsFor(deck.cards, deck.commanderCard ?? null, deck.partnerCard ?? null, metaMap)
+    const commanders = commanderCardsFor(
+      deck.cards,
+      deck.commanders?.[0] ?? deck.commanderCard ?? null,
+      deck.commanders?.[1] ?? deck.partnerCard ?? null,
+      metaMap,
+    )
     if (commanders.length > 0) {
       commanderColors = new Set()
       const metas = commanders.map((commander) =>

@@ -28,7 +28,12 @@ test("build.mjs failures include the stdout tail (mvn -q writes errors to stdout
 test("verify-tournament-watch never exits from inside its try, so the finally cleanup runs", () => {
   const src = read("verify-tournament-watch.mjs");
   const body = src.slice(src.indexOf("let tableId = null"), src.indexOf("} finally {"));
-  assert.equal(body.includes("process.exit"), false);
+  // The slice carries a comment that mentions `process.exit` (the behaviour it replaced), so
+  // the assertion has to look at CODE, not at the raw text: strip line comments before matching.
+  const hasExitCall = body
+    .split("\n")
+    .some((line) => /process\.exit\s*\(/.test(line.split("//")[0]));
+  assert.equal(hasExitCall, false);
   assert.match(src, /disconnect/);
 });
 

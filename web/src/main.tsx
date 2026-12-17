@@ -4,11 +4,13 @@ import App from './App'
 import ErrorBoundary from './ui/ErrorBoundary'
 import { preloadInitialLocale } from './i18n'
 import { installErrorCapture } from './system/errorLog'
+import { installStaleClickGuard } from './ui/staleClick'
 import { loadImageIndex, scheduleBootWarm } from './cards/offlineIndex'
 import { ensureBundledDecksLoaded } from './lobby/decks'
 import './styles.css'
 
 installErrorCapture()
+installStaleClickGuard()
 
 // The nine locales are separate chunks; only the one this player reads is fetched, and the
 // render below starts immediately in English if it has not arrived yet.

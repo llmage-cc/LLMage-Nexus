@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import PileOverlay from './PileOverlay'
 import type { CardView } from '../net/types'
@@ -21,6 +21,23 @@ describe('PileOverlay', () => {
     const closeBtn = getByTitle('Cerrar (Esc)')
     fireEvent.click(closeBtn)
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('exposes the pile identity and its close handle', () => {
+    render(
+      <PileOverlay
+        title="Cementerio"
+        cards={{}}
+        onClose={vi.fn()}
+        pile="graveyard"
+        owner="p-1"
+      />
+    )
+
+    const overlay = screen.getByTestId('pile-overlay')
+    expect(overlay.getAttribute('data-pile')).toBe('graveyard')
+    expect(overlay.getAttribute('data-owner')).toBe('p-1')
+    expect(screen.getByTestId('pile-overlay-close')).toBeTruthy()
   })
 
   it('uses singular for a single card', () => {

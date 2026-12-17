@@ -49,7 +49,12 @@ export function DeckBox({
   const { metaMap, updateMetaForDeck } = useDeckMetadata()
   useEffect(() => {
     if (!FORMAT_CONFIGS[deck.format]?.hasCommander) return
-    const commanders = commanderCardsFor(deck.cards, deck.commanderCard ?? null, deck.partnerCard ?? null, new Map())
+    const commanders = commanderCardsFor(
+      deck.cards,
+      deck.commanders?.[0] ?? deck.commanderCard ?? null,
+      deck.commanders?.[1] ?? deck.partnerCard ?? null,
+      new Map(),
+    )
     if (commanders.length > 0) updateMetaForDeck(commanders)
   }, [deck.format, deck.cards, deck.commanderCard, deck.partnerCard])
   const formatReport = validateDeckForFormat(deck, metaMap)

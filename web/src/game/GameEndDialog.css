@@ -89,6 +89,31 @@
   margin-top: var(--sp-4h);
 }
 
+/* TV Mode result actions: replay availability is reported honestly (the link
+   appears only once the saved file exists) and sits beside the normal log and
+   transcript downloads. */
+.end-tv-replay {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+.end-tv-replay-note {
+  color: var(--fg-3);
+  font-size: var(--fs-sm);
+}
+
+.end-tv-download {
+  text-decoration: none;
+  color: inherit;
+}
+
+.end-tv-hint {
+  color: var(--brand-fg);
+}
+
 .end-backdrop .end-dialog {
   position: relative;
   z-index: 1;

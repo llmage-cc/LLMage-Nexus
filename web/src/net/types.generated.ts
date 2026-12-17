@@ -259,6 +259,12 @@ export interface TournamentPlayerView {
   history?: string
   flagName?: string
   quit?: boolean
+  playerId?: string | null
+  playerType?: string
+  generalRating?: number
+  constructedRating?: number
+  limitedRating?: number
+  eliminated?: boolean
 }
 
 export interface TournamentGameView {
@@ -266,9 +272,13 @@ export interface TournamentGameView {
   matchId?: string
   gameId?: string
   state: string
+  stateCode?: string
   result?: string
   players: string
+  playerIds?: string[]
   tableId?: string
+  startTime?: number | null
+  endTime?: number | null
 }
 
 export interface RoundView {
@@ -347,6 +357,11 @@ export interface TableView {
   rated: boolean
   passworded: boolean
   spectatorsAllowed: boolean
+  matchId?: string | null
+  currentGameId?: string | null
+  gameStartTime?: number | null
+  matchTimeLimitSeconds?: number | null
+  tournamentId?: string | null
 }
 
 export interface SeatView {
@@ -410,6 +425,30 @@ export interface ChatMessage {
   messageType?: string
 }
 
+export interface MatchPlayerView {
+  name: string
+  wins: number
+  quit: boolean
+  deckName?: string
+}
+
+export interface MatchView {
+  tableId?: string
+  matchId?: string
+  matchName?: string
+  gameType?: string
+  deckType?: string
+  games?: string[]
+  result?: string
+  players?: string
+  startTime?: number | null
+  endTime?: number | null
+  replayAvailable?: boolean
+  isTournament?: boolean
+  rated?: boolean
+  playerList?: MatchPlayerView[]
+}
+
 export interface GameEndInfo {
   gameInfo?: string
   matchInfo?: string
@@ -418,17 +457,10 @@ export interface GameEndInfo {
   wins?: number
   loses?: number
   winsNeeded?: number
-  startTime?: string
-  endTime?: string
+  startTime?: number | null
+  endTime?: number | null
   endReason?: string
-  matchView?: {
-    matchId?: string
-    result?: string
-    players?: string
-    games?: string[]
-    startTime?: string
-    endTime?: string | null
-  }
+  matchView?: MatchView
   players?: PlayerView[]
 }
 

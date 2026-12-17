@@ -16,6 +16,7 @@ const KEY = 'XXXXXX-not-a-real-key'
 const OPENAI = 'https://api.openai.com/v1/chat/completions'
 const OPENCODE = 'https://opencode.ai/zen/go/v1/chat/completions'
 const OLLAMA_CLOUD = 'https://ollama.com/v1/chat/completions'
+const COMMANDCODE = 'https://api.commandcode.ai/provider/v1/chat/completions'
 const OLLAMA_LOCAL = 'http://localhost:11434/v1/chat/completions'
 
 function promptFrame(over: Partial<LlmPromptFrame> = {}): LlmPromptFrame {
@@ -124,6 +125,13 @@ describe('callProvider — relay path', () => {
     await callProvider(OLLAMA_CLOUD, TAG, '{}', 30)
     expect(fetchMock.mock.calls[0][0]).toBe(`${RELAY_PATH}?url=${encodeURIComponent(OLLAMA_CLOUD)}`)
     expect(fetchMock.mock.calls[0][1].headers['x-opencode-session']).toBeUndefined()
+  })
+
+  it('Command Code uses the relay, which owns ZDR header injection', async () => {
+    await callProvider(COMMANDCODE, TAG, '{}', 30)
+
+    expect(fetchMock.mock.calls[0][0]).toBe(`${RELAY_PATH}?url=${encodeURIComponent(COMMANDCODE)}`)
+    expect(fetchMock.mock.calls[0][1].headers['x-cmd-zdr']).toBeUndefined()
   })
 
   it('the opencode session id is stable per key tag', async () => {
@@ -270,9 +278,10 @@ describe('relay decision (single source: the provider table)', () => {
     }
   })
 
-  it('the contract pins opencode-go and ollama-cloud to the relay; the rest is direct', () => {
+  it('the contract pins known relay providers and direct-provider controls', () => {
     expect(isRelayEndpoint(OPENCODE)).toBe(true)
     expect(isRelayEndpoint(OLLAMA_CLOUD)).toBe(true)
+    expect(isRelayEndpoint(COMMANDCODE)).toBe(true)
     expect(isRelayEndpoint(OPENAI)).toBe(false)
     expect(isRelayEndpoint(OLLAMA_LOCAL)).toBe(false)
     expect(isRelayEndpoint('https://api.groq.com/openai/v1/chat/completions')).toBe(false)
@@ -281,6 +290,11 @@ describe('relay decision (single source: the provider table)', () => {
   it('an unknown/custom endpoint is browser-direct', () => {
     expect(isRelayEndpoint('https://custom.example/v1/chat/completions')).toBe(false)
     expect(isRelayEndpoint('')).toBe(false)
+  })
+
+  it('Command Code relay routing covers its exact host without matching lookalikes', () => {
+    expect(isRelayEndpoint('https://api.commandcode.ai/provider/v1/custom')).toBe(true)
+    expect(isRelayEndpoint('https://api.commandcode.ai.evil.example/v1/chat/completions')).toBe(false)
   })
 })
 

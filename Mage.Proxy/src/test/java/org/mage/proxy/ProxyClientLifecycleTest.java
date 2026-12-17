@@ -205,8 +205,8 @@ class ProxyClientLifecycleTest {
         GatedSession session = new GatedSession(false);
         ProxyClient pc = new ProxyClient(gateway.getConfig(), gateway) {
             @Override
-            boolean sessionAnswers(long timeoutMs) {
-                return false;
+            SessionProbe.Answer probeAnswer(long timeoutMs) {
+                return SessionProbe.Answer.NO_ANSWER;
             }
         };
         clients.add(pc);

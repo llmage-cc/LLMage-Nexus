@@ -119,22 +119,33 @@ export function clearStackHold() {
 }
 
 /**
- * The stack as it is shown: the game's stack plus the spells still resolving, which stay
- * visible until their own resolution ends.
+ * The stack as it is shown: the game's stack plus the spells still resolving, which
+ * stay visible until their own resolution ends.
+ *
+ * `frozen` marks a detached view (a replay frame) where no transition engine runs: no
+ * resolution will ever call `done`, so holding a departing spell would leak it onto the
+ * display for the rest of the session. A frozen view draws its own stack and creates no holds.
  */
-export function useDisplayedStack(game: { stack?: Stack } | null, gameId: string | null): Stack {
+export function useDisplayedStack(
+  game: { stack?: Stack } | null,
+  gameId: string | null,
+  frozen = false,
+): Stack {
   const prevRef = useRef<Stack>(EMPTY)
   const gameIdRef = useRef<string | null>(gameId)
+  const frozenRef = useRef(frozen)
   const next = game?.stack ?? EMPTY
   useMemo(() => {
-    if (!game || gameIdRef.current !== gameId) {
+    if (!game || gameIdRef.current !== gameId || frozenRef.current !== frozen) {
       gameIdRef.current = gameId
+      frozenRef.current = frozen
       prevRef.current = EMPTY
       resetStackHold()
     }
-    if (!game) return
+    if (!game || frozen) return
     syncStackHold(prevRef.current, next)
     prevRef.current = next
-  }, [game, next, gameId])
-  return useSyncExternalStore(subscribe, () => shown, () => shown)
+  }, [game, next, gameId, frozen])
+  const displayed = useSyncExternalStore(subscribe, () => shown, () => shown)
+  return frozen ? next : displayed
 }

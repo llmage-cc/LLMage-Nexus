@@ -24,11 +24,21 @@
 //   5) closed tab: a player whose page announces `leaving` and closes is gone
 //      for good after the short grace period (45 s, not the 180 s of a dropped
 //      connection): the opponent wins the game then,
-//   6) (--server-outage only) the proxy loses the XMage server mid-game (the
-//      server process is frozen with SIGSTOP for 30 s, like a network outage):
-//      both players get `serverLink` lost → retrying → restored instead of being
-//      sent back to the login screen, the server restores the game to the
-//      re-logged sessions and it goes on, all on the same sockets.
+//   6) (--server-outage only) a server freeze has TWO independent detectors, and only the second
+//      one can relink:
+//      a) the jboss client validator (4 s ping / 3 s timeout, `SessionImpl.java:47-48`) fires
+//         `disconnected()` 3-7 s into ANY freeze, so a 30 s freeze is EXPECTED to report
+//         `serverLink lost` and then `restored` — the proxy answers the probe, the false alarm
+//         clears, no relink happens. That is pre-existing stack behaviour, not the incident.
+//         What a short freeze must NOT do: send a `disconnected` frame (login screen) or a
+//         `serverLink failed` give-up, or leave a trail that ends anywhere but `restored`; the
+//         pending prompt must still resolve on the same socket and the game must go on.
+//      b) a 120 s freeze must be declared lost and relinked on the miss-based keep-alive — `lost`,
+//         then `retrying`, then `restored` — with no `disconnected` frame and no
+//         `failed`/`reason=superseded` give-up; the server restores the game and it goes on.
+//      The keep-alive (three consecutive definite probe misses: 15 s probe on a 20 s tick plus the
+//      45 s confirmation at the top of the relink) is the BACKSTOP for when the validator does not
+//      fire — it is not what decides a short freeze.
 //
 // Regression guard for "the game froze waiting for my opponent, but it was my
 // turn", and "it looked like I had abandoned the match", after a reconnect.
@@ -54,7 +64,12 @@ const PROXY_LOG = path.join(ROOT, '.run', 'proxy.err.log')
 const SKIP_RESTART = process.argv.includes('--skip-restart')
 const ONLY_OUTAGE = process.argv.includes('--only-server-outage')
 const SERVER_OUTAGE = ONLY_OUTAGE || process.argv.includes('--server-outage')
-const OUTAGE_SECS = 30
+// A slow/busy server, not a dead one: the keep-alive sees at most one definite probe miss, so the
+// proxy must keep the session (no relink), even though the jboss validator will report lost+restored.
+const SHORT_FREEZE_SECS = 30
+// Long enough for three definite misses (~85-105 s) plus the 45 s confirmation to expire while the
+// server is still frozen, so the proxy has to relink instead of calling it a false alarm.
+const LONG_FREEZE_SECS = 120
 const ONLY_LEAVE = process.argv.includes('--only-leave')
 const LEAVE_GRACE_SECS = 45
 const STAMP = Date.now() % 1000000
@@ -65,6 +80,8 @@ const USER_D = `rcD${STAMP}`.slice(0, 14)
 const USER_E = `rcE${STAMP}`.slice(0, 14)
 const USER_F = `rcF${STAMP}`.slice(0, 14)
 const USER_G = `rcG${STAMP}`.slice(0, 14)
+const USER_H = `rcH${STAMP}`.slice(0, 14)
+const USER_I = `rcI${STAMP}`.slice(0, 14)
 const SHORT_DROP_SECS = 20
 
 const HUMAN_DECK = {
@@ -87,7 +104,7 @@ function mkConn(label) {
     const ws = new WebSocket(WS_URL, { perMessageDeflate: true, handshakeTimeout: 10000 })
     const pending = new Map()
     const waiters = []
-    const conn = { ws, label, gameId: null, maxTurn: 0, lastViewAt: 0, events: [], frames: [], answering: true, streamId: null, lastSeq: 0 }
+    const conn = { ws, label, gameId: null, maxTurn: 0, lastViewAt: 0, events: [], frames: [], links: [], answering: true, streamId: null, lastSeq: 0 }
     let rid = 0
 
     conn.call = (action, args, ms = 20000) =>
@@ -151,6 +168,7 @@ function mkConn(label) {
       }
       if (typeof m.seq === 'number') conn.lastSeq = Math.max(conn.lastSeq, m.seq)
       if (m.type !== 'lobby') conn.frames.push(m)
+      if (m.type === 'serverLink') conn.links.push({ at: Date.now(), state: m.state, attempt: m.attempt, reason: m.reason })
       for (let i = waiters.length - 1; i >= 0; i--) if (m.type !== 'event' && waiters[i](m)) waiters.splice(i, 1)
       if (m.type !== 'event') return
       if (m.objectId && (m.method === 'START_GAME' || m.method === 'GAME_INIT') && !conn.gameId) conn.gameId = String(m.objectId)
@@ -527,72 +545,184 @@ function serverPid() {
   }
 }
 
+/**
+ * SIGSTOPs the server for `secs` and resumes it on schedule, so a caller can keep waiting for
+ * frames while the freeze runs. Returns the wall-clock instant of the freeze.
+ */
+async function freezeServer(pid, secs) {
+  const at = Date.now()
+  process.kill(pid, 'SIGSTOP')
+  console.log(`[reconnect] [outage] froze the XMage server (pid ${pid}) for ${secs}s…`)
+  await sleep(secs * 1000)
+  process.kill(pid, 'SIGCONT')
+  console.log(`[reconnect] [outage] server resumed by SIGCONT after ${Math.round((Date.now() - at) / 1000)}s`)
+  return at
+}
+
+/**
+ * Waits for one of `states` among the serverLink frames recorded after index `from`. Polls the
+ * recorded list instead of conn.wait so a stale frame from an earlier phase can never satisfy the
+ * wait, and returns the frame with its arrival offset for the trail.
+ */
+async function waitLink(c, states, from, ms) {
+  const deadline = Date.now() + ms
+  for (;;) {
+    const hit = c.links.slice(from).find((l) => states.includes(l.state))
+    if (hit) return hit
+    if (Date.now() >= deadline) return null
+    await sleep(250)
+  }
+}
+
+/** Every serverLink frame a client got since `since`, with its offset in seconds. */
+function linkTrail(c, since) {
+  if (!c.links.length) return 'no serverLink frame'
+  return c.links
+    .map((l) => `${l.state}${l.attempt ? `#${l.attempt}` : ''}${l.reason ? `/${l.reason}` : ''}@${((l.at - since) / 1000).toFixed(1)}s`)
+    .join(' → ')
+}
+
 async function serverOutagePhase() {
+  await shortFreezeLeg()
+  await longFreezeLeg()
+}
+
+async function shortFreezeLeg() {
   const duel = await startDuel('D', USER_D, 'E', USER_E)
   if (!duel) return
   const { A: D, B: E, gameId, tableId } = duel
   if (!check('[outage] the game reached turn >= 2', (await waitAdvance([D, E], 1, 90000)) >= 2, `turn=${Math.max(D.maxTurn, E.maxTurn)}`)) return
-  const prompt = await silentPrompt(D)
-  const turnAtOutage = Math.max(D.maxTurn, E.maxTurn)
-  check('[outage] the engine waits for D', true, `${prompt.method} on turn ${turnAtOutage}`)
   const pid = serverPid()
   if (!check('[outage] server pid known', pid > 0)) return
+
+  // A slow server is not a dead one. The jboss client validator (4 s ping, 3 s timeout) fires
+  // `disconnected()` 3-7 s into ANY freeze, so a `lost`/`restored` pair inside a 30 s freeze is
+  // expected behaviour, not a relink: the proxy answers the probe and the client sees the link
+  // come back. What the contract forbids is a login screen (`disconnected`), a `failed` give-up,
+  // or a trail that stays `lost`. The miss-based keep-alive never reaches three misses this fast.
+  const prompt = await silentPrompt(D)
+  const turnAtShort = Math.max(D.maxTurn, E.maxTurn)
+  check('[outage] the engine waits for D at the short freeze', true, `${prompt.method} on turn ${turnAtShort}`)
+  const shortFromD = D.links.length
+  const shortFromE = E.links.length
+  const shortAt = await freezeServer(pid, SHORT_FREEZE_SECS)
+  await sleep(3000)
+  D.answering = true
+  let answered = null
+  try {
+    answered = await D.answer(prompt)
+  } catch {
+    answered = null
+  }
+  check('[outage] the pending prompt still resolves after SIGCONT', !!answered?.ok, answered?.error ?? `websocket state ${D.ws.readyState}`)
+  const shortTurn = await waitAdvance([D, E], turnAtShort, 90000)
+  check('[outage] the game continues on the same sockets after the 30 s freeze', shortTurn > turnAtShort, `turn ${turnAtShort} → ${shortTurn}`)
+  // Let the post-freeze traffic settle before reading the trail: the validator's reconnect probe and
+  // a relink the freeze may have triggered (~45 s after SIGCONT at the latest on the keep-alive
+  // path) both have to have landed for the trail's final state to mean anything.
+  await sleep(60000)
+  const dShort = D.links.slice(shortFromD)
+  const eShort = E.links.slice(shortFromE)
+  const endsRestored = (links) => links.length === 0 || links[links.length - 1].state === 'restored'
+  check('[outage] the 30 s freeze sent no serverLink failed to D',
+    !dShort.some((l) => l.state === 'failed'), linkTrail(D, shortAt))
+  check('[outage] the 30 s freeze sent no serverLink failed to E',
+    !eShort.some((l) => l.state === 'failed'), linkTrail(E, shortAt))
+  check('[outage] any 30 s serverLink trail on D ends in restored',
+    endsRestored(dShort), linkTrail(D, shortAt))
+  check('[outage] any 30 s serverLink trail on E ends in restored',
+    endsRestored(eShort), linkTrail(E, shortAt))
+  check('[outage] the 30 s freeze sent nobody to the login screen', ![D, E].some((c) => c.frames.some((f) => f.type === 'disconnected')))
+  console.log(`[reconnect] [outage] 30 s trail: D ${linkTrail(D, shortAt)} | E ${linkTrail(E, shortAt)}`)
+  await cleanup(D, E, tableId)
+}
+
+async function longFreezeLeg() {
+  // A fresh duel: the short freeze's aftermath (a superseded retry may still own the link) must not
+  // be read as the long freeze's own behaviour.
+  const duel = await startDuel('H', USER_H, 'I', USER_I)
+  if (!duel) return
+  const { A: D, B: E, gameId, tableId } = duel
+  if (!check('[outage] the long-freeze game reached turn >= 2', (await waitAdvance([D, E], 1, 90000)) >= 2, `turn=${Math.max(D.maxTurn, E.maxTurn)}`)) return
+  const pid = serverPid()
+  if (!check('[outage] server pid known (long freeze)', pid > 0)) return
+  D.answering = false
+  const prompt = await silentPrompt(D)
+  const turnAtLong = Math.max(D.maxTurn, E.maxTurn)
+  check('[outage] the link starts clean before the long freeze', D.links.length === 0 && E.links.length === 0,
+    `D: ${linkTrail(D, Date.now())} | E: ${linkTrail(E, Date.now())}`)
+  check('[outage] the engine waits for D at the long freeze', true, `${prompt.method} on turn ${turnAtLong}`)
   const eventsBefore = D.events.length
-  console.log(`[reconnect] freezing the XMage server for ${OUTAGE_SECS}s…`)
-  process.kill(pid, 'SIGSTOP')
-  const link = (state) => (m) => m.type === 'serverLink' && m.state === state
-  let lost = null
-  try {
-    lost = await D.wait(link('lost'), (OUTAGE_SECS - 2) * 1000, 'serverLink lost')
-  } catch {
-    lost = null
-  } finally {
-    await sleep(Math.max(0, OUTAGE_SECS * 1000))
-    process.kill(pid, 'SIGCONT')
+  const longFromD = D.links.length
+  const longFromE = E.links.length
+  const longAt = Date.now()
+  const lostWait = waitLink(D, ['lost'], longFromD, (LONG_FREEZE_SECS + 90) * 1000)
+  await freezeServer(pid, LONG_FREEZE_SECS)
+  const lost = await lostWait
+  check('[outage] the 120 s freeze declares the server link lost', !!lost, linkTrail(D, longAt))
+
+  // The contract is the ORDERED trail lost → retrying → restored. A `restored` with no attempt
+  // between them is the 45 s confirmation answering right after SIGCONT (false alarm, no relink);
+  // the transport the freeze killed still forces the real relink ~45 s later, so keep waiting for
+  // the ordered trail instead of stopping at the false alarm. A `restored` that does not follow a
+  // `retrying` is not counted as the relink.
+  const deadline = Date.now() + 240000
+  while (lost && Date.now() < deadline) {
+    const links = D.links.slice(longFromD)
+    const iLost = links.findIndex((l) => l.state === 'lost')
+    const iRetry = links.findIndex((l, i) => i > iLost && l.state === 'retrying')
+    const iRestored = links.findIndex((l, i) => i > iRetry && l.state === 'restored')
+    if (iLost >= 0 && iRetry >= 0 && iRestored >= 0) break
+    await sleep(500)
   }
-  console.log('[reconnect] server resumed')
-  check('[outage] D is told the server link was lost', !!lost)
-  let restored = null
-  try {
-    restored = await D.wait(link('restored'), 240000, 'serverLink restored')
-  } catch {
-    restored = null
-  }
-  const trail = (c) => c.frames.filter((f) => f.type === 'serverLink').map((f) => `${f.state}${f.attempt ? `#${f.attempt}` : ''}`).join(' ')
-  check('[outage] the proxy logged D in again by itself', !!restored, trail(D))
-  try {
-    await E.wait(link('restored'), 120000, 'serverLink restored E')
-    check('[outage] and E', true, trail(E))
-  } catch {
-    check('[outage] and E', false, trail(E))
-  }
+  const longLinks = D.links.slice(longFromD)
+  const iLost = longLinks.findIndex((l) => l.state === 'lost')
+  const iRetry = iLost >= 0 ? longLinks.findIndex((l, i) => i > iLost && l.state === 'retrying') : -1
+  const iRestored = iRetry >= 0 ? longLinks.findIndex((l, i) => i > iRetry && l.state === 'restored') : -1
+  const retried = iRetry >= 0 ? longLinks[iRetry] : null
+  const restored = iRestored >= 0 ? longLinks[iRestored] : null
+  const failed = longLinks.find((l) => l.state === 'failed')
+  check('[outage] the proxy retried the login (retrying)', !!retried, linkTrail(D, longAt))
+  check('[outage] the link was restored', !!restored, linkTrail(D, longAt))
+  check('[outage] no failed/superseded give-up', !failed, failed ? linkTrail(D, longAt) : 'no failed frame')
+  const eLinks = E.links.slice(longFromE)
+  const eiLost = eLinks.findIndex((l) => l.state === 'lost')
+  const eiRetry = eiLost >= 0 ? eLinks.findIndex((l, i) => i > eiLost && l.state === 'retrying') : -1
+  const eiRestored = eiRetry >= 0 ? eLinks.findIndex((l, i) => i > eiRetry && l.state === 'restored') : -1
+  check('[outage] and E saw the restore', eiRestored >= 0, linkTrail(E, longAt))
   check('[outage] nobody was sent to the login screen', ![D, E].some((c) => c.frames.some((f) => f.type === 'disconnected')))
+
   let again = null
-  try {
-    again = await D.wait((m) => m.objectId === gameId && PROMPTS.has(m.method) && D.events.findIndex((e) => e.msg === m) >= eventsBefore,
-      60000, 'the restored prompt')
-  } catch {
-    again = null
-  }
-  if (!again) {
-    // the web rejoins on `restored`; do the same
-    await D.call('joinGame', { gameId })
-    await E.call('joinGame', { gameId })
+  if (restored) {
     try {
       again = await D.wait((m) => m.objectId === gameId && PROMPTS.has(m.method) && D.events.findIndex((e) => e.msg === m) >= eventsBefore,
-        20000, 'the replayed prompt')
+        60000, 'the restored prompt')
     } catch {
       again = null
     }
+    if (!again) {
+      // the web rejoins on `restored`; do the same
+      await D.call('joinGame', { gameId })
+      await E.call('joinGame', { gameId })
+      try {
+        again = await D.wait((m) => m.objectId === gameId && PROMPTS.has(m.method) && D.events.findIndex((e) => e.msg === m) >= eventsBefore,
+          30000, 'the replayed prompt')
+      } catch {
+        again = null
+      }
+    }
   }
-  check('[outage] D has its prompt again on the same socket', !!again, D.events.slice(eventsBefore).map((e) => e.msg.method).join(' '))
-  D.answering = true
+  check('[outage] D has its prompt again after the restore', !!again,
+    again ? again.method : D.events.slice(eventsBefore).map((e) => e.msg.method).join(' ') || 'no event after the freeze')
+  if (again) {
+    D.answering = true
+    await D.answer(again)
+  }
   E.answering = true
-  if (again) await D.answer(again)
   const lastE = [...E.events].reverse().find((e) => e.msg.objectId === gameId && PROMPTS.has(e.msg.method))
   if (lastE) await E.answer(lastE.msg)
-  check('[outage] the game goes on after the outage', (await waitAdvance([D, E], turnAtOutage, 90000)) > turnAtOutage,
-    `turn ${turnAtOutage} → ${Math.max(D.maxTurn, E.maxTurn)}`)
+  check('[outage] the game goes on after the 120 s freeze', (await waitAdvance([D, E], turnAtLong, 120000)) > turnAtLong,
+    `turn ${turnAtLong} → ${Math.max(D.maxTurn, E.maxTurn)}`)
   await cleanup(D, E, tableId)
 }
 

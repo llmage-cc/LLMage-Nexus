@@ -65,7 +65,7 @@ published next to the release assets:
 {
   "schema": 1,
   "release": "<release-tag>",
-  "xmage": "1.4.62-V1",
+  "xmage": "1.4.63-V2",
   "git_sha": "<short-sha>",
   "min_launcher": "0.1.0",
   "components": {
@@ -102,7 +102,8 @@ set.
 
 | Path | Contents |
 |---|---|
-| `components/<release>/<component>/` | Extracted archives, plus a `.installed` marker |
+| `components/<release>/.installed` | Release marker, written after the release's components are extracted |
+| `components/<release>/<component>/` | Extracted archive |
 | `data/server/config/` | Server `config.xml`; seeded once and then left alone |
 | `data/server/plugins/` | Plugin jars; replaced on every release |
 | `data/server/saved/` | Saved games and replays |

@@ -5,7 +5,7 @@
 ## Three tiers
 
 ```
-Browser (React 19 + TS + Vite) ──WS JSON──▶ Mage.Proxy (Java 17) ──jboss-serialization──▶ XMage Server 1.4.62-V1
+Browser (React 19 + TS + Vite) ──WS JSON──▶ Mage.Proxy (Java 17) ──jboss-serialization──▶ XMage Server 1.4.63-V2
 ```
 
 - **XMage Server** (`Mage.Server` fork): authoritative rules engine, card DB, multiplayer backend. Untouched except 2-3 `isTestMode()` guards in `TableController.java`.
@@ -22,7 +22,7 @@ Browser (React 19 + TS + Vite) ──WS JSON──▶ Mage.Proxy (Java 17) ─�
 
 - **Protocol-first**: no optimistic mutations. Every action is an intent; the next `GAME_UPDATE` (full `GameView`) is the truth.
 - **Snapshot-diff → animation**: the client diffs consecutive `GameView`s (card A hand→battlefield, B tapped) and drives declarative transitions (`gameTransitionEngine.ts`, `feedbackFx.ts`), sound (`soundManager.ts`), and the action feed (`ActionFeed.tsx`).
-- **Single protocol truth**: `web/schema/contract.schema.json` → `web/src/net/types.generated.ts` (`npm run gen-types`). The FakeServer is typed against `web/src/net/types.ts`; frames are validated with `web/fixtures/schema.ts` (zod, generated via `scripts/gen-zod.mjs`).
+- **Single protocol truth**: `web/schema/contract.schema.json` → `web/src/net/types.generated.ts` (`npm run gen-types`). The FakeServer is typed against `web/src/net/types.ts`; frames are validated with `web/fixtures/schema.ts` (hand-written wrapper over the generated `web/fixtures/schema.generated.ts`; regenerate with `npm run gen-zod`).
 
 ## Two E2E backends, same specs
 
@@ -43,5 +43,5 @@ Browser (React 19 + TS + Vite) ──WS JSON──▶ Mage.Proxy (Java 17) ─�
 | State architecture | Snapshot-diff → animation | Each `GAME_UPDATE` is a full `GameView`; the client derives transitions (card hand→battlefield, tapped…) and animates them. Pure testable logic, data-driven effects. |
 | Effects | Declarative transitions (`gameTransitionEngine.ts`, `feedbackFx.ts`) | Animations, shake, floating damage, sound dispatch driven from view diffs, with no custom render loop to keep in sync with the game state. |
 | Distribution | Browser (Phases 1-2) → Tauri launcher | Web link = zero installation; Tauri = ~15 MB desktop app embedding the proxy. |
-| Maintainability | `types.ts` = single protocol truth; pure logic decoupled from rendering; minimal pinned dependencies | Real risk is XMage protocol versions, not client-side churn. |
+| Maintainability | `contract.schema.json` → `types.generated.ts` (views) plus hand-written envelopes in `types.ts` = single typed protocol contract; pure logic decoupled from rendering; minimal pinned dependencies | Real risk is XMage protocol versions, not client-side churn. |
 | Performance | CSS transforms (`translate`/`scale`) instead of a rewritten `transform`, detached clone layers for flights across the board, IndexedDB-backed card art cache (`cards/cardImages.ts`) | Keeps the DOM out of layout thrash and bounds memory; the game is not performance-bound. |

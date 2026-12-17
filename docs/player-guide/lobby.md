@@ -56,7 +56,7 @@ The state chip uses these values:
 | **Drafting**, **Constructing** | Tournament phases before the first round. |
 | **Finished** | The match is over. |
 
-A table offers the actions that fit its state: **Join (Human)** when a human seat is open, **Start Match** on a table that is ready (only the host's press starts the game), **Spectate** on any table whose game is already running — and on a table whose seats are all bots, which has no human seat to join — **View Bracket** on a tournament, **Return to table** when you hold a seat but left the waiting room, and **Join match** when your game is already running. The host also sees **Delete table** on a table that has not started; the server ties the table to the host's account, so the host can still delete it after a disconnect and reconnect.
+A table offers the actions that fit its state: **Join** when a human seat is open, **Start Match** on a table that is ready (only the host's press starts the game), **Spectate** on a table whose game is already running — and on a table whose seats are all bots, which has no human seat to join — **View Bracket** on a tournament, **Return to table** when you hold a seat but left the waiting room, and **Join match** when your game is already running. A table that does not allow spectators shows a **No spectators** tag and its **Spectate** control is disabled, unless you are seated or own the table. The host also sees **Delete table** on a table that has not started; the server ties the table to the host's account, so the host can still delete it after a disconnect and reconnect.
 
 Double-clicking a table picks the same action: it re-enters your own table, joins a table with an open human seat, resumes or watches a running game, and otherwise tries to spectate.
 
@@ -64,7 +64,7 @@ Creating left the top bar: the filter bar's right end holds a **Create** menu wi
 
 ## Filtering and sorting
 
-The filter row is collapsed by default and remembers its state in the browser. A badge on the filter button counts the active filters. **Reset** clears all of them.
+The main filter row is always visible. Extra filters (Sort, tournament kind, Skill, Restrictions) sit behind the **Filters** button and start folded; the chosen filter values are remembered in this browser and **Reset** clears them. The badge on **Filters** counts the active extra filters.
 
 | Control | Effect | Default |
 |---|---|---|
@@ -108,18 +108,18 @@ Replay playback is covered in [Replay viewer](replay-viewer.md). The **My stats*
 
 ## Leaderboard
 
-The leaderboard opens on **Top Room**, which ranks the players currently in the room by constructed ELO, highest first, then by fair play. The table lists position, player (avatar, flag, name), league tier, ELO, match history, fair play, and whether the player is **In Game** or **In Lobby**. A search box filters by name, and clicking a row opens that player's **Profile** tab.
+The leaderboard opens on **Top Room**, which ranks the players currently in the room by constructed ELO, highest first, then by fair play. Two format tabs (Constructed (Ranked) / Limited (Draft/Sealed)) and two source tabs (Top Room / History) sit above the table; Top Room is the default. The table lists position, player (avatar, flag, name), league tier, ELO, match history, fair play, and whether the player is **In Game** or **In Lobby**. A search box filters by name, and clicking a row opens that player's **Profile** tab.
 
 The profile tab shows the tier badge, the official ELO, progress toward the next tier, separate constructed and limited ratings, the number of tournaments played, and fair play. Your own profile also lists the players you ignored, each with an **Unblock** button. **Rank Guide** lists the tiers:
 
 | Tier | ELO |
 |---|---|
-| Bronze | 0–1399 |
-| Silver | 1400–1549 |
-| Gold | 1550–1699 |
-| Platinum | 1700–1849 |
-| Diamond | 1850–1999 |
-| Mythic | 2000 and above |
+| Bronze | 0–1135 |
+| Silver | 1136–1359 |
+| Gold | 1360–1519 |
+| Platinum | 1520–1610 |
+| Diamond | 1611–1687 |
+| Mythic | 1688 and above |
 
 Tiers below Mythic are split into four sub-tiers (IV to I). The leaderboard is built from the room's user list, so it ranks the people who are connected, not every player who ever used the server.
 
@@ -128,6 +128,20 @@ Tiers below Mythic are split into four sub-tiers (IV to I). The leaderboard is b
 A tournament table carries a **Tournament** chip. **View Bracket** opens the bracket panel with two sections: the rounds with their pairings, and the standings table with points, state, results, and history for every registered player. Each pairing offers **Watch** once it has a game to watch, and a participant can leave the tournament from the same panel after confirming.
 
 Creating and playing tournaments is covered in [Game modes](game-modes.md).
+
+## TV Mode
+
+**TV Mode** turns the client into a spectator channel: choose what you want to watch once, and Nexus finds a matching game, watches it, and moves on when it ends. It opens from the **TV Mode** button in the lobby header (hint: *Watch games automatically*).
+
+The setup dialog takes the criteria: a format (or any), the population (all, humans only, bots only), a minimum Elo, a table time limit, and whether to watch one **game** or the whole **match**. Then pick a channel:
+
+- **Open games** starts with any ordinary table that matches.
+- **Saved replays** plays games the server recorded, under the same four criteria as the replay browser: format, players (all/humans/bots), minimum Elo, and time limit. A save that predates one of those fields is unknown for it and still passes; a game from a password-protected table is never a candidate, for the first replay, the next one, or idle filler. **Fill idle time with replays** keeps a saved replay running while no live game matches, and hands over as soon as one starts.
+- **Tournaments** follows an event: a specific player, a random game, or the **current leader**. Following a player needs the event's player identities; when the server does not send them, the panel says it does not expose the metadata TV Mode needs.
+
+While TV Mode is watching, its controls live in a full-width strip at the top of the screen — below the lobby, waiting-room or game header — not in a floating overlay, and the strip has no fold or minimize control. It shows the channel (strict or broad criteria, replay, replay filler) and who is being followed, and carries **Auto-advance**, **Previous game** / **Next game**, **Change filters**, **Follow event** and **Exit TV Mode**. A replay adds a position timeline as a second row when the server can seek inside the recording. When the watched game ends, the result is held until auto-advance (with its countdown) moves on; **Keep watching** stays at the table while its match continues.
+
+Following the **current leader** is sticky: the client keeps the player it is already following while that player is still in the leading tie on points, then rating, and draws a new leader only when they fall out of the tie or you follow another event. That is what stops a round-one event, where every player is tied on zero points, from switching match on every bracket refresh.
 
 ## Invitations
 

@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import mage.remote.SessionImpl;
 import mage.view.RoomUsersView;
+import mage.view.TableView;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -31,9 +32,20 @@ final class LobbyPublisher {
     private volatile long serverMessagesAt = 0;
     private volatile JsonElement serverMessagesCache = null;
     private int failures = 0;
+    /**
+     * The last lobby the server actually answered, for the admin activity snapshot. Null until
+     * the first successful publish; kept (not cleared) when a later publish fails, so the admin
+     * payload can report a stale observation instead of pretending the lobby is empty.
+     */
+    private volatile LobbyActivity.Snapshot snapshot = null;
 
     LobbyPublisher(Consumer<String> broadcast) {
         this.broadcast = broadcast;
+    }
+
+    /** The last successful lobby observation of this session, or null if it never published. */
+    LobbyActivity.Snapshot snapshot() {
+        return snapshot;
     }
 
     /** Publish on the next tick even in a game (after a login, an attach or a relink). */
@@ -68,10 +80,14 @@ final class LobbyPublisher {
             JsonObject lobby = new JsonObject();
             lobby.addProperty("type", "lobby");
             lobby.addProperty("roomId", roomId.toString());
-            lobby.add("tables", JsonParser.parseString(JsonUtil.toJson(session.getTables(roomId))));
+            Collection<TableView> tables = session.getTables(roomId);
+            lobby.add("tables", JsonParser.parseString(JsonUtil.toJson(tables)));
             Collection<RoomUsersView> roomUsers = session.getRoomUsers(roomId);
-            RoomUsersView usersView = (roomUsers != null && !roomUsers.isEmpty())
+            RoomUsersView activeUsers = (roomUsers != null && !roomUsers.isEmpty())
                     ? roomUsers.iterator().next()
+                    : null;
+            RoomUsersView usersView = activeUsers != null
+                    ? activeUsers
                     : new RoomUsersView(Collections.emptyList(), 0, 0, 0);
             lobby.add("users", JsonParser.parseString(JsonUtil.toJson(usersView)));
             if (serverMessagesCache == null || now - serverMessagesAt >= SERVER_MESSAGES_INTERVAL_MS) {
@@ -80,6 +96,9 @@ final class LobbyPublisher {
             }
             lobby.add("serverMessages", serverMessagesCache);
             broadcast.accept(lobby.toString());
+            // Only a published lobby counts as an observation: the admin snapshot must never
+            // claim the room is empty because the server call failed halfway.
+            snapshot = LobbyActivity.Snapshot.of(tables, activeUsers, now);
             lastPublishAt = now;
             failures = 0;
         } catch (Throwable ex) {

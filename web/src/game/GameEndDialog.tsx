@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { concedeMatch, returnToLobby, useStore, useGame, clearGameEnd } from '../state/store'
 import { handleWatchGame } from '../state/events/game'
 import { findFollowGameId } from './spectatorFollow'
@@ -14,8 +15,20 @@ import { particleVectors } from '../board/impactFx'
 import { cardName } from '../cards/cardImages'
 import type { CardView } from '../net/types'
 import { endDialogPresentation, type EndTone as Tone } from './endDialogPresentation'
+import { getReplayFiles } from '../net/commands'
+import { replayDownloadUrl } from '../lobby/replayFiles'
+import { tvKeepWatching, tvNext } from '../lobby/tv/controller'
 import './GameEndDialog.css'
 import Button from '../ui/Button'
+
+/**
+ * A just-finished game's automatic save may still be in flight. Outside this
+ * window a missing file is reported as unavailable instead of "still saving",
+ * so the result screen never implies a save is coming forever.
+ */
+const TV_REPLAY_PENDING_WINDOW_MS = 2 * 60_000
+
+type TvReplayState = 'checking' | 'ready' | 'pending' | 'unavailable'
 
 function EndCinematic({ tone, title }: { tone: Tone; title: string }) {
   return (
@@ -59,13 +72,69 @@ export default function GameEndDialog() {
   const lobbyTables = useStore((s) => s.lobby?.tables)
   const capabilities = useStore((s) => s.capabilities)
   const gameEndLlmSeats = useStore((s) => s.gameEndLlmSeats)
+  const tv = useStore((s) => s.tv)
   const { t } = useTranslation()
+
+  const tvActive = tv != null
+  const hasEnd = end != null
+  // The held result names the game the viewer actually watched; the store's
+  // gameId is the fallback for the brief interval before the TV reducer holds it.
+  const tvGameId = tv?.held?.candidate.gameId ?? watchedGameId ?? null
+  const endedAt = end?.endTime ?? end?.matchView?.endTime ?? end?.startTime ?? null
+  const [replayState, setReplayState] = useState<TvReplayState>('checking')
+  const [replayCheck, setReplayCheck] = useState(0)
+  // When the result screen first appeared for this game, used only when the
+  // end event carries no usable timestamp.
+  const resultShownRef = useRef<{ gameId: string; at: number } | null>(null)
+
+  // TV only: a replay download is offered once the server's automatic save is
+  // actually on disk. Never report success from intent alone.
+  useEffect(() => {
+    if (!tvActive || !hasEnd || tvGameId == null) {
+      resultShownRef.current = null
+      setReplayState('unavailable')
+      return
+    }
+    if (resultShownRef.current?.gameId !== tvGameId) {
+      resultShownRef.current = { gameId: tvGameId, at: Date.now() }
+    }
+    let cancelled = false
+    setReplayState('checking')
+    void getReplayFiles()
+      .then((listing) => {
+        if (cancelled) return
+        if (listing.files.some((file) => file.gameId === tvGameId)) {
+          setReplayState('ready')
+          return
+        }
+        if (!listing.exists) {
+          setReplayState('unavailable')
+          return
+        }
+        const recentlyEnded =
+          Date.now() - (endedAt ?? resultShownRef.current?.at ?? Date.now())
+            < TV_REPLAY_PENDING_WINDOW_MS
+        setReplayState(recentlyEnded ? 'pending' : 'unavailable')
+      })
+      .catch(() => {
+        if (!cancelled) setReplayState('unavailable')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tvActive, hasEnd, tvGameId, endedAt, replayCheck])
 
   if (!end || sideboardScreen) return null
 
   const me = game?.players?.find((p) => p.controlled)
   const isSpectator = !me
-  const matchOver = end.matchView?.endTime != null || /won the match/i.test(end.matchInfo ?? '') || isSpectator
+  // In TV Mode the spectator presentation must not imply the MATCH is over: a
+  // game can end while its Bo3/tournament match continues. The seated
+  // computation is intentionally left untouched.
+  const seatedMatchOver = end.matchView?.endTime != null || /won the match/i.test(end.matchInfo ?? '')
+  const matchOver = tvActive && isSpectator
+    ? (tv.held?.matchOver ?? seatedMatchOver)
+    : (seatedMatchOver || isSpectator)
   // The table may already have another game running (Bo3/tournament); without
   // auto-follow, only a notice + Follow button (game.spectator_game_changed / game.follow_game).
   const followGameId = isSpectator ? findFollowGameId(lobbyTables, watchedGameId) : null
@@ -102,11 +171,16 @@ export default function GameEndDialog() {
   }
 
   const showScore = !isSpectator && (end.wins != null || end.winsNeeded != null)
-  const hint = matchOver ? (followGameId ? t('game', 'spectator_game_changed') : null) : t('game', 'match_continues')
+  const hint = matchOver
+    ? (followGameId ? t('game', 'spectator_game_changed') : null)
+    : (tvActive ? t('tv', 'match_continues') : t('game', 'match_continues'))
+  const tvKeepWatchingAvailable = tvActive && tv?.held != null && tv.held.matchOver === false
+  const tvNextAvailable = tvActive && isSpectator && (tv?.current != null || tv?.held != null)
 
   const presentation = endDialogPresentation(end, isSpectator)
   const tone = presentation.tone
   const title = t('game', presentation.titleKey)
+  const announceWinner = presentation.announceWinner
   const endNote = presentation.noteKey ? t('game', presentation.noteKey) : null
   const stats = getMatchStats()
   const ownStats = !isSpectator && stats.gameId != null && stats.gameId === watchedGameId
@@ -136,7 +210,7 @@ export default function GameEndDialog() {
       title={title}
       trailing={<EndCinematic tone={tone} title={title} />}
     >
-        {winnerName && (
+        {announceWinner && winnerName && (
           <div className="end-winner-badge">
             <span>{t('game', 'winner')} <strong>{winnerName}</strong></span>
           </div>
@@ -146,7 +220,7 @@ export default function GameEndDialog() {
           <p className="end-forfeit-note" data-testid="end-note" data-note={presentation.noteKey}>{endNote}</p>
         )}
 
-        {(end.gameInfo || (end.matchInfo && end.matchInfo !== end.gameInfo)) && (
+        {announceWinner && (end.gameInfo || (end.matchInfo && end.matchInfo !== end.gameInfo)) && (
           <div className="end-summary">
             {end.gameInfo && <p className="end-info">{gameInfoText}</p>}
             {end.matchInfo && end.matchInfo !== end.gameInfo && <p className="end-match">{matchInfoText}</p>}
@@ -185,6 +259,11 @@ export default function GameEndDialog() {
         )}
 
         {hint && <p className="end-hint">{hint}</p>}
+        {tvActive && tv?.held != null && (
+          <p className="end-hint end-tv-hint" data-testid="tv-held-result">
+            {t('tv', 'held_result')}
+          </p>
+        )}
 
         <div className="end-actions">
           {seats.map((llm, idx) => (
@@ -200,7 +279,50 @@ export default function GameEndDialog() {
           <Button variant="subtle" data-testid="end-download-log" onClick={handleDownloadLog}>
             {t('system', 'log_download')}
           </Button>
-          {matchOver ? (
+          {tvActive && tvGameId != null && (
+            <span className="end-tv-replay">
+              {replayState === 'ready' ? (
+                <a
+                  className="ui-btn ui-btn--soft ui-btn--sm end-tv-download"
+                  data-testid="tv-download-replay"
+                  href={replayDownloadUrl(tvGameId)}
+                  download={`${tvGameId}.game`}
+                >
+                  {t('tv', 'download_replay')}
+                </a>
+              ) : (
+                <span className="end-tv-replay-note" data-testid="tv-download-pending" role="status">
+                  {replayState === 'pending'
+                    ? t('tv', 'replay_pending')
+                    : replayState === 'unavailable'
+                      ? t('tv', 'replay_unavailable')
+                      : t('common', 'loading')}
+                </span>
+              )}
+              {replayState !== 'ready' && (
+                <Button
+                  variant="subtle"
+                  size="sm"
+                  data-testid="tv-download-refresh"
+                  onClick={() => setReplayCheck((count) => count + 1)}
+                >
+                  {t('common', 'refresh')}
+                </Button>
+              )}
+            </span>
+          )}
+          {tvNextAvailable ? (
+            <>
+              {tvKeepWatchingAvailable && (
+                <Button data-testid="tv-keep-watching" onClick={tvKeepWatching}>
+                  {t('tv', 'keep_watching')}
+                </Button>
+              )}
+              <Button variant="primary" data-testid="tv-next-game" onClick={tvNext}>
+                {t('tv', 'next_game')}
+              </Button>
+            </>
+          ) : matchOver ? (
             <>
               {followGameId && (
                 <>

@@ -234,3 +234,30 @@ describe('LlmSeatConfigPanel — API dialect selector', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ apiDialect: 'default' }))
   })
 })
+
+describe('LlmSeatConfigPanel — personality default', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('renders the personality checkbox unchecked by default and still allows opting in', () => {
+    const onChange = vi.fn()
+    render(
+      <LlmSeatConfigPanel
+        seatIndex={0}
+        config={defaultLlmConfig()}
+        onChange={onChange}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('llm-tab-personality'))
+    const box = screen.getByTestId('llm-personalityEnabled') as HTMLInputElement
+    expect(box.checked).toBe(false)
+    // The feature stays available: ticking the box opts this seat in.
+    fireEvent.click(box)
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ personalityEnabled: true }))
+  })
+})

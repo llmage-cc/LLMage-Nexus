@@ -63,7 +63,7 @@ ALLOWED_ORIGINS="http://<web-tunnel>" XMAGE_HOST=beta.xmage.today XMAGE_PORT=171
 - **Segundo flavor XDHS** (`mage.xdhs.net`, fork xenohedron `1.5.8-XDHS-r1`): el proxy se compila
   aparte contra ese fork con `patches/xdhs/*.patch` + `mvn -Dmage.version=1.5.8`
   (ver `patches/xdhs/README.md`). En el host: `scripts/deploy/host-xdhs.sh [tag]` construye el
-  motor XDHS en `~/Escritorio/xmage-xdhs`, compila el proxy en una copia temporal (nunca toca el
+  motor XDHS en `$HOME/xmage-xdhs`, compila el proxy en una copia temporal (nunca toca el
   jar beta de `Mage.Proxy/target`), lo enlaza a `~/xmage-proxy-xdhs.jar` y crea/reinicia
   `xmage-proxy-xdhs.service` (puertos 8797/8798, `WorkingDirectory` propio para su card DB,
   `--host mage.xdhs.net`, mismo `--allowedOrigins`). El proxy y el servicio beta no se tocan.

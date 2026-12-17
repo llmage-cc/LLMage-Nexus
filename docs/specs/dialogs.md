@@ -110,3 +110,13 @@ confirms. A confirmation with no Cancel starts on its one button.
   ones that only confirm a choice the player just made. Apple's button guidance gives the primary role to
   the action people are most likely to choose; for a destructive choice that is the safe option.
 - Guard: `src/ui/ConfirmModal.test.tsx`
+
+### DLG-13 · A click whose press began on the previous screen does not act on the new one
+Touch input synthesises the click at the release point. When the screen under the finger changes while
+the finger is down, that point can now hold a control the finger never pressed — a pile chip, a watch
+button, a close button. The click is dropped unless the press and the release hit the same element (or
+one contains the other), so no window opens and no action is sent.
+
+- Why: a tap that began on the lobby or on the phone spectator board released on the board that
+  arrived under it and opened the graveyard window.
+- Guard: `e2e/stale-tap.spec.ts`

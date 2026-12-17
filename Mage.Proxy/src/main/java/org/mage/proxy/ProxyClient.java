@@ -22,6 +22,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -116,6 +117,15 @@ public class ProxyClient implements MageClient, CommandContext {
      * which looks exactly like a lost link): relinking again would start a login fight.
      */
     static final long SUPERSEDED_WINDOW_MS = 120_000;
+    /**
+     * Backoff of the retries after a session another login took over (see
+     * {@link #verifySuperseded()}). The takeover can itself be a stale login the server is about
+     * to drop, so giving the account up on the first notification - what this did until
+     * 2026-11-15 - ended a session that one login a minute later rebuilt. The delays are sparse
+     * because a fast retry loop would only ping-pong the two logins, and the whole schedule stays
+     * inside {@link Config#getRelinkSecs()}. Package seam: a test injects a short schedule.
+     */
+    long[] supersededRetryDelaysMs = {30_000, 60_000};
 
     private final SimManager simManager;
     private volatile boolean service = false;
@@ -238,18 +248,34 @@ public class ProxyClient implements MageClient, CommandContext {
 
     /**
      * Keeps the session alive and watches it: jboss' own validator fires only once, so after a
-     * false alarm (below) a real loss is only noticed here, after two failed probes in a row.
+     * false alarm (below) a real loss is only noticed here, after {@link #MISSES_BEFORE_RELINK}
+     * consecutive probes in which the server did not answer.
+     *
+     * <p>A probe that returns {@link SessionProbe.Answer#UNKNOWN} - its own previous ping is still
+     * waiting on a server busy with dead sessions' callbacks, or it could not ask at all - says
+     * nothing about the link: it neither counts as a miss nor resets the count, it just skips the
+     * tick. Counting it as a miss (what this did until 2026-11-15) let a cancelled-but-stuck JBoss
+     * RPC turn two ticks seconds apart into two "consecutive" misses and relink a live session.
      */
     void pingServer() {
         if (!connected || relinking || released) {
             failedKeepAlives = 0;
             return;
         }
-        if (sessionAnswers(KEEP_ALIVE_PROBE_TIMEOUT_MS)) {
+        SessionProbe.Answer answer = probeAnswer(KEEP_ALIVE_PROBE_TIMEOUT_MS);
+        if (answer == SessionProbe.Answer.UNKNOWN) {
+            logger.info("The keep-alive probe of this session gave no answer yet (in flight or unaskable): "
+                    + "unknown link state, skipping this tick");
+            return;
+        }
+        if (answer == SessionProbe.Answer.ANSWERS) {
             failedKeepAlives = 0;
-        } else if (++failedKeepAlives >= 2 && connected && !relinking && !released) {
+            return;
+        }
+        if (++failedKeepAlives >= MISSES_BEFORE_RELINK && connected && !relinking && !released) {
             failedKeepAlives = 0;
-            logger.info("The XMage server stopped answering this session's pings");
+            logger.info("The XMage server stopped answering this session's pings ("
+                    + MISSES_BEFORE_RELINK + " consecutive misses)");
             connected = false;
             if (lastConnection != null) {
                 startRelink();
@@ -263,9 +289,22 @@ public class ProxyClient implements MageClient, CommandContext {
     /** A server busy with dead sessions' callbacks can take ~40-60 s to answer. */
     static final long LOST_LINK_PROBE_TIMEOUT_MS = 45_000;
 
-    /** Whether the server still answers a ping of this session (see {@link SessionProbe}). */
-    boolean sessionAnswers(long timeoutMs) {
-        return SessionProbe.answers(session, timeoutMs);
+    /**
+     * Definite misses in a row before the link is declared lost. Three 15 s probes on a 20 s tick
+     * put the declaration ~85-105 s after the last answered ping, and the 45 s confirmation at the
+     * top of {@link #relinkLoop()} keeps the whole detection under the server's 180 s session
+     * expiry (UserManagerImpl), so the relink still finds the session alive enough to restore the
+     * player's tables.
+     */
+    static final int MISSES_BEFORE_RELINK = 3;
+
+    /**
+     * Tri-state answer of this session's link probe (see {@link SessionProbe}). Only
+     * {@code NO_ANSWER} means the server did not answer; {@code UNKNOWN} must never act, and in
+     * particular must never be counted as a miss.
+     */
+    SessionProbe.Answer probeAnswer(long timeoutMs) {
+        return SessionProbe.probe(session, timeoutMs);
     }
 
     @Override
@@ -399,6 +438,19 @@ public class ProxyClient implements MageClient, CommandContext {
         out.addProperty("lastLoginAt", lastLoginAt);
         out.addProperty("simsAlive", simManager.aliveCount());
         return out;
+    }
+
+    /**
+     * The last successful lobby observation of this session, for the admin activity snapshot
+     * (the nightly backup guard). Null until the session's first successful lobby publish.
+     */
+    LobbyActivity.Snapshot lobbyActivity() {
+        return lobby.snapshot();
+    }
+
+    /** The games this session is playing or watching right now; the gateway dedupes the union. */
+    Set<UUID> inProgressGameIds() {
+        return games.inProgressIds();
     }
 
     private synchronized void cancelGraceTimer() {
@@ -619,6 +671,11 @@ public class ProxyClient implements MageClient, CommandContext {
         replay.restorePrompt(gameId, prompt);
     }
 
+    @Override
+    public void clearPendingPrompt(UUID requestId) {
+        connections.clearPendingPrompt(requestId);
+    }
+
     public void onClientMessage(WebSocket conn, String message) {
         try {
             commandExecutor.execute(new QueuedCommand(conn, message));
@@ -684,27 +741,120 @@ public class ProxyClient implements MageClient, CommandContext {
         }
     }
 
+    /**
+     * The server's listener reports a lost connection. A notification is NOT proof that the current
+     * session is gone: in the 2026-11-14 incident a stale one arrived twice for a session that kept
+     * serving LLM prompts, and the superseded guard below ended it. So when the guard would fire,
+     * the session itself is asked first - off the listener thread, because the probe can wait
+     * {@link #LOST_LINK_PROBE_TIMEOUT_MS} and this runs on a JBoss timer thread - and only a session
+     * that does not answer is superseded. {@code connected} stays true meanwhile: nothing about this
+     * client has failed yet.
+     */
     @Override
     public void disconnected(boolean askToReconnect, boolean keepMySessionActive) {
-        connected = false;
         if (expectDisconnect || relinking) {
+            // the proxy itself stopped the session, or a relink/verification already owns the link
+            connected = false;
             return;
         }
-        if (!released && lastConnection != null) {
-            if (isSuperseded(lastLoginWasRelink, lastLoginAt, System.currentTimeMillis())) {
-                logger.info("Session lost again right after a relink: another login of this account took over");
-                broadcastLink("failed", 0, "superseded");
-                broadcastDisconnected();
-                return;
-            }
-            startRelink();
+        if (released || lastConnection == null) {
+            connected = false;
+            broadcastDisconnected();
             return;
         }
-        broadcastDisconnected();
+        if (isSuperseded(lastLoginWasRelink, lastLoginAt, System.currentTimeMillis())
+                && startRelinkWork(this::verifySuperseded)) {
+            return;
+        }
+        connected = false;
+        startRelink();
     }
 
     static boolean isSuperseded(boolean lastLoginWasRelink, long lastLoginAt, long now) {
         return lastLoginWasRelink && now - lastLoginAt < SUPERSEDED_WINDOW_MS;
+    }
+
+    /**
+     * Asks the live session whether it still answers before accepting a superseded verdict. Runs on
+     * the relink executor: the probe can wait {@link #LOST_LINK_PROBE_TIMEOUT_MS}, and the
+     * notification that triggered it arrives on a JBoss listener thread that must not block.
+     *
+     * <p>Only {@link SessionProbe.Answer#NO_ANSWER} makes the session superseded. A session that
+     * answers lost nothing (the notification was stale, it may even be a duplicate of one already
+     * handled); an {@code UNKNOWN} probe cannot be read as a lost link at all - the fail-safe rule
+     * this proxy has always applied to an unaskable probe - so it keeps the session too.
+     */
+    private void verifySuperseded() {
+        SessionProbe.Answer answer = released ? SessionProbe.Answer.UNKNOWN : probeAnswer(LOST_LINK_PROBE_TIMEOUT_MS);
+        if (released || expectDisconnect || lastConnection == null) {
+            // the user logged out (or the proxy released) while the probe was asking: nothing to do
+            relinking = false;
+            return;
+        }
+        if (answer != SessionProbe.Answer.NO_ANSWER) {
+            logger.info(answer == SessionProbe.Answer.ANSWERS
+                    ? "stale disconnect of a superseded session ignored: the server still answers this session"
+                    : "Could not ask whether the superseded session still answers (unknown probe result): "
+                            + "keeping it rather than ending a session that may be alive");
+            connected = true;
+            relinking = false;
+            return;
+        }
+        logger.info("Session lost again right after a relink: another login of this account took over "
+                + "(the session does not answer)");
+        connected = false;
+        supersededRetryLoop();
+    }
+
+    /**
+     * A session another login took over does not end the client for good: the takeover may be a
+     * stale login of the same account that the server is about to drop, and giving up on the first
+     * notification leaves the browser without a session for the life of its pages. Retries are
+     * sparse ({@link #supersededRetryDelaysMs}) so the two logins cannot ping-pong, and bounded by
+     * {@link Config#getRelinkSecs()} exactly like the ordinary relink. Reports
+     * {@code serverLink("failed", attempt, "superseded")} + {@code disconnected} as before when the
+     * schedule is spent - no new wire states.
+     */
+    private void supersededRetryLoop() {
+        long deadline = System.currentTimeMillis() + config.getRelinkSecs() * 1000L;
+        int attempt = 0;
+        try {
+            for (long delay : supersededRetryDelaysMs) {
+                if (released || lastConnection == null) {
+                    break;
+                }
+                if (System.currentTimeMillis() + delay >= deadline) {
+                    // the window would be over before this retry could finish: report instead
+                    break;
+                }
+                Thread.sleep(delay);
+                if (released || lastConnection == null) {
+                    break;
+                }
+                attempt++;
+                relinkAttempts = attempt;
+                broadcastLink("retrying", attempt);
+                if (relinkOnce()) {
+                    logger.info("Link to the XMage server restored after " + attempt + " superseded retry(ies)");
+                    relinking = false;
+                    broadcastLink("restored", attempt);
+                    return;
+                }
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (RuntimeException ex) {
+            // never leave `relinking` set: a client stuck in that state is never disposed and no
+            // later notification can start another attempt
+            logger.log(Level.WARNING, "The superseded retry loop failed", ex);
+        }
+        relinking = false;
+        if (!released && lastConnection != null) {
+            logger.warning("Could not restore the link to the XMage server: another login of this account "
+                    + "took over the session");
+            broadcastLink("failed", attempt, "superseded");
+            broadcastDisconnected();
+        }
     }
 
     private void broadcastDisconnected() {
@@ -741,18 +891,30 @@ public class ProxyClient implements MageClient, CommandContext {
     private void startRelink() {
         // called by SessionImpl with its own monitor held: taking this client's monitor here
         // would deadlock against connect(), which holds it while it waits for the session's
+        startRelinkWork(this::relinkLoop);
+    }
+
+    /**
+     * Claims the link and runs {@code work} on the relink executor. Single flight: a duplicate
+     * disconnect notification, a keep-alive tick or a user switch that arrives while a relink (or
+     * the verification in {@link #verifySuperseded()}) already owns the link gets {@code false} and
+     * must not start another one.
+     */
+    private boolean startRelinkWork(Runnable work) {
         synchronized (relinkLock) {
             if (relinking || released) {
-                return;
+                return false;
             }
             relinking = true;
             if (relinkExecutor == null) {
                 relinkExecutor = Executors.newSingleThreadExecutor();
             }
             try {
-                relinkExecutor.execute(this::relinkLoop);
+                relinkExecutor.execute(work);
+                return true;
             } catch (java.util.concurrent.RejectedExecutionException ex) {
                 relinking = false;
+                return false;
             }
         }
     }
@@ -761,13 +923,21 @@ public class ProxyClient implements MageClient, CommandContext {
 
     private void relinkLoop() {
         broadcastLink("lost", 0);
-        // a false alarm of jboss' validator must not kick this healthy session out
-        if (!released && sessionAnswers(LOST_LINK_PROBE_TIMEOUT_MS)) {
-            logger.info("The XMage server still answers this session: false alarm, no relink");
-            connected = true;
-            relinking = false;
-            broadcastLink("restored", 0);
-            return;
+        // a false alarm of jboss' validator must not kick this healthy session out. The probe is
+        // tri-state: only a definite NO_ANSWER sends the login; UNKNOWN (an unaskable probe, or one
+        // still waiting on the server) is not a lost link and keeps the session, as it always has.
+        if (!released) {
+            SessionProbe.Answer answer = probeAnswer(LOST_LINK_PROBE_TIMEOUT_MS);
+            if (answer != SessionProbe.Answer.NO_ANSWER) {
+                logger.info(answer == SessionProbe.Answer.ANSWERS
+                        ? "The XMage server still answers this session: false alarm, no relink"
+                        : "Could not ask whether the XMage server still answers this session (unknown probe "
+                                + "result): keeping it rather than logging in again");
+                connected = true;
+                relinking = false;
+                broadcastLink("restored", 0);
+                return;
+            }
         }
         logger.info("Lost the link to the XMage server: logging in again");
         long deadline = System.currentTimeMillis() + config.getRelinkSecs() * 1000L;
@@ -1020,7 +1190,7 @@ public class ProxyClient implements MageClient, CommandContext {
             if (LlmPromptBridge.isLlmPrompt(m)) {
                 String promptJson = LlmPromptBridge.frame(data);
                 if (promptJson != null) {
-                    connections.broadcast(promptJson, null);
+                    connections.broadcastPrompt(promptJson);
                 }
                 return;
             }

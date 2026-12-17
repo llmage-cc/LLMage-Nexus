@@ -6,11 +6,7 @@ A table's mode is fixed when it is created: the game type decides how many playe
 
 ## Choosing a mode
 
-The create-table wizard asks for three things, in this order:
-
-1. **Table category** — Duel (two seats), Multiplayer (three or more), or Tournament (an event with rounds).
-2. **Game type** — the server's own list, which sets the minimum and maximum number of seats.
-3. **Deck type** — the format your deck must be legal in.
+The lobby's **Create** menu splits New Table (match) from New Tournament. In General you pick the Game Type — a family card with a duel or multiplayer mode where the server offers both — and the Format (Deck Type). Seats follow the game type; a draft is capped at eight.
 
 Seats are filled per player: a human seat waits for someone to join, an AI seat is played by the server's bot, and an LLM seat is played by a model when the connected server offers LLM play. A duel is always two seats; multiplayer tables take the game type's range; a draft table is capped at eight seats. The exact fields, defaults, and validation messages are in [Creating a game](creating-a-game.md).
 
@@ -78,7 +74,8 @@ A tournament table creates one event and the server opens a match table for each
 | Constructed Swiss | Pre-built decks, fixed number of rounds | 4–16 players |
 | Constructed Elimination | Pre-built decks, single elimination | 4–16 players |
 | Booster Draft Swiss / Elimination | Three boosters, draft first, then rounds | 4–16 players |
-| Booster Draft (Cube, Random, Reshuffled, Rich Man) | Same, with a cube or a different pack source; Rich Man drafts one booster | 4–16 players |
+| Booster Draft / Cube / Random / Reshuffled | Same, with a cube or a different pack source | 4–16 players |
+| Rich Man variants | Same; Rich Man drafts one booster | 2–16 players |
 | Sealed Swiss / Elimination | Six boosters, build first, then rounds | 2–16 players |
 | Sealed (Cube) | Sealed from a cube list | 2–16 players |
 | Jumpstart Swiss / Elimination | Jumpstart packs | 2–16 players |
@@ -102,7 +99,7 @@ An LLM seat is configured in the wizard with its own provider endpoint, model, a
 
 ## Spectators and replays
 
-Any table created with spectators allowed can be watched live from the lobby or from a tournament pairing. Spectators see both sides of the board but only the hands the server reveals, cannot act, and can follow the next game of a match when one ends. Matches on a server that persists saves can be replayed afterwards: [Replay viewer](replay-viewer.md).
+Any table created with spectators allowed can be watched live from the lobby or from a tournament pairing. Spectators see both sides of the board but only the hands the server reveals, cannot act, and can follow the next game of a match when one ends. To watch games automatically instead of choosing a table, use [TV Mode](lobby.md#tv-mode). Matches on a server that persists saves can be replayed afterwards: [Replay viewer](replay-viewer.md).
 
 ## Format support at a glance
 

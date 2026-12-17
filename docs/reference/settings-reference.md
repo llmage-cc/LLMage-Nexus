@@ -6,7 +6,7 @@ The settings dialog groups the client options into five sections. This page is t
 
 ## Where settings live
 
-- **Settings dialog.** Open it from the login screen, the lobby, or the game screen. A searchable side menu lists Gameplay and Board under Game, and Interface, Language and Sound & effects under App; the modal opens on Gameplay. The Board section is split into four tabs: Layout, Cards, Overlays and Table.
+- **Settings dialog.** Open it from the login screen, the lobby, or the game screen. A searchable side menu lists Gameplay and Board under Game, and Interface, Language and Sound & effects under App; the modal opens on Gameplay. The Board section is split into four tabs: Layout, Cards, Overlays and Table & sleeves.
 - **In-game menu.** The ⋯ menu repeats the mana-payment switches, the auto-answer list, and the choice-memory list, so you can change them without leaving a game.
 - **Player context menu.** The hand-request permission lives here, not in the settings dialog.
 
@@ -37,9 +37,9 @@ The scale is applied as a CSS zoom on the document root, so dialogs, cards, and 
 
 | Setting | Default | Effect | Stored in |
 |---|---|---|---|
-| Board Layout (default) | Standard | Standard shows one opponent at a time, Pod (2×2) shows every opponent in a grid, Arena gives your own battlefield the full width. | `mage-web-appearance` |
+| Board Layout | Table | Table is the default v2 interface: the phase dial, portraits and card-deck stack, with arena geometry up to four players and Standard geometry above four. Standard shows one opponent at a time, Pod (2×2) shows every opponent in a grid, Arena gives your own battlefield the full width. | `mage-web-appearance` |
 
-Picking a layout pins it. Until you pick one, Standard switches to Pod automatically when a game has two or more opponents, and Arena falls back to Standard in a duel. A game with more than four players always uses Standard, because the other layouts cannot show that many seats.
+Choosing Table stores the v2 interface (`gameUi: 'v2'`). Choosing Standard, Pod or Arena turns the classic v1 layouts on and pins the choice: until you pick one, Standard switches to Pod automatically when a game has two or more opponents, and Arena falls back to Standard in a duel. A game with more than four players always uses Standard, because the other layouts cannot show that many seats.
 
 ### Card presentation
 
@@ -84,7 +84,7 @@ Picking a layout pins it. Until you pick one, Standard switches to Pod automatic
 | Master volume | 80 percent | Overall output level, 0–100 percent in 5 percent steps. | `mage-web-audio` |
 | Priority cue | Every prompt | Every prompt beeps on every server ask; On priority beeps only when priority arrives; Never is silent. | `mage-web-audio` |
 | SFX volume | 80 percent | Level of game sounds relative to the master volume. | `mage-web-audio` |
-| Music | On | Adaptive soundtrack that intensifies as a game gets close. Disabled while sound effects are off. | `mage-web-music` |
+| Music | Off | Adaptive soundtrack that intensifies as a game gets close. Disabled while sound effects are off. A saved On/Off choice is kept. | `mage-web-music` |
 | Music volume | 35 percent | Music level relative to the master volume. The slider is disabled while music or sound is off. | `mage-web-music` |
 | UI volume | 70 percent | Level of interface clicks and similar sounds. | `mage-web-audio` |
 
@@ -95,7 +95,7 @@ Picking a layout pins it. Until you pick one, Standard switches to Pod automatic
 | Preset | What it sets |
 |---|---|
 | Simple (Arena style) | Smart stops on, automatic mana payment with smart tapping, no pool confirmation, and every phase stop off. |
-| Balanced | Smart stops on, smart mana payment, pool confirmation on, and every phase stop on. |
+| Balanced | Smart stops on, smart mana payment, pool confirmation on; stops on your Main 1/Main 2 and the opponent's End Step. |
 | Manual | Smart stops off, automatic mana payment off, pool confirmation on, and every phase stop on. |
 
 Choosing a preset writes its values into the settings below and records its name. Changing any value the preset owns (smart stops, hold priority, mana payment, phase stops) switches the label back to custom.

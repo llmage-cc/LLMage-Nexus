@@ -47,7 +47,7 @@ Check these in order:
 
 ### "That account is still connected on the server"
 
-The server still holds the previous session for that name: a second tab or device through a different proxy, a tab closed within the leave grace period, or a proxy restarted without its restore-id store. The server frees it within about a minute. Wait, then retry once. Use **Disconnect** instead of closing the tab when handing an account to another device; through one proxy, a second window attaches to the live session.
+The server still holds the previous session for that name: a second tab or device through a different proxy, a tab closed within the leave grace period, or a proxy restarted without its restore-id store. The server frees it in about three minutes. Wait, then retry once. Use **Disconnect** instead of closing the tab when handing an account to another device; through one proxy, a second window attaches to the live session.
 
 | What you see | Cause | What to do |
 |---|---|---|
@@ -117,7 +117,7 @@ For large boards — ten-player free-for-all, token-heavy decks — set **Card s
 
 ## Launcher problems
 
-The launcher starts a bundled server and proxy and shows a splash state while it works. Its data directory holds `logs/bootstrap.log`, `logs/server.log`, `logs/proxy.log`, and the previous run of each as `*.previous.log`. Set `NEXUS_DATA_DIR` to move that directory.
+The launcher starts a bundled server and proxy and shows a splash state while it works. Its data directory holds `logs/server.log` and `logs/proxy.log` (each with the previous run as `*.previous.log`), and `logs/bootstrap.log` (appended, not rotated). Set `NEXUS_DATA_DIR` to move that directory.
 
 | Splash error | Cause | Fix |
 |---|---|---|
@@ -171,7 +171,7 @@ Abandoned browser-run tables also consume server game threads. `node scripts/cle
 
 The web client targets current evergreen browsers: Chrome, Edge, Firefox, and Safari. It needs WebSocket, IndexedDB, and the Web Audio API. The desktop app renders in the platform webview — WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux — so a Safari-class engine is a real target.
 
-There is no service worker, so the web client cannot start offline and a reload needs the host. In a private window, storage can be unavailable and decks and settings fall back to memory for that session. Phones can load the client, but the board assumes a desktop viewport, hover previews, and keyboard shortcuts.
+There is no service worker, so the web client cannot start offline and a reload needs the host. In a private window, storage can be unavailable and decks and settings fall back to memory for that session. Phone browsers use dedicated player, deck-editor, spectator-replay and saved-replay-row layouts; a desktop viewport is not required for ordinary play.
 
 ## Related
 

@@ -18,14 +18,15 @@ test that names the decision.
 | `lobby.md` | `LBY` | Login, table list, creating and joining tables, waiting room, invites |
 | `board.md` | `BRD` | Battlefield bands per kind, multiplayer seats, focusing one opponent's board |
 | `settings.md` | `SET` | The settings dialog (menu, groups, search, board preview, phone list) and the settings no other area owns |
-| `decks.md` | `DCK` | Deck gallery, deck builder, stacks view |
+| `decks.md` | `DCK` | Deck gallery and unified deck editor |
 | `appearance.md` | `APR` | Light and dark appearance, which surfaces stay dark, contrast in both |
 | `cards.md` | `CRD` | Looking at a card: the card inspector's state, faces, layout and text |
 | `accessibility.md` | `ACC` | Reduce Transparency, Increase Contrast, text and touch sizes, safe areas, phone login, hover |
 | `panel.md` | `PNL` | The game's side panel: header and tabs, log, chat, deck tracker, commander damage, mechanics |
+| `testing.md` | `TST` | Testing robustness: invariants, fuzz triage, integration red gate, real-mode set, fail modes, verify isolation |
 
 Areas without a file yet are written the first time someone changes them (see `ROADMAP.md` §4.12).
-Candidates: stack, draft, spectating.
+Candidates: stack, TV Mode, draft/sealed, sideboard, end states, auto-answer rules, spectating.
 
 ## What goes where
 
@@ -52,7 +53,8 @@ One paragraph: the behaviour, in terms a player would recognise.
 - The heading is `### <PREFIX>-<n> · <title>`. Numbers are never reused: a retired rule keeps
   its number and says `Retired` in its body, with the reason.
 - Each spec file declares its prefix on a line `` Prefix: `XXX` ``.
-- `Guard:` lists the test files (relative to `web/`) whose tests carry the rule id, or
+- `Guard:` lists the test files relative to `web/` (or relative to the repo root for `scripts/` and
+  `Mage.Proxy/` tests) whose tests carry the rule id, or
   `none yet (<reason>)` when nothing tests it today. An unguarded rule is still a rule: it
   tells the next person what the code is meant to do and where a test is missing.
 
@@ -71,7 +73,7 @@ Several ids are separated by commas: `'DLG-2, DLG-5: …'`. Parameterised tests 
 ## The guard
 
 `web/src/specCoverage.test.ts` (part of `unit`) reads every spec and every test title under
-`web/src`, `web/e2e` and `web/fixtures`, and fails when:
+`web/src`, `web/e2e`, `web/fixtures` and `scripts` (including `.mjs` tests), and fails when:
 
 - a spec has no prefix, a malformed heading, a duplicate id or not exactly one `Guard:` line;
 - a test names a rule that does not exist;

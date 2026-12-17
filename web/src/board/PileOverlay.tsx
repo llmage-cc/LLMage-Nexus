@@ -1,12 +1,13 @@
 import CloseButton from '../ui/CloseButton'
 import { useEscape } from '../ui/useEscape'
 import EmptyState from '../ui/EmptyState'
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { CardView, PermanentView } from '../net/types'
 import CardSlot from './CardSlot'
 import Icon from '../ui/Icon'
 import FloatingCardPreview from './FloatingCardPreview'
+import { useCardPreview } from './useCardPreview'
 import { overlayRoot } from './overlayRoot'
 import { useTranslation, plural } from '../i18n'
 import './PileOverlay.css'
@@ -22,6 +23,8 @@ interface PileOverlayProps {
   isLibrary?: boolean
   /** Revealed / looked-at cards turn face up one after another when the viewer opens. */
   flipIn?: boolean
+  pile?: 'graveyard' | 'exile' | 'library'
+  owner?: string
 }
 
 export default function PileOverlay({
@@ -34,31 +37,30 @@ export default function PileOverlay({
   onTargetClick,
   isLibrary = false,
   flipIn = false,
+  pile,
+  owner,
 }: PileOverlayProps) {
   const { t } = useTranslation()
   const entries = Object.entries(cards)
   const playableSet = useMemo(() => playableIds ?? new Set<string>(), [playableIds])
   const targetSet = useMemo(() => targetIds ?? new Set<string>(), [targetIds])
-  const [hoverCard, setHoverCard] = useState<CardView | null>(null)
-  const [hoverRect, setHoverRect] = useState<DOMRect | null>(null)
+  const preview = useCardPreview<CardView | PermanentView>()
 
   useEscape(onClose)
 
   const handleCardHover = (card: CardView | PermanentView | null, rect?: DOMRect) => {
     if (card?.faceDown) {
-      setHoverCard(null)
-      setHoverRect(null)
+      preview.clear()
       return
     }
-    setHoverCard(card ?? null)
-    setHoverRect(rect ?? null)
+    preview.hover(card, rect)
   }
 
   const knownCount = entries.filter(([, c]) => !c.faceDown).length
 
   return createPortal(
     <div className="pile-overlay-backdrop" onClick={onClose} data-space-shortcut-off="true">
-      <div className={`pile-overlay ${isLibrary ? 'library-overlay' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <div className={`pile-overlay ${isLibrary ? 'library-overlay' : ''}`} onClick={(e) => e.stopPropagation()} data-testid="pile-overlay" data-pile={pile} data-owner={owner}>
         <div className="pile-overlay-header">
           <div className="pile-header-titles">
             <h3>{title} ({entries.length} {plural('dialogs', 'viewer_card', entries.length)})</h3>
@@ -70,7 +72,7 @@ export default function PileOverlay({
               </span>
             )}
           </div>
-          <CloseButton variant="solid" size="lg" className="pile-overlay-close" onClick={onClose} title={`${t('common', 'close')} (Esc)`} />
+          <CloseButton variant="solid" size="lg" className="pile-overlay-close" onClick={onClose} title={`${t('common', 'close')} (Esc)`} data-testid="pile-overlay-close" />
         </div>
         <div className="pile-overlay-scroll">
           {entries.map(([id, card], index) => {
@@ -91,6 +93,7 @@ export default function PileOverlay({
                 style={flipIn ? ({ '--flip-i': Math.min(index, 12) } as CSSProperties) : undefined}
                 onFocus={(e) => handleCardHover(card, (e.target as HTMLElement).getBoundingClientRect())}
                 onBlur={() => handleCardHover(null)}
+                onClick={preview.phone && !cardOnClick ? (e) => preview.tap(card, e.currentTarget.getBoundingClientRect()) : undefined}
               >
                 {isLibrary && (
                   <div className={`pile-position-badge ${isTop ? 'top-badge' : ''} ${isRevealed ? 'revealed-badge' : ''}`}>
@@ -118,10 +121,11 @@ export default function PileOverlay({
       </div>
 
       <FloatingCardPreview
-        card={hoverCard}
-        anchorRect={hoverRect}
+        card={preview.card}
+        anchorRect={preview.anchorRect}
         fixedSide="left"
         inModal
+        onDismiss={preview.phone ? preview.clear : undefined}
       />
     </div>,
     overlayRoot()

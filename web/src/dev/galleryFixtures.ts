@@ -440,8 +440,8 @@ const TOURNAMENT_FINISHED: TournamentView = {
 // each screen. No backend: states that only exist from a server response
 // (e.g. draft `pickError`) are documented as pending.
 
-const GALLERY_ISO = new Date(GALLERY_EPOCH).toISOString()
-const GALLERY_ISO_END = new Date(GALLERY_EPOCH + 14 * 60_000).toISOString()
+const GALLERY_GAME_END_START = GALLERY_EPOCH
+const GALLERY_GAME_END_END = GALLERY_EPOCH + 14 * 60_000
 
 const GANG_BLOCK_FRAME = recordedFrames.find((f) => f.file === 'gang-block.json')
 const COMMANDER_FRAME = recordedFrames.find((f) => f.file === 'commander-free-mulligan.json')
@@ -2594,9 +2594,9 @@ const GAME_END_GAME: GameEndInfo = {
   wins: 0,
   loses: 1,
   winsNeeded: 2,
-  startTime: GALLERY_ISO,
-  endTime: GALLERY_ISO_END,
-  matchView: { matchId: 'gallery-match-1', result: '', players: `${LONG_ME} vs ${LONG_OPP}`, games: ['1'], startTime: GALLERY_ISO, endTime: null },
+  startTime: GALLERY_GAME_END_START,
+  endTime: GALLERY_GAME_END_END,
+  matchView: { matchId: 'gallery-match-1', result: '', players: `${LONG_ME} vs ${LONG_OPP}`, games: ['1'], startTime: GALLERY_GAME_END_START, endTime: null },
 }
 
 const GAME_END_MATCH: GameEndInfo = {
@@ -2606,9 +2606,9 @@ const GAME_END_MATCH: GameEndInfo = {
   wins: 2,
   loses: 1,
   winsNeeded: 2,
-  startTime: GALLERY_ISO,
-  endTime: GALLERY_ISO_END,
-  matchView: { matchId: 'gallery-match-1', result: '2-1', players: `${LONG_ME} vs ${LONG_OPP}`, games: ['1', '2', '3'], startTime: GALLERY_ISO, endTime: GALLERY_ISO_END },
+  startTime: GALLERY_GAME_END_START,
+  endTime: GALLERY_GAME_END_END,
+  matchView: { matchId: 'gallery-match-1', result: '2-1', players: `${LONG_ME} vs ${LONG_OPP}`, games: ['1', '2', '3'], startTime: GALLERY_GAME_END_START, endTime: GALLERY_GAME_END_END },
 }
 
 // Real wire state: `TournamentView.tournamentState` is the fork's

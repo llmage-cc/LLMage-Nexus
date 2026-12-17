@@ -22,7 +22,7 @@ when the server supports them.
 
 | Page | What it covers |
 |---|---|
-| [The lobby](player-guide/lobby.md) | Tables, filters, users, chat, finished matches, and the leaderboard |
+| [The lobby](player-guide/lobby.md) | Tables, filters, users, chat, finished matches, the leaderboard, and TV Mode |
 | [Creating a game](player-guide/creating-a-game.md) | The create-table wizard, formats, seats, timers, and passwords |
 | [Joining a game](player-guide/joining-a-game.md) | Deck selection, validation, the waiting room, and spectating |
 | [Chat and social features](player-guide/chat-and-social.md) | Table chat, game log, floating chat, and invite links |

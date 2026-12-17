@@ -111,6 +111,14 @@ describe('LobbyScreen', () => {
     expect(localStorage.getItem('tables_density')).toBe('compact')
   })
 
+  it('marks the table list ready once the first lobby load has arrived', () => {
+    show()
+    expect(document.querySelector('.tables-list')?.hasAttribute('data-ready')).toBe(false)
+    cleanup()
+    show(withTables([]))
+    expect(document.querySelector('.tables-list')?.getAttribute('data-ready')).toBe('true')
+  })
+
   it('LBY-22: lists waiting tables first, then the ones in progress, and keeps the finished ones folded', async () => {
     show(withTables([
       tableOf('t1', 'Finished night', { tableState: 'FINISHED' }),

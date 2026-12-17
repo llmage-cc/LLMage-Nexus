@@ -30,6 +30,8 @@ final class AuthorizedConnections {
     private final Set<WebSocket> authorized = Collections.newSetFromMap(new IdentityHashMap<WebSocket, Boolean>());
     /** Every non-lobby frame broadcast, numbered, so a returning connection resumes the stream. */
     private final OutboundLog outbound = new OutboundLog();
+    /** The newest client-key prompt broadcast, replayed to a connection that attaches late. */
+    private final PendingPrompts pendingPrompts = new PendingPrompts();
     private final String streamId = UUID.randomUUID().toString();
 
     /**
@@ -49,7 +51,7 @@ final class AuthorizedConnections {
      * Numbers the frame in the session's stream (a frame with a {@code supersedeKey} replaces
      * the older one with the same key there) and sends it to every authorized connection.
      */
-    synchronized void broadcast(String json, String supersedeKey) {
+    synchronized String broadcast(String json, String supersedeKey) {
         String framed = outbound.append(json, supersedeKey, !authorized.isEmpty());
         if (loginBacklog != null && loginBacklog.size() < LOGIN_BACKLOG_LIMIT) {
             loginBacklog.add(framed);
@@ -57,6 +59,20 @@ final class AuthorizedConnections {
         for (WebSocket conn : authorized) {
             gateway.send(conn, framed);
         }
+        return framed;
+    }
+
+    /**
+     * Broadcasts a client-key prompt frame and keeps it pending, so a connection that attaches
+     * without a resume cursor is handed the request the session's engine is waiting on.
+     */
+    synchronized void broadcastPrompt(String json) {
+        pendingPrompts.remember(broadcast(json, null));
+    }
+
+    /** The prompt was answered or failed: a later attach must not replay it. */
+    synchronized void clearPendingPrompt(UUID requestId) {
+        pendingPrompts.clear(requestId);
     }
 
     /** The lobby is a snapshot re-sent every few seconds: never numbered nor kept. */
@@ -92,6 +108,8 @@ final class AuthorizedConnections {
     /** A login starts: keep what is broadcast meanwhile for the connection logging in. */
     synchronized void beginLogin() {
         loginBacklog = new ArrayList<>();
+        // a prompt of the previous server session can never be answered in the new one
+        pendingPrompts.clear();
     }
 
     /** The login failed or was a relink with no connection waiting for it. */
@@ -118,6 +136,8 @@ final class AuthorizedConnections {
      * Attaches an authenticated connection to the live session. A connection that names this
      * stream and the last frame it processed gets every frame it missed, in order
      * ({@code resumed: true}); otherwise it rejoins its game and gets the latest state and prompt.
+     * The newest pending client-key prompt is handed over only on that non-resume path: a resume
+     * already replays it from the outbound log.
      */
     synchronized void attach(WebSocket conn, String requestId, String resumeStreamId, long resumeSeq) {
         List<String> missed = streamId.equals(resumeStreamId) && resumeSeq >= 0 ? outbound.since(resumeSeq) : null;
@@ -129,6 +149,11 @@ final class AuthorizedConnections {
         if (missed != null) {
             for (String json : missed) {
                 gateway.send(conn, json);
+            }
+        } else {
+            String prompt = pendingPrompts.frame();
+            if (prompt != null) {
+                gateway.send(conn, prompt);
             }
         }
         if (conn != null) {

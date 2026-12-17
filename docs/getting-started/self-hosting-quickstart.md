@@ -27,7 +27,7 @@ Both shapes use the same proxy and the same web client. Only the first one start
 |---|---|---|
 | JDK | 17 | Running the proxy and the XMage server |
 | Maven | 3.9 or newer | Building the proxy and the server modules |
-| Node.js | 20 or newer | The web client build and the helper scripts |
+| Node.js | 20.19+ (20.x) or 22.12+ | The web client build and the helper scripts |
 | npm | 10 or newer | Web dependencies |
 | Docker Engine with Compose v2 | Current | The container path only |
 | XMage engine checkout | Matching release | Building the proxy |
@@ -58,7 +58,7 @@ On Windows PowerShell, set the variable like this instead:
 $env:NEXUS_FORK_DIR = "<path-to-engine>"
 ```
 
-`node scripts/build.mjs` compiles the engine modules, installs the server plugins, and packages the proxy jar. It is the step that produces `Mage.Proxy/target/mage-proxy-1.4.62.jar`, which the start script expects.
+`node scripts/build.mjs` compiles the engine modules, installs the server plugins, and packages the proxy jar. It is the step that produces `Mage.Proxy/target/mage-proxy-1.4.63.jar`, which the start script expects.
 
 `node scripts/ctl.mjs start all` returns immediately and starts three processes in the background:
 
@@ -96,7 +96,7 @@ The Dockerfile copies the proxy jar from the build output, so build it first:
 node scripts/build.mjs proxy
 ```
 
-If you are not building from source, take the proxy component from a published release and place its jar at `Mage.Proxy/target/mage-proxy-1.4.62.jar`, which is the path the image expects.
+If you are not building from source, take the proxy component from a published release and place its jar at `Mage.Proxy/target/mage-proxy-1.4.63.jar`, which is the path the image expects.
 
 Then start the stack:
 

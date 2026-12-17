@@ -13,12 +13,15 @@ The proxy takes `--key value` pairs. Parsing is strict: a trailing `--key` with 
 startup, and a value that begins with `--` is rejected instead of silently becoming the next
 flag's value. Typos surface at boot, not at the first login.
 
-One setting resolves from the environment when the flag is absent, because a flag puts its value in
+Two settings resolve from the environment when the flag is absent, because a flag puts its value in
 the process command line:
 
 | Flag | Environment fallback |
 |---|---|
 | `--authToken` | `MAGEPROXY_AUTH_TOKEN` |
+| `--adminToken` | `MAGEPROXY_ADMIN_TOKEN` |
+
+When both the flag and the environment variable are set, the flag wins.
 
 The Docker image is the exception: its entrypoint maps container environment variables onto a
 fixed set of flags, so you configure it with variables rather than arguments.
@@ -34,7 +37,8 @@ connect form has no usable target.
 | `--host` | `beta.xmage.today` | Target XMage server used when a `connect` frame omits a host |
 | `--port` | `17171` | Target XMage server port |
 | `--wsPort` | `8787` | WebSocket gateway port |
-| `--httpPort` | `8788` | HTTP port: web client, `/config`, `/health`, `/ready`, `/admin/status` |
+| `--httpPort` | `8788` | HTTP port: web client, `/config`, `/health`, `/ready`, `/admin/status`, `/api/*`, and `/llm-relay` when enabled |
+| `--statsService` | `off` | Runs the anonymous statistics session that serves read-only `GET /api/ranking?format=` and `GET /api/matches?limit=` (30 s cache, CORS echo for allowed/Tauri origins); `off` answers `503` `{"error":"not_ready"}` |
 | `--bind` | `127.0.0.1` | Interface for both ports. Set `0.0.0.0` to accept remote connections |
 | `--webDir` | `web` | Directory served as the web client, resolved against the working directory |
 | `--allowedOrigins` | empty | Comma-separated exact browser origins. Empty allows localhost origins only |

@@ -340,6 +340,48 @@ export function waitFrameAt(
   })
 }
 
+export interface LatchOptions {
+  /** Cursor de secuencia (`parsedLen(page)`): solo se escanean los frames
+   *  capturados EN O DESPUÉS de él. Por defecto 0 = todo el historial. */
+  cursor?: number
+  /** Si se indica, espera hasta este plazo a que aparezca la vista; sin él hace
+   *  un único barrido síncrono (para usar dentro de un bucle propio). */
+  timeoutMs?: number
+  /** Cadencia del sondeo mientras espera (el barrido es local, sin round trip). */
+  pollMs?: number
+}
+
+/** LATCH sobre el HISTORIAL de frames: primera GameView (a partir de `cursor`)
+ *  que cumple `accept`. Existe por CMB-3: es el patrón que arregló
+ *  combat.spec.ts, donde sondear `lastGameView` perdía el ataque del Sim porque
+ *  el mini-motor del FakeServer publica algunos estados en UN SOLO tick y el
+ *  sondeo medía 6,8 s por vuelta con 6 workers en 6 vCPU (leía el frame
+ *  POSTERIOR al combate). `waitFrame` ya escanea el historial, pero su
+ *  predicado es el frame; este devuelve la VISTA y sirve tanto dentro de un
+ *  bucle ajeno como para esperar con plazo.
+ *
+ *  Devuelve null si se agota `timeoutMs` (o si no hay match en el barrido
+ *  único): el spec decide el mensaje de fallo. `cursor` solo se pasa cuando el
+ *  valor tiene que ser POSTERIOR a una acción que acaba de hacer el test (un
+ *  latch histórico devuelve un estado pasado, que puede ya no ser el actual). */
+export async function latchGameView(
+  page: Page,
+  accept: (view: Record<string, unknown>) => boolean,
+  options: LatchOptions = {},
+): Promise<Record<string, unknown> | null> {
+  const { cursor = 0, timeoutMs, pollMs = 100 } = options
+  const started = Date.now()
+  for (;;) {
+    for (const frame of parseFrames(framesOf(page))) {
+      if ((frame.seq ?? 0) < cursor) continue
+      const view = gameViewOf(frame)
+      if (view && accept(view)) return view
+    }
+    if (timeoutMs === undefined || Date.now() - started > timeoutMs) return null
+    await page.waitForTimeout(pollMs)
+  }
+}
+
 /** Espera la resolución verificando la vida EXACTA del oponente con el stack vacío.
  *  Solo la del oponente: la IA lanza Bolts contra el humano (nunca contra el
  *  oponente), así que MI vida no es determinista mientras el hechizo resuelve. */

@@ -7,6 +7,7 @@ import { loadLogTickerExpanded, saveLogTickerExpanded } from '../state/persisten
 import { seatColorVar, seatIndexOf } from '../board/seatColor'
 import { useFeedItems } from './useFeedItems'
 import { useChromeActions } from './chromeActions'
+import { useNarrowScreen } from './useNarrowScreen'
 import { tickerLines } from './logTickerModel'
 import './LogTicker.css'
 
@@ -15,26 +16,28 @@ export default function LogTicker() {
   const items = useFeedItems()
   const players = useStore((s) => s.game?.players)
   const chrome = useChromeActions()
+  const phone = useNarrowScreen()
   const [expanded, setExpanded] = useState(loadLogTickerExpanded)
   const lines = useMemo(() => tickerLines(items, players ?? []), [items, players])
   if (lines.length === 0) return null
   const open = chrome ? () => chrome.openPanel('log') : undefined
-  const shown = expanded ? lines : lines.slice(0, 1)
+  const isExpanded = expanded && !phone
+  const shown = isExpanded ? lines : lines.slice(0, 1)
   const toggle = () => {
     setExpanded(!expanded)
     saveLogTickerExpanded(!expanded)
   }
   return (
     <div
-      className={`log-ticker${expanded ? ' is-expanded' : ' is-collapsed'}`}
+      className={`log-ticker${isExpanded ? ' is-expanded' : ' is-collapsed'}`}
       data-testid="log-ticker"
-      data-expanded={expanded ? '1' : '0'}
+      data-expanded={isExpanded ? '1' : '0'}
       title={t('game', 'tab_log')}
       aria-label={t('game', 'tab_log')}
       onClick={open}
       {...clickableProps(open)}
     >
-      {expanded && (
+      {isExpanded && (
         <div className="log-ticker-head">
           <span>{t('game', 'log_last_actions')}</span>
           <span>{t('game', 'log_open')}</span>
@@ -54,20 +57,22 @@ export default function LogTicker() {
             </span>
           ))}
         </div>
-        <IconButton
-          icon={expanded ? 'minus' : 'plus'}
-          label={expanded ? t('game', 'log_collapse') : t('game', 'log_expand')}
-          variant="ghost"
-          size="sm"
-          className="log-ticker-toggle"
-          data-testid="log-ticker-toggle"
-          aria-expanded={expanded}
-          onClick={(e) => {
-            e.stopPropagation()
-            toggle()
-          }}
-          onKeyDown={(e) => e.stopPropagation()}
-        />
+        {!phone && (
+          <IconButton
+            icon={expanded ? 'minus' : 'plus'}
+            label={expanded ? t('game', 'log_collapse') : t('game', 'log_expand')}
+            variant="ghost"
+            size="sm"
+            className="log-ticker-toggle"
+            data-testid="log-ticker-toggle"
+            aria-expanded={expanded}
+            onClick={(e) => {
+              e.stopPropagation()
+              toggle()
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          />
+        )}
       </div>
     </div>
   )

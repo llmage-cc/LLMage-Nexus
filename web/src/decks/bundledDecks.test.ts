@@ -100,6 +100,19 @@ describe('bundledDecks lazy loader', () => {
     expect(decks[0].id).toBe('majors:Legacy/2779_Grand_Prix_Atlanta/5-8__1_Land_Belcher_by_Gerardo_Fedon.txt')
   })
 
+  it('loads Commander precons/converted cEDH decks with a designated command zone', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => okResponse(ASSET)) as never)
+    const decks = await loadBundledCorpus()
+    const commanderDecks = decks.filter((d) => d.commanders && d.commanders.length > 0)
+    expect(commanderDecks).toHaveLength(555)
+    expect(commanderDecks.every((d) => d.sideboard.length === 0)).toBe(true)
+
+    const galea = decks.find((d) => d.name === 'Aura of Courage (GUW)')
+    expect(galea?.commanders?.map((c) => c.cardName)).toEqual(['Galea, Kindler of Hope'])
+    expect(galea?.cards[0].cardName).toBe('Galea, Kindler of Hope')
+    expect(galea?.cards.reduce((s, c) => s + c.amount, 0)).toBe(100)
+  })
+
   it('does not cache a failed load: the next call retries', async () => {
     const rejecting = vi.fn(async () => ({ ok: false, status: 500 }) as unknown as Response)
     vi.stubGlobal('fetch', rejecting as never)

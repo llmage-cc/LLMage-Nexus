@@ -1,6 +1,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
@@ -16,7 +17,9 @@ const cfg = {
   allow: parseCidrs(env.STATUS_ALLOW || '192.168.0.0/16,10.0.0.0/8,172.16.0.0/12'),
   db: env.STATUS_DB || path.join(here, 'data', 'status.db'),
   proxyUnit: env.PROXY_UNIT || 'xmage-proxy',
-  tunnelsUser: env.TUNNELS_USER || 'adam',
+  // The cloudflared quick tunnels run as user units of one account; default to
+  // the account running this service and set TUNNELS_USER when they differ.
+  tunnelsUser: env.TUNNELS_USER || os.userInfo().username,
   xmageHost: env.XMAGE_HOST || 'beta.xmage.today',
   xmagePort: Number(env.XMAGE_PORT || 17171),
   proxyHttp: env.PROXY_HTTP || 'http://127.0.0.1:8788/',

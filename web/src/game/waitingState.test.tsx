@@ -2,7 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ActionButton from './ActionButton'
-import { LONG_WAIT_SECS, formatElapsed, waitingState } from './waitingState'
+import { LONG_WAIT_SECS, actionBarVisible, formatElapsed, waitingState } from './waitingState'
 import { makeCard, makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import { setLanguage } from '../i18n'
 import { setState } from '../state/state'
@@ -70,6 +70,22 @@ describe('waitingState', () => {
   it('formats elapsed time', () => {
     expect(formatElapsed(0)).toBe('0:00')
     expect(formatElapsed(83)).toBe('1:23')
+  })
+
+  it('action bar: hidden while waiting mid-game, shown with priority, a prompt, or pregame', () => {
+    const midGame = (meHasPriority: boolean) => makeGameView({ players: [me(meHasPriority), ana(!meHasPriority)], step: 'UPKEEP' })
+    expect(actionBarVisible(midGame(true), null)).toBe(true)
+    expect(actionBarVisible(midGame(false), null)).toBe(false)
+    expect(actionBarVisible(midGame(false), null, { answered: true })).toBe(false)
+    // The pass is on the wire but the server has not asked again: the bar is
+    // spent, exactly like the waiting state it replaces.
+    expect(actionBarVisible(midGame(true), null, { answered: true })).toBe(false)
+    const prompt = { method: 'GAME_ASK', gameId: 'g', title: '', message: '', mode: 'boolean', options: [], min: 0, max: 0 } as FeedbackPrompt
+    expect(actionBarVisible(midGame(false), prompt)).toBe(true)
+    const pregame = makeGameView({ players: [me(), ana()], turn: 1, step: null, phase: null } as never)
+    expect(actionBarVisible(pregame, null)).toBe(true)
+    expect(actionBarVisible(pregame, null, { answered: true })).toBe(true)
+    expect(actionBarVisible(null, null)).toBe(false)
   })
 
   it('shows waiting instead of Resolve while the opponent holds priority over a stack', () => {

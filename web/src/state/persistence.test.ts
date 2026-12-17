@@ -633,9 +633,25 @@ describe('persistence', () => {
   })
 
   describe('music settings persistence', () => {
-    it('defaults to adaptive music on at a modest volume', () => {
+    it('defaults to music off at a modest volume for a new player', () => {
       expect(loadMusicSettings()).toEqual(DEFAULT_MUSIC_SETTINGS)
-      expect(DEFAULT_MUSIC_SETTINGS.musicEnabled).toBe(true)
+      expect(DEFAULT_MUSIC_SETTINGS.musicEnabled).toBe(false)
+      expect(loadMusicSettings().musicEnabled).toBe(false)
+    })
+
+    it('keeps a saved choice to turn the music on', () => {
+      mockStorage['mage-web-music'] = JSON.stringify({ musicEnabled: true, musicVolume: 0.35 })
+      expect(loadMusicSettings()).toEqual({ musicEnabled: true, musicVolume: 0.35 })
+    })
+
+    it('keeps a saved choice to leave the music off', () => {
+      mockStorage['mage-web-music'] = JSON.stringify({ musicEnabled: false, musicVolume: 0.35 })
+      expect(loadMusicSettings()).toEqual({ musicEnabled: false, musicVolume: 0.35 })
+    })
+
+    it('falls back to the off default when a saved record omits the switch', () => {
+      mockStorage['mage-web-music'] = JSON.stringify({ musicVolume: 0.5 })
+      expect(loadMusicSettings()).toEqual({ musicEnabled: false, musicVolume: 0.5 })
     })
 
     it('round-trips and clamps the music volume', () => {

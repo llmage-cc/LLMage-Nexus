@@ -283,3 +283,35 @@ unchanged: one pile per name, fanned out as soon as the pointer enters.
   pointer over a pile fanned it out and pushed its neighbours aside. A pile that holds still and opens on a
   deliberate hover keeps the board readable while every token stays selectable (2026-10-26).
 - Guard: `src/board/stackGroups.test.ts` · `src/board/StackPile.test.tsx` · `e2e/stack-groups.spec.ts`
+
+### BRD-21 · A new game starts at its own life total
+The game id is the boundary for animated life display. The first view of a new game paints its
+server-reported life immediately, even when the player id is unchanged; it never tweens from the
+previous game. A combat hold from the old game is cleared. Within one game, ordinary life changes
+still tween, and a hidden tab paints the target immediately.
+
+- Why: player ids persist across tournament games, so player identity alone cannot distinguish a
+  real life change from a new game.
+- Guard: none yet (`src/game/PlayerInfoBar.gameBoundary.test.tsx`, `src/game/useTweenNumber.test.ts`
+  and `src/board/useCombatHeld.test.ts` cover the boundary without carrying BRD-21 in their titles)
+
+### BRD-22 · A phone player keeps a usable board, hand and phase dial
+At phone width a player keeps the full board. The compact own-status row, measured overlay gutters,
+phone phase dial and hand fan leave a usable battlefield, keep the phase pips touch-sized and keep
+the hand and action dock inside the window. An opponent's priority timer remains visible inside
+that opponent's seat. The deck editor opens in its phone layout rather than its desktop columns.
+
+The step, the active player and that player's clock collapse into one turn-and-phase pill; a tap
+opens the dial and the same button or a tap outside closes it. While the client is waiting for another player,
+including after passing, the action bar is hidden. A phone stack shows its large card briefly and
+then collapses to a **Stack** button with the count. A replay, rewind, TV replay or spectator full
+board mounts the same pill as **information only** — no dial, no stops, no action bar — and draws
+every seat as an opponent seat, the bottom one mirrored, never "you".
+
+- Why: squeezing desktop chrome into a phone viewport can leave almost no board or clip the hand
+  and the opponent clock, making the seat unplayable even though the rules connection is healthy;
+  an information-only pill that still looked like a button read as a broken control while watching.
+- Guard: none yet (`src/game/TurnPill.test.tsx`, `src/game/PhaseDial.test.tsx`, `e2e/mobile.spec.ts`,
+  `e2e/phone-fit.spec.ts`, `e2e/phone-chrome.spec.ts` and `e2e/phone-seats.spec.ts` cover the
+  geometry, the pill, its information-only mode and the opponent-only seats without carrying BRD-22
+  in their titles)

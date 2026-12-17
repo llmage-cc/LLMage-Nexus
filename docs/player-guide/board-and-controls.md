@@ -24,13 +24,35 @@ The right end of the strip holds the drawer tabs as icons — **Stack**, **Log**
 
 ## Board layouts
 
-Three layouts paint the same game state. The default follows the number of opponents; you can force one in **Settings → Board**.
+Four layouts are available. A fresh install uses Table — the v2 interface with the phase dial, portraits and the card-deck stack (arena-style board geometry up to four players; Standard geometry above four). Choosing Standard, Pod (2×2), or Arena in **Settings → Board** switches to the classic v1 layouts:
 
 - **Standard** — one opponent on top, your full board below. The layout for duels and for large tables.
-- **Pod (2×2)** — two opponents on the top row, you bottom-left, the third opponent bottom-right. The default for three or four players.
+- **Pod (2×2)** — two opponents on the top row, you bottom-left, the third opponent bottom-right.
 - **Arena** — your board across the full width, opponents in compact columns above.
 
-A pod paints four seats, so five or more players always get the standard layout, with a switcher bar for the opponents it is not showing.
+Standard becomes Pod with two or more opponents until pinned, Arena falls back to Standard in a duel, and more than four players always uses Standard, with a switcher bar for the opponents it is not showing.
+
+### Playing at phone width
+
+A player keeps the full board rather than being reduced to the spectator summary. The status row,
+phase dial, action dock and hand use the phone layout: the dial's phase pips remain touch-sized,
+and the hand fan stays inside the window. An opponent's priority timer remains visible inside that
+opponent's seat. The deck editor has its own phone layout, covered in [Deck builder](deck-builder.md).
+
+Above the board, the step, the active player and that player's clock collapse into one
+**turn-and-phase pill**. A tap opens the phase dial; the same button or a tap outside it closes the
+dial again. While the game is waiting for another player — including the moment after you pass — the
+action bar is hidden, so the pill and the board are all that is left.
+
+The stack behaves the same way: after the large stack card has been visible for a moment, it leaves
+and a small **Stack** button with the count takes its place on a phone. Tapping a card in a pile
+opens its preview.
+
+In a saved replay, a rewind, a TV replay, or a spectator's full board the pill is **information
+only**: it still names the step, the active player and the clock, but it is not a button, a tap
+never opens the dial, and there are no phase stops or action bar to reach. Those views also draw
+**every seat as an opponent seat**, the bottom one mirrored top to bottom; no seat is ever drawn as
+"you", because a viewer is not playing.
 
 ## Priority and the action button
 

@@ -107,7 +107,7 @@ The terms this wiki uses for the client, the proxy, the XMage server, and the de
 | **Fake E2E** | Browser tests against the fake server. Deterministic, and no stack is required. |
 | **Real E2E** | The same browser tests against a live server, proxy, and client. It detects protocol drift and needs a running stack. |
 | **Layer** | A named group of checks in the test orchestrator, such as `unit`, `java`, `self-test`, or `e2e`. |
-| **Demo mode** | A static build that runs the fake-server core inside the browser. It is scripted, not the XMage engine. |
+| **Demo mode** | **Retired (removed in v0.7.0).** It was a static build that ran the fake-server core inside the browser; it described no feature of this tree. |
 | **MCP server** | A separate stdio server exposing `mage_*` tools for scripted play and automation. |
 | **Offline image index** | The generated card, printing, and token maps shipped with the client. They build direct image-CDN URLs; a miss shows a text placeholder. |
 | **`VITE_*` variables** | Build-time settings baked into the web bundle: default proxy and server addresses, deployment lock, replay-directory visibility. |

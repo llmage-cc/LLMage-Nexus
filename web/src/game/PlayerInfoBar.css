@@ -102,6 +102,18 @@
 /* Compact details: single line each, ellipsis instead of overflowing the row */
 .player-info-bar.compact {
   align-items: center;
+  /* A phone pod seat is ~105 px wide: avatar (36) + gap + details leaves the
+     details row ~39 px, and the row is `overflow: hidden`. The priority clock
+     is required information and is the last item of the counters row, so with
+     nowrap it was laid out past the details box and clipped to nothing.
+     Letting the seat wrap is content-driven: while the avatar and the details
+     fit side by side nothing moves; when they do not, the details row takes
+     the full seat width instead of clipping. */
+  flex-wrap: wrap;
+  /* With the seat taller than its content (a pod status row stretches to the
+     cell), wrapped lines would each take half the height and push the avatar
+     against the top edge. Pack the lines together and centre the block. */
+  align-content: center;
 }
 
 .player-info-bar.compact .player-details {
@@ -127,7 +139,17 @@
 
 .player-info-bar.compact .player-counters {
   gap: var(--sp-1);
-  flex-wrap: nowrap;
+  /* The counters row may wrap so the clock drops to its own line when the
+     details box is narrower than life + clock (phone pod seats). */
+  flex-wrap: wrap;
+}
+
+/* The compact seat is the dense one: at a 320 px viewport a pod seat leaves
+   ~60 px for the details row and the chip's default padding/gap would make
+   the required clock 63 px wide. Tighten the chip instead of the seat. */
+.player-info-bar.compact .player-timer-badge {
+  gap: var(--sp-0h);
+  padding-inline: var(--sp-1);
 }
 
 .player-avatar-flag {

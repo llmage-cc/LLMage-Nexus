@@ -49,9 +49,11 @@ function preconToV2(decks: Deck[]): DeckV2[] {
   return decks.map((d, i) => ({
     ...d,
     id: d.id ? `precon-${d.id}` : `precon-${i}-${d.name}`,
-    format: d.cards.reduce((s, c) => s + c.amount, 0) >= 99 ? 'Commander' as const : 'Freeform' as const,
+    format: d.commanders?.length || d.cards.reduce((s, c) => s + c.amount, 0) >= 99 ? 'Commander' as const : 'Freeform' as const,
     colors: inferDeckColors(d.cards),
-    coverCard: d.cards[0],
+    coverCard: d.commanders?.[0] ?? d.cards[0],
+    commanderCard: d.commanders?.[0],
+    partnerCard: d.commanders?.[1],
     createdAt: now - 1000000 - i * 1000,
     updatedAt: now - 1000000 - i * 1000,
     source: 'precon' as const,
@@ -119,6 +121,10 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
   const storage = useMemo(() => getDeckStorage(), [])
   const [precon, setPrecon] = useState<DeckV2[]>(() => preconToV2(bundledDecks()))
   const [corpusReady, setCorpusReady] = useState(false)
+  // `decks` starts empty, so a paint before the store answers would claim
+  // "0 decks" over a library that is only slow to load, and a read that fails
+  // would report 0 as fact. My Decks waits for the first settled read.
+  const [hydrated, setHydrated] = useState(false)
   // The ~5,000-deck bundled corpus loads lazily off the login path; re-map the
   // precons when it lands so the gallery fills in without blocking the first paint.
   useEffect(() => {
@@ -132,13 +138,21 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
   }, [])
 
   const load = async () => {
-    const custom = await storage.list()
+    let custom: DeckV2[]
+    try {
+      custom = await storage.list()
+    } catch {
+      // Leave the last known list and the counter off: an unanswered store is
+      // not an empty one. The corpus landing retries the read.
+      return
+    }
     const loaded = [...custom, ...precon]
     setDecks(loaded)
     setSelectedId((prev) => {
       if (pruneSelectedId(loaded, prev)) return prev
       return custom.length > 0 ? custom[0].id : null
     })
+    setHydrated(true)
   }
   useEffect(() => { void load() }, [precon])
 
@@ -431,7 +445,7 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
             <Button variant="primary" size="sm" data-testid="decks-import-cta" onClick={() => setShowImportDialog(true)}>
               <Icon name="download" size={14} /> {t('decks', 'import_deck')}
             </Button>
-            {mainView === 'my-decks' && (
+            {hydrated && mainView === 'my-decks' && (
               <div className="decks-counter" data-testid="decks-counter" title={t('decks', 'decks_counter', { count: customCount, max: MAX_DECKS })} aria-label={t('decks', 'decks_counter', { count: customCount, max: MAX_DECKS })}>{t('decks', 'decks_counter', { count: customCount, max: MAX_DECKS })}</div>
             )}
             {enriching && mainView === 'my-decks' && (
@@ -489,12 +503,12 @@ export default function DecksGallery({ onEdit }: { onEdit: (id: string) => void 
 
       {mainView === 'my-decks' ? (
         <>
-          {customCount === 0 && decks.length === 0 && filtered.length === 0 && (
+          {hydrated && customCount === 0 && decks.length === 0 && filtered.length === 0 && (
             <p className="decks-empty-hint" role="status" data-testid="decks-empty-hint">
               {t('decks', 'decks_empty_hint')}
             </p>
           )}
-          {customCount === 0 && decks.length > 0 && (
+          {hydrated && customCount === 0 && decks.length > 0 && (
             <p className="decks-empty-hint" role="status" data-testid="decks-empty-hint-own">
               {t('decks', 'decks_empty_hint_own')}
             </p>

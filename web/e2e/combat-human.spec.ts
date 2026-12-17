@@ -11,6 +11,7 @@ import { quickStartGame } from './support/start-game'
 import {
   controlledPlayer,
   framesOf,
+  latchGameView,
   lastGameView,
   myBattlefield,
   opponentPlayer,
@@ -189,17 +190,22 @@ test('CMB-1: the human blocks on the board and the Sim\'s attack deals no damage
       await confirmButton.click()
     }
 
-    // el ataque quedó bloqueado: mi vida NO baja al empezar mi siguiente turno
-    const deadline = Date.now() + 25_000
-    let reachedNextTurn = false
-    while (Date.now() < deadline && !reachedNextTurn) {
-      const view = lastGameView(parseFrames(framesOf(page)))
-      const me = controlledPlayer(view)
-      reachedNextTurn = Number(view?.turn ?? 0) > turnBeforeBlock && (me as { isActive?: boolean } | undefined)?.isActive === true
-      if (!reachedNextTurn) await page.waitForTimeout(250)
-    }
-    expect(reachedNextTurn, 'el turno debería pasar a mi siguiente turno tras el bloqueo').toBeTruthy()
-    const me = controlledPlayer(lastGameView(parseFrames(framesOf(page))))
+    // el ataque quedó bloqueado: mi vida NO baja al empezar mi siguiente turno.
+    // Ese "mi siguiente turno" vive una ventana corta: el mini-motor limpia el
+    // combate y el Sim vuelve a atacar en ticks de 400 ms (su daño llega en el
+    // tick siguiente), así que sondear el ÚLTIMO gameView puede leer ya el
+    // turno del Sim con la vida baja. Se engancha del HISTORIAL de frames
+    // (patrón CMB-3) y se afirma sobre la vista que demuestra el turno.
+    const nextTurnView = await latchGameView(
+      page,
+      (view) => {
+        const me = controlledPlayer(view) as { isActive?: boolean } | undefined
+        return Number(view.turn ?? 0) > turnBeforeBlock && me?.isActive === true
+      },
+      { timeoutMs: 25_000 },
+    )
+    expect(nextTurnView, 'el turno debería pasar a mi siguiente turno tras el bloqueo').toBeTruthy()
+    const me = controlledPlayer(nextTurnView)
     expect((me as { life?: number } | undefined)?.life, 'el bloqueo debería evitar el daño de combate').toBe(lifeBefore)
 
     // Captura 6: Resolución de bloqueo (sin daño recibido)

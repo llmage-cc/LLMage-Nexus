@@ -143,6 +143,22 @@ export function effectiveDrawerTab<T extends string>(stored: T | null, offered: 
 const REASONING_FENCE_OPEN = '[model_reasoning]'
 const REASONING_FENCE_CLOSE = '[/model_reasoning]'
 
+/** The visible answer plus the reasoning channel of one assistant message. */
+export interface AssistantMessageParts {
+  decision: string
+  reasoning: string
+  /**
+   * True when a message carries a properly closed reasoning fence with no
+   * reasoning text: the model reasoned (frontier providers bill reasoning
+   * tokens) and the provider did not return the text. The empty closed fence is
+   * the in-band mark that separates that state from "this message carries no
+   * reasoning at all": the first gets a short placeholder
+   * where the reasoning would be, the second keeps the panel exactly as it
+   * was. An unterminated fence is a truncated message and never sets this.
+   */
+  reasoningHidden: boolean
+}
+
 /**
  * Split an assistant message into its visible answer and its reasoning, porting
  * `splitAssistantMessage` (RightRail.tsx:535-563). Two stored shapes exist:
@@ -150,8 +166,8 @@ const REASONING_FENCE_CLOSE = '[/model_reasoning]'
  * fence keeps the rest as reasoning) and the legacy `Reasoning:` line. Non
  * assistant messages are never split.
  */
-export function splitAssistantMessage(content: string, role: string): { decision: string; reasoning: string } {
-  if (role !== 'assistant') return { decision: content, reasoning: '' }
+export function splitAssistantMessage(content: string, role: string): AssistantMessageParts {
+  if (role !== 'assistant') return { decision: content, reasoning: '', reasoningHidden: false }
 
   const openIdx = content.indexOf(REASONING_FENCE_OPEN)
   if (openIdx >= 0) {
@@ -159,12 +175,18 @@ export function splitAssistantMessage(content: string, role: string): { decision
     const afterOpen = content.slice(openIdx + REASONING_FENCE_OPEN.length)
     const closeIdx = afterOpen.indexOf(REASONING_FENCE_CLOSE)
     const reasoning = (closeIdx >= 0 ? afterOpen.slice(0, closeIdx) : afterOpen).trim()
-    return { decision, reasoning }
+    // Only a properly closed fence with an empty body marks hidden reasoning.
+    // An unterminated fence is a truncated message, not a hidden provider.
+    return { decision, reasoning, reasoningHidden: closeIdx >= 0 && reasoning.length === 0 }
   }
 
   const reasoningIdx = content.search(/^Reasoning:/im)
   if (reasoningIdx >= 0) {
-    return { decision: content.slice(0, reasoningIdx).trimEnd(), reasoning: content.slice(reasoningIdx) }
+    return {
+      decision: content.slice(0, reasoningIdx).trimEnd(),
+      reasoning: content.slice(reasoningIdx),
+      reasoningHidden: false,
+    }
   }
-  return { decision: content, reasoning: '' }
+  return { decision: content, reasoning: '', reasoningHidden: false }
 }

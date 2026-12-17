@@ -1,0 +1,41 @@
+.stack-button {
+  position: absolute;
+  top: var(--sp-4);
+  right: var(--sp-3);
+  z-index: 27;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1h);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--sp-2h);
+  border-radius: var(--r-pill);
+  background: rgb(var(--ink-2-rgb) / 0.9);
+  border: 1px solid var(--gold-line);
+  box-shadow: var(--shadow-2);
+  color: var(--gold-300);
+  font-family: var(--font-ui);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.stack-button:hover {
+  background: rgb(var(--ink-2-rgb) / 1);
+}
+
+.stack-button:focus-visible {
+  outline: 2px solid var(--gold-300);
+  outline-offset: 2px;
+}
+
+.stack-button-count {
+  min-width: 18px;
+  padding: 0 var(--sp-1h);
+  border-radius: var(--r-pill);
+  background: var(--gold-500);
+  color: var(--ink-0);
+  font-size: var(--fs-2xs);
+  line-height: 1.5;
+  text-align: center;
+}

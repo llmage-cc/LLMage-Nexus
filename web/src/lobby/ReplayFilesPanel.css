@@ -74,6 +74,32 @@
   right: 4px;
 }
 
+/* The four sidecar-driven filters (format, players, rating, time limit). */
+.replay-files-criteria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-1);
+}
+
+.replay-files-criterion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--fg-3);
+}
+
+.replay-files-criterion-label {
+  letter-spacing: 0.02em;
+}
+
+.replay-files-criterion-select {
+  font-size: var(--fs-sm);
+  min-width: 130px;
+}
+
 .replay-files-filter-chips {
   display: flex;
   align-items: center;
@@ -276,5 +302,75 @@
 @media (prefers-reduced-transparency: reduce) {
   .replay-files-header {
     backdrop-filter: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .replay-files-panel {
+    --replay-touch: calc(var(--sp-6) + var(--sp-3));
+  }
+
+  .replay-files-header-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--sp-1);
+  }
+
+  .replay-files-header-row > span {
+    display: none;
+  }
+
+  .replay-sort-header {
+    min-width: 0;
+    min-height: var(--replay-touch);
+    justify-content: center;
+    padding-inline: var(--sp-1);
+    white-space: normal;
+  }
+
+  .replay-files-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'date size'
+      'name name'
+      'winner winner'
+      'action action';
+    gap: var(--sp-2);
+  }
+
+  .replay-cell-date {
+    grid-area: date;
+  }
+
+  .replay-cell-name {
+    grid-area: name;
+  }
+
+  .replay-cell-winner {
+    grid-area: winner;
+  }
+
+  .replay-cell-size {
+    grid-area: size;
+    text-align: right;
+  }
+
+  .replay-cell-action {
+    grid-area: action;
+    justify-content: stretch;
+    gap: var(--sp-2);
+  }
+
+  .replay-cell-action > .ui-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--replay-touch);
+    justify-content: center;
+    white-space: normal;
+  }
+
+  .replay-files-search-input,
+  .replay-files-refresh-btn,
+  .replay-files-filter-chips .ui-chip {
+    min-height: var(--replay-touch);
   }
 }

@@ -1,10 +1,10 @@
-import { useState } from 'react'
 import Button from '../ui/Button'
 import * as cmds from '../net/commands'
 import type { FeedbackPrompt } from './feedback'
 import type { FeedbackCard } from './feedback/types'
 import CardSlot from '../board/CardSlot'
 import FloatingCardPreview from '../board/FloatingCardPreview'
+import { useCardPreview } from '../board/useCardPreview'
 import FormattedText from './FormattedText'
 import DialogShell from '../ui/DialogShell'
 import { useTranslation, dynamicT } from '../i18n'
@@ -19,8 +19,7 @@ interface PileDialogProps {
 
 export default function PileDialog({ prompt, send, busy }: PileDialogProps) {
   const { t } = useTranslation()
-  const [hoveredCard, setHoveredCard] = useState<FeedbackCard | null>(null)
-  const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null)
+  const preview = useCardPreview<FeedbackCard>()
   const piles = prompt.pileCards
   if (!piles) return null
 
@@ -29,8 +28,7 @@ export default function PileDialog({ prompt, send, busy }: PileDialogProps) {
   }
 
   const handleHover = (card: FeedbackCard | null, rect?: DOMRect) => {
-    setHoveredCard(card)
-    setAnchorRect(rect ?? null)
+    preview.hover(card, rect)
   }
 
   const renderPile = (cards: FeedbackCard[], pile1: boolean, label: string, testId: string) => (
@@ -42,7 +40,11 @@ export default function PileDialog({ prompt, send, busy }: PileDialogProps) {
       <span className="pile-column-name">{label} ({cards.length})</span>
       <span className="pile-cards">
         {cards.map((card) => (
-          <span key={card.id} className="pile-card-wrap">
+          <span
+            key={card.id}
+            className="pile-card-wrap"
+            onClick={preview.phone ? (e) => preview.tap(card, e.currentTarget.getBoundingClientRect()) : undefined}
+          >
             <CardSlot
               card={card as never}
               cardId={card.id}
@@ -74,7 +76,7 @@ export default function PileDialog({ prompt, send, busy }: PileDialogProps) {
         ? <FormattedText text={prompt.sourceName} />
         : undefined}
       message={<FormattedText text={localizeServerMessage(prompt.message, dynamicT(t))} />}
-      trailing={<FloatingCardPreview card={hoveredCard as never} anchorRect={anchorRect} boardRect={null} inModal />}
+      trailing={<FloatingCardPreview card={preview.card as never} anchorRect={preview.anchorRect} boardRect={null} inModal onDismiss={preview.phone ? preview.clear : undefined} />}
     >
       <div className="pile-columns">
         {renderPile(piles.pile1, true, t('game', 'pile_1'), 'pile-column-1')}

@@ -104,3 +104,76 @@ html.fx-off .game-turn.turn-glow, html.fx-off .game-topbar-turn-num.turn-glow {
   }
 }
 
+/* ── Phone play (≤ 600 px) ────────────────────────────────────────────
+   The floating v2 chrome (portrait + phase dial) cannot sit beside a
+   phone-wide battlefield: reserving its measured gutters left zero room for
+   the permanents. On a phone the board keeps the full width under the
+   overlays, the dial runs on a shorter radius and the rival band gives the
+   own half more height. Touch sizes stay inside the ACC contract (pips
+   ≥ 28 px, label ≥ 11 px). */
+@media (max-width: 600px) {
+  .game--phone.game--v2 .board-wrap[data-ui='v2'] {
+    --me-gutter-l: 0px;
+    --me-gutter-r: 0px;
+    /* The stack/side-panel chrome reserves up to 284 px on the right; on a
+       phone that leaves a ~100 px board, and the panels float over it anyway. */
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .game--phone.game--v2 .arena-opp-row {
+    flex-basis: 30%;
+    padding-left: var(--sp-2);
+    padding-right: var(--sp-2);
+  }
+
+  .game--phone.game--v2 .game-dock {
+    /* Rule 1 + rule 2: the phone dock spans the page margins so the pill sits
+       in the left corner and the action bar is full width, both above the hand. */
+    left: var(--sp-2);
+    right: var(--sp-2);
+    width: auto;
+    max-width: none;
+    bottom: calc(var(--hand-reserve, 90px) + var(--sp-2));
+  }
+
+  .game--phone.game--v2 .game-dock-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-1);
+  }
+
+  /* The slim bar is geometry only: no panel background, no top rule. The
+     action container is nested inside PhonePhaseChrome, not a direct child of
+     the dock row (GameDock renders the chrome; TurnPill wraps the bar). */
+  .game--phone.game--v2 .game-dock-row .phone-phase-chrome > .action-button-container {
+    width: 100%;
+    padding: 0;
+    background: transparent;
+    border-top: 0;
+  }
+
+  /* Rank is cosmetic; the phone keeps the name, life, timer and pile counts. */
+  .game--phone .player-info-bar .rank-badge {
+    display: none;
+  }
+
+  /* The own status row sits at the top of the own half: the bottom belongs to
+     the hand fan and the phase dial, which no longer fit beside it. */
+  .game--phone.game--v2 .board-wrap[data-ui='v2'] .arena-board > .zone-bottom {
+    grid-template-rows: auto var(--creatures-fr, 1fr) var(--permanents-fr, 1fr);
+  }
+
+  .game--phone.game--v2 .board-wrap[data-ui='v2'] .arena-board > .zone-bottom .pz-bottom-row {
+    order: -1;
+    position: relative;
+    left: auto;
+    bottom: auto;
+    width: 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: var(--sp-2);
+  }
+}
+

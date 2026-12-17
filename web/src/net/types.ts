@@ -26,6 +26,7 @@ export type {
   PlayableObjectsList, PlayableObjectStats, PlayableObjectRecord,
   DraftView, DraftPickView, DraftClientMessage, DeckView, TableClientMessage,
   TournamentView, TournamentPlayerView, TournamentGameView, RoundView,
+  MatchView, MatchPlayerView,
   LLMConversationView, LLMMessageView,
   LlmPromptFrame,
 } from './types.generated'
@@ -254,22 +255,11 @@ export interface SideboardEvent {
 }
 
 // ─── Partidas Finalizadas (MatchView del servidor) ───────────────────────────
-
-export interface MatchView {
-  tableId: UUID
-  matchId?: UUID
-  matchName?: string
-  gameType?: string
-  deckType?: string
-  games?: UUID[]
-  result?: string
-  players?: string
-  startTime?: number | string
-  endTime?: number | string
-  replayAvailable?: boolean
-  isTournament?: boolean
-  rated?: boolean
-}
+// The wire shape is generated from schema/contract.schema.json and re-exported
+// above (`MatchView`, `MatchPlayerView`): JsonUtil writes MatchView field names
+// 1:1 and serializes Date as epoch millis. Every field stays optional so a
+// stock server (no `playerList`) and an unfinished match (no `endTime`) remain
+// representable without approximating missing data.
 
 // ─── Métodos de evento del servidor (MageClient) más comunes ────────────────
 

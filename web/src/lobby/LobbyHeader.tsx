@@ -22,6 +22,7 @@ interface Props {
   onOpenSettings: () => void
   onOpenReport: () => void
   onOpenProfile: (username: string) => void
+  onOpenTv: () => void
   activeTab: LobbyTab
   onTabChange: (tab: LobbyTab) => void
   tableCount: number
@@ -34,7 +35,7 @@ interface Props {
 
 export default function LobbyHeader({
   conn, myUser, onlineCount, confirmDisconnect, onConfirmDisconnect,
-  onOpenSettings, onOpenReport, onOpenProfile, activeTab, onTabChange,
+  onOpenSettings, onOpenReport, onOpenProfile, onOpenTv, activeTab, onTabChange,
   tableCount, activeTableCount = 0, onGoToActiveTable, onOpenAbout, onOpenWiki, hasNews,
 }: Props) {
   const { t, lang } = useTranslation()
@@ -130,6 +131,17 @@ export default function LobbyHeader({
       </div>
 
       <div className="lobby-user-actions">
+        <Button
+          variant="subtle"
+          size="sm"
+          icon="eye"
+          className="tv-open-btn"
+          onClick={onOpenTv}
+          title={t('tv', 'open_hint')}
+          data-testid="tv-open"
+        >
+          <span>{t('tv', 'open')}</span>
+        </Button>
         {activeTableCount > 0 && (
           <button
             type="button"

@@ -64,6 +64,32 @@ class LlmRelayTest {
                 + URLEncoder.encode(target, StandardCharsets.UTF_8);
     }
 
+    private static final class CapturingConnection extends HttpURLConnection {
+        final Map<String, String> requestProperties = new java.util.HashMap<>();
+
+        CapturingConnection(URL url) {
+            super(url);
+        }
+
+        @Override
+        public void setRequestProperty(String name, String value) {
+            requestProperties.put(name, value);
+        }
+
+        @Override
+        public void disconnect() {
+        }
+
+        @Override
+        public boolean usingProxy() {
+            return false;
+        }
+
+        @Override
+        public void connect() {
+        }
+    }
+
     private static final class Response {
         int status;
         String body;
@@ -257,6 +283,25 @@ class LlmRelayTest {
         startRelay(Config.parse(new String[0]).getAllowedModelHosts());
         Response r = call("http://127.0.0.1:" + relayPort + "/llm-relay", "PUT", null, null);
         assertEquals(405, r.status);
+    }
+
+    // ── provider policy headers ──
+
+    @Test
+    void appliesCommandCodeZdrOnlyToTheCommandCodeHost() throws Exception {
+        CapturingConnection commandCode = new CapturingConnection(
+                new URL("https://api.commandcode.ai/provider/v1/chat/completions"));
+        LlmRelay.applyProviderPolicyHeaders(commandCode,
+                new URL("https://api.commandcode.ai/provider/v1/chat/completions"));
+        assertEquals("1", commandCode.requestProperties.get("x-cmd-zdr"));
+
+        for (String target : new String[]{
+                "https://api.openai.com/v1/chat/completions",
+                "https://api.commandcode.ai.evil.example/v1/chat/completions"}) {
+            CapturingConnection other = new CapturingConnection(new URL(target));
+            LlmRelay.applyProviderPolicyHeaders(other, new URL(target));
+            assertNull(other.requestProperties.get("x-cmd-zdr"), target);
+        }
     }
 
     // ── policy unit-level (no sockets) ──

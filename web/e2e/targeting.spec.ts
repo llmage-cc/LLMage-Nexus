@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import {
   countUntappedLands,
   gameViewOf,
+  latchGameView,
   lastGameView,
   myHandEntries,
   opponentPlayer,
@@ -43,26 +44,25 @@ test('TGT-1: casting Lightning Bolt marks its legal targets on the board, player
     `la mano automática debería ser jugable (tiene: ${handNames.join(', ')})`,
   ).toBeTruthy()
 
-  // (b) el helper juega la Mountain del desarrollo: esperar el campo con tierra
-  const mountainDeadline = Date.now() + 20_000
-  while (Date.now() < mountainDeadline && countUntappedLands(lastGameView(parseFrames(frames))).count < 1) {
-    await page.waitForTimeout(250)
-  }
-  expect(countUntappedLands(lastGameView(parseFrames(frames))).count >= 1, 'la Mountain debería jugarse (helper)').toBeTruthy()
+  // (b) el helper juega la Mountain del desarrollo: esperar el campo con tierra.
+  //     La tierra SIN GIRAR es un estado transitorio (el primer pago la gira),
+  //     así que se engancha del historial de frames (patrón CMB-3): el frame que
+  //     prueba el desarrollo queda en el buffer aunque el sondeo llegue tarde.
+  const landView = await latchGameView(page, (view) => countUntappedLands(view).count >= 1, { timeoutMs: 20_000 })
+  expect(countUntappedLands(landView).count >= 1, 'la Mountain debería jugarse (helper)').toBeTruthy()
 
   // (c) esperar el Bolt jugable en MI main phase (como instantáneo es jugable
-  //     también en el turno del rival: clicar ahí es una carrera con la ventana)
-  let boltId: string | null = null
-  const boltDeadline = Date.now() + 20_000
-  while (Date.now() < boltDeadline && !boltId) {
-    const view = lastGameView(parseFrames(frames))
-    const me = controlledOf(view)
-    const myMain = !!view && me?.isActive === true && view.phase === 'PRECOMBAT_MAIN'
-    if (myMain) {
-      boltId = playableInView(view, 'Lightning Bolt') ?? (await playableInSceneByName(page, 'Lightning Bolt'))
-    }
-    if (!boltId) await page.waitForTimeout(250)
-  }
+  //     también en el turno del rival: clicar ahí es una carrera con la ventana).
+  //     canPlayObjects es un estado transitorio del wire: latch del historial.
+  const boltView = await latchGameView(
+    page,
+    (view) => {
+      const me = controlledOf(view)
+      return !!me && me.isActive === true && view.phase === 'PRECOMBAT_MAIN' && !!playableInView(view, 'Lightning Bolt')
+    },
+    { timeoutMs: 20_000 },
+  )
+  const boltId = playableInView(boltView, 'Lightning Bolt') ?? (await playableInSceneByName(page, 'Lightning Bolt'))
   expect(boltId, 'Lightning Bolt debería ser jugable desde la mano').toBeTruthy()
 
   // (d) lanzar el Bolt por WS (determinista); el targeting y el pago se verifican por UI

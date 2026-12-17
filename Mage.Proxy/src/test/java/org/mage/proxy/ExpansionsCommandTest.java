@@ -110,6 +110,10 @@ class ExpansionsCommandTest {
         }
 
         @Override
+        public void clearPendingPrompt(java.util.UUID requestId) {
+        }
+
+        @Override
         public void startSims(JsonObject args, java.util.UUID roomId, java.util.UUID tableId) {
         }
 

@@ -3,6 +3,7 @@ import { renderHook } from '@testing-library/react'
 import {
   getCachedCardName,
   setCachedCardName,
+  setCachedCardText,
   fetchLocalizedCardName,
   fetchLocalizedCardText,
   getCachedCardText,
@@ -47,6 +48,41 @@ describe('cardLocalization', () => {
 
   afterEach(() => {
     resetCardLocalizationCacheForTest()
+    vi.unstubAllGlobals()
+  })
+
+  /**
+   * A runtime whose global `localStorage` works — a browser, or the Node 20 the CI pod runs.
+   * Under Node 26 on this box vitest leaves the bare global out (Node installs its own
+   * `localStorage` getter), so every persistence path silently no-ops and a storage bug cannot
+   * show up natively; the stub reproduces the runtime the suite actually gates.
+   */
+  function stubWorkingLocalStorage(): Map<string, string> {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, String(value)) },
+      removeItem: (key: string) => { store.delete(key) },
+      clear: () => { store.clear() },
+    })
+    return store
+  }
+
+  it('resetCardLocalizationCacheForTest removes the translations persisted to localStorage', () => {
+    const store = stubWorkingLocalStorage()
+    const foreignKey = 'nexus_loc_card_it:counterspell'
+    store.set(foreignKey, 'Contromagia')
+    setCachedCardName('Lightning Bolt', 'Relámpago', 'es')
+    setCachedCardText('Lightning Bolt', { name: 'Relámpago', typeLine: 'Instantáneo' }, 'es')
+    expect(store.get('nexus_loc_card_es:lightning bolt')).toBe('Relámpago')
+    expect(store.get('nexus_loc_text_es:lightning bolt')).toContain('Relámpago')
+
+    resetCardLocalizationCacheForTest()
+
+    expect(store.get(foreignKey)).toBe('Contromagia')
+    expect(store.size).toBe(1)
+    expect(getCachedCardName('Lightning Bolt', 'es')).toBeNull()
+    expect(getCachedCardText('Lightning Bolt', 'es')).toBeNull()
   })
 
   it('returns english name directly when lang is en', () => {

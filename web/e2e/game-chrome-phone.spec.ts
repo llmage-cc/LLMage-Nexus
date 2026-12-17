@@ -38,25 +38,37 @@ async function bootPhoneGame(page: Page, prefix: string) {
   await useV2(page)
   return withFakeServer(() => spellsScenario('blaze'), async () => {
     const { pageErrors } = await quickStartGame(page, { prefix, skipAsks: true })
-    await expect(page.getByTestId('phase-dial')).toBeVisible({ timeout: 30_000 })
+    // On a phone the dial starts collapsed as a pill.
+    await expect(page.getByTestId('turn-pill')).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('[data-testid="hand-bar"] .hand-card').first()).toBeVisible({ timeout: 30_000 })
     await page.waitForTimeout(400)
     return pageErrors
   })
 }
 
+async function openDial(page: Page) {
+  await page.getByTestId('turn-pill').click()
+  await expect(page.getByTestId('phone-dial-overlay')).toBeVisible()
+}
+
 test('ACC-5: the phase pips, the split toggle are at least 28 px and the dock is not zoomed on a phone', async ({ page }) => {
   await useV2(page)
   await withFakeServer(() => spellsScenario('blaze'), async () => {
     const { pageErrors } = await quickStartGame(page, { prefix: 'cpt', skipAsks: true })
-    await expect(page.getByTestId('phase-dial')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('turn-pill')).toBeVisible({ timeout: 30_000 })
     await page.waitForTimeout(400)
+    await openDial(page)
     const pips = await boxesOf(page, '.phase-dial-pip')
     expect(pips.length).toBe(6)
     for (const pip of pips) {
       expect(pip.right - pip.left).toBeGreaterThanOrEqual(28)
       expect(pip.bottom - pip.top).toBeGreaterThanOrEqual(28)
     }
+    const scope = await boxesOf(page, '[data-testid="dial-stop-you"]')
+    expect(scope.length).toBe(1)
+    expect(scope[0].bottom - scope[0].top).toBeGreaterThanOrEqual(28)
+    await page.getByTestId('turn-pill').click()
+    await expect(page.getByTestId('phone-dial-overlay')).toHaveCount(0)
     const toggle = await boxesOf(page, '[data-testid="pass-split-toggle"]')
     expect(toggle.length).toBe(1)
     expect(toggle[0].right - toggle[0].left).toBeGreaterThanOrEqual(28)
@@ -69,6 +81,8 @@ test('ACC-5: the phase pips, the split toggle are at least 28 px and the dock is
 
 test('ACC-3: the phase labels are at least 11 px and the current phase name is shown beside the dial', async ({ page }) => {
   const pageErrors = await bootPhoneGame(page, 'cpl')
+  await page.getByTestId('turn-pill').click()
+  await expect(page.getByTestId('phone-dial-overlay')).toBeVisible()
   const sizes = await page.locator('.phase-dial-pip').evaluateAll((els) => els.map((el) => parseFloat(getComputedStyle(el).fontSize)))
   expect(sizes.length).toBe(6)
   for (const size of sizes) expect(size).toBeGreaterThanOrEqual(11)

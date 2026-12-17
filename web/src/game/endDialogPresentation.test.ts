@@ -22,6 +22,7 @@ describe('endDialogPresentation', () => {
       kickerIcon: 'trophy',
       titleKey: 'victory_forfeit',
       noteKey: 'end_forfeit_note',
+      announceWinner: true,
     })
   })
 
@@ -45,6 +46,7 @@ describe('endDialogPresentation', () => {
       kickerIcon: 'alert',
       titleKey: 'technical_error',
       noteKey: 'end_technical_note',
+      announceWinner: true,
     })
     // The point of the arm: a server abort must not read as a win.
     expect(p.variant).not.toBe('victory')
@@ -59,6 +61,39 @@ describe('endDialogPresentation', () => {
       kickerIcon: 'alert',
       titleKey: 'technical_error',
       noteKey: 'end_technical_note',
+      announceWinner: true,
+    })
+  })
+
+  it('seat_disconnected + won -> neutral disconnect outcome, not an ordinary victory', () => {
+    const p = endDialogPresentation(
+      { won: true, endReason: 'seat_disconnected', players: fourSeats() },
+      false,
+    )
+    expect(p).toEqual({
+      tone: 'neutral',
+      variant: 'seat_disconnected',
+      kickerIcon: 'alert',
+      titleKey: 'seat_disconnected',
+      noteKey: 'end_disconnect_note',
+      announceWinner: false,
+    })
+    // Pinned decision: the results must not present it as a win.
+    expect(p.variant).not.toBe('victory')
+    expect(p.variant).not.toBe('victory_forfeit')
+    expect(p.titleKey).not.toBe('victory')
+    expect(p.tone).not.toBe('victory')
+  })
+
+  it('seat_disconnected + lost -> the same neutral outcome (the disconnect is the outcome, not a defeat)', () => {
+    const p = endDialogPresentation({ won: false, endReason: 'seat_disconnected' }, false)
+    expect(p).toEqual({
+      tone: 'neutral',
+      variant: 'seat_disconnected',
+      kickerIcon: 'alert',
+      titleKey: 'seat_disconnected',
+      noteKey: 'end_disconnect_note',
+      announceWinner: false,
     })
   })
 
@@ -72,6 +107,7 @@ describe('endDialogPresentation', () => {
         kickerIcon: 'trophy',
         titleKey: 'victory',
         noteKey: null,
+        announceWinner: true,
       })
     },
   )
@@ -103,7 +139,23 @@ describe('endDialogPresentation', () => {
         kickerIcon: 'trophy',
         titleKey: 'game_over',
         noteKey: null,
+        announceWinner: true,
       })
     }
+  })
+
+  it('announces a winner for every outcome except the disconnect', () => {
+    expect(endDialogPresentation({ won: true, endReason: 'seat_disconnected' }, false).announceWinner).toBe(false)
+    expect(endDialogPresentation({ won: false, endReason: 'seat_disconnected' }, false).announceWinner).toBe(false)
+    for (const end of [
+      { won: true, endReason: 'technical_error' },
+      { won: true, endReason: 'llm_failure' },
+      { won: true, endReason: 'concede' },
+      { won: false },
+      { won: true },
+    ] as const) {
+      expect(endDialogPresentation(end, false).announceWinner).toBe(true)
+    }
+    expect(endDialogPresentation({ won: true }, true).announceWinner).toBe(true)
   })
 })

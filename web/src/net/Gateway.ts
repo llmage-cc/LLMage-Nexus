@@ -16,7 +16,7 @@ export const HEARTBEAT_INTERVAL_MS = 15000
 export const HEARTBEAT_TIMEOUT_MS = 10000
 
 /**
- * Default per-request timeout for `send()` (M3, issue 2026-10-11). The proxy
+ * Default per-request timeout for `send()`. The proxy
  * never answers a verb with a bare error frame carrying the requestId, and a
  * lost/silently-dropped reply used to hang the caller forever (the pickers'
  * loading flags only cleared on a typed frame or a result). Every pending

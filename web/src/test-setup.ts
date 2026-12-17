@@ -5,6 +5,30 @@ import { resetScryfallClient, setScryfallPacing } from './cards/scryfallClient'
 import { setBundledCorpusForTests } from './decks/bundledDecks'
 import { flushReactSchedulerWork } from './test-teardown'
 
+// Node 26 defines its own `localStorage` getter that is undefined unless the
+// process was started with --localstorage-file, and that getter shadows the
+// working Storage jsdom would otherwise install. Persistence and TV leadership
+// tests need a real Storage, so supply a memory one when the environment has
+// none. CI's Node 20 jsdom already provides Storage and is left untouched.
+if (typeof window !== 'undefined' && !window.localStorage) {
+  const store = new Map<string, string>()
+  const memoryStorage: Storage = {
+    get length() {
+      return store.size
+    },
+    clear: () => store.clear(),
+    getItem: (key) => store.get(key) ?? null,
+    key: (index) => [...store.keys()][index] ?? null,
+    removeItem: (key) => {
+      store.delete(key)
+    },
+    setItem: (key, value) => {
+      store.set(key, String(value))
+    },
+  }
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: memoryStorage })
+}
+
 // La suite histórica aserta textos de UI en español. El default de la app es
 // inglés (getInitialLanguage), así que los tests parten de español salvo que
 // el propio spec cambie de idioma con setLanguage().

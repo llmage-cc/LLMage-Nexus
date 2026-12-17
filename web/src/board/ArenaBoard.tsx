@@ -37,7 +37,7 @@ export default function ArenaBoard({
   crossZonePlayables = [],
   onPlayCrossZone,
 }: BoardProps) {
-  const { me, opps, isSpectator, perspective } = useBoardPlayers(game, true)
+  const { me, opps, isSpectator, perspective, opponentSeats } = useBoardPlayers(game, true)
   const presenter = useBoardPresenter({
     game,
     targetIds,
@@ -78,7 +78,7 @@ export default function ArenaBoard({
       className="arena-board"
       testId="arena-board"
       presenter={presenter}
-      handBar={isSpectator || perspective ? null : {
+      handBar={opponentSeats || isSpectator || perspective ? null : {
         cards: switchedHand ?? game?.myHand ?? {},
         onCardClick: onPlayableClick,
         onHover: (card, rect) => handleCardHover(card, rect, { fromHand: true }),
@@ -131,28 +131,50 @@ export default function ArenaBoard({
 
       <BoardDivider />
 
-      <PlayerZone
-        player={isSpectator ? spectatorBottom : me}
-        hand={isSpectator || perspective ? bottomHand : (game?.myHand ?? {})}
-        isControlled={perspective ? true : undefined}
-        onCardClick={handleCardClick}
-        onHandCardClick={onPlayableClick}
-        onCardHover={handleCardHover}
-        targetIds={targetIdSet}
-        targetZone={targetZone}
-        targetZones={targetZones}
-        playableIds={playableIdSet}
-        combatSelectable={combatSelectable}
-        combatMode={combatMode}
-        combatChosen={combatChosen}
-        attackingIds={attackingIds}
-        blockingIds={blockingIds}
-        crossZonePlayables={isSpectator && !perspective ? [] : crossZonePlayables}
-        onPlayCrossZone={onPlayCrossZone}
-        helperEmblems={game?.myHelperEmblems}
-        showHand={isSpectator || perspective}
-        kindColumns
-      />
+      {opponentSeats ? (
+        <OpponentZone
+          player={bottomSeat}
+          hand={bottomHand}
+          onCardClick={handleCardClick}
+          onCardHover={handleCardHover}
+          targetIds={targetIdSet}
+          targetZone={targetZone}
+          targetZones={targetZones}
+          revealedCards={opponentRevealedCards(game, bottomSeat)}
+          playableIds={playableIdSet}
+          combatSelectable={combatSelectable}
+          combatMode={combatMode}
+          combatChosen={combatChosen}
+          attackingIds={attackingIds}
+          blockingIds={blockingIds}
+          mirrored
+          compactPod
+          kindColumns
+        />
+      ) : (
+        <PlayerZone
+          player={isSpectator ? spectatorBottom : me}
+          hand={isSpectator || perspective ? bottomHand : (game?.myHand ?? {})}
+          isControlled={perspective ? true : undefined}
+          onCardClick={handleCardClick}
+          onHandCardClick={onPlayableClick}
+          onCardHover={handleCardHover}
+          targetIds={targetIdSet}
+          targetZone={targetZone}
+          targetZones={targetZones}
+          playableIds={playableIdSet}
+          combatSelectable={combatSelectable}
+          combatMode={combatMode}
+          combatChosen={combatChosen}
+          attackingIds={attackingIds}
+          blockingIds={blockingIds}
+          crossZonePlayables={isSpectator && !perspective ? [] : crossZonePlayables}
+          onPlayCrossZone={onPlayCrossZone}
+          helperEmblems={game?.myHelperEmblems}
+          showHand={isSpectator || perspective}
+          kindColumns
+        />
+      )}
     </BoardShell>
   )
 }

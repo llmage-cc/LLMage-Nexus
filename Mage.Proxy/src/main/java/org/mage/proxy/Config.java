@@ -167,8 +167,19 @@ public class Config {
         return out;
     }
 
+    static final String ENV_ADMIN_TOKEN = "MAGEPROXY_ADMIN_TOKEN";
+
     public String getAdminToken() {
-        return get("adminToken", "");
+        return getAdminToken(System.getenv(ENV_ADMIN_TOKEN));
+    }
+
+    /** Test seam: inject the env value without touching the process environment. */
+    public String getAdminToken(String envAdminToken) {
+        String token = get("adminToken", "").trim();
+        if (token.isEmpty() && envAdminToken != null) {
+            token = envAdminToken.trim();
+        }
+        return token;
     }
 
     /**

@@ -199,6 +199,26 @@ describe('TournamentBracket', () => {
     expect(btns.filter((b) => !(b as HTMLElement).hasAttribute('disabled')).length).toBe(3)
   })
 
+  it('exposes the server state word and a live watch handle (auto-nav)', () => {
+    const view = sampleTournamentView({
+      rounds: [{
+        games: [
+          { roundNum: 2, state: 'Dueling (0:20:50)', stateCode: 'RUNNING', players: 'alice vs diana', tableId: 'table-live', matchId: 'm-1', gameId: 'g-1' },
+          { roundNum: 2, state: 'Finished (0:12:03)', stateCode: 'FINISHED', players: 'bob vs charlie', result: '2-0', tableId: 'table-done', matchId: 'm-2', gameId: 'g-2' },
+        ] as TournamentGameView[],
+      }],
+    })
+    render(<TournamentBracket view={view} onWatchMatch={vi.fn()} />)
+
+    const games = screen.getAllByTestId('bracket-game')
+    expect(games.map((g) => g.getAttribute('data-state'))).toEqual(['dueling', 'finished'])
+
+    const watch = (table: string) =>
+      screen.getAllByTestId('bracket-watch').find((b) => b.getAttribute('data-table') === table)
+    expect(watch('table-live')?.getAttribute('data-live')).toBe('true')
+    expect(watch('table-done')?.hasAttribute('data-live')).toBe(false)
+  })
+
   it('renders a plain eye without handler as fallback (T1)', () => {
     const view = sampleTournamentView()
     render(<TournamentBracket view={view} />)

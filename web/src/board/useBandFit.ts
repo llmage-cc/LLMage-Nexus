@@ -77,6 +77,14 @@ export function useBandFit(el: HTMLElement | null, baseW: number, compact: boole
         return
       }
 
+      const inFlight =
+        typeof el.getAnimations === 'function' &&
+        el.getAnimations({ subtree: true }).some((animation) => {
+          const property = (animation as CSSTransition).transitionProperty
+          return typeof property === 'string' && (property.startsWith('margin') || property === 'width')
+        })
+      if (inFlight) return
+
       let contentW = 0
       for (const child of children) {
         const cs = getComputedStyle(child)

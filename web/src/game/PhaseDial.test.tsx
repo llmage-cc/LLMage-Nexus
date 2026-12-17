@@ -58,6 +58,74 @@ describe('PhaseDial', () => {
     expect(updatePreferences).toHaveBeenCalledWith({ yourTurn: { main1: true }, opponentTurn: { endStep: true } })
   })
 
+  it('phone: the stop-scope switch makes a pip tap set and clear an opponent-turn stop', () => {
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(max-width: 600px)',
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    try {
+      const { getByTestId } = render(<PhaseDial step="UPKEEP" action={null} />)
+      // "Your turn" is the initial choice: a pip tap is the existing your-turn stop.
+      expect(getByTestId('dial-stop-you').getAttribute('aria-pressed')).toBe('true')
+      expect(getByTestId('dial-stop-opponent').getAttribute('aria-pressed')).toBe('false')
+      fireEvent.click(getByTestId('dial-stop-opponent'))
+      expect(getByTestId('dial-stop-opponent').getAttribute('aria-pressed')).toBe('true')
+      fireEvent.click(getByTestId('phase-bar-step-DRAW'))
+      expect(updatePreferences).toHaveBeenLastCalledWith({ yourTurn: { main1: true }, opponentTurn: { draw: true } })
+      // A second tap clears the opponent stop — the same pip, no right-click.
+      fireEvent.click(getByTestId('phase-bar-step-DRAW'))
+      expect(updatePreferences).toHaveBeenLastCalledWith({ yourTurn: { main1: true }, opponentTurn: { draw: false } })
+      expect(getByTestId('phase-bar-step-DRAW').querySelector('.stop-dot-opp')).toBeNull()
+      // Switch back: the same pip now sets the your-turn stop and leaves the
+      // opponent map alone.
+      fireEvent.click(getByTestId('dial-stop-you'))
+      fireEvent.click(getByTestId('phase-bar-step-DRAW'))
+      expect(updatePreferences).toHaveBeenLastCalledWith({ yourTurn: { main1: true, draw: true }, opponentTurn: { draw: false } })
+    } finally {
+      window.matchMedia = original
+    }
+  })
+
+  it('desktop keeps the stop-scope switch out of the dial', () => {
+    const { queryByTestId } = render(<PhaseDial step="UPKEEP" action={null} />)
+    expect(queryByTestId('dial-stop-scope')).toBeNull()
+  })
+
+  it('phone: a pip’s accessible name carries the selected scope and its stop state', () => {
+    setLanguage('en')
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(max-width: 600px)',
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    try {
+      const { getByTestId } = render(<PhaseDial step="UPKEEP" action={null} />)
+      // Your-turn scope is the default; main1 holds a stop, draw does not.
+      expect(getByTestId('phase-bar-step-PRECOMBAT_MAIN').getAttribute('aria-label')).toBe('Main Phase 1, Your Turn, Stops: Yes')
+      expect(getByTestId('phase-bar-step-DRAW').getAttribute('aria-label')).toBe('Draw, Your Turn, Stops: No')
+      // Switching the scope changes what a tap will do, so the name follows.
+      fireEvent.click(getByTestId('dial-stop-opponent'))
+      expect(getByTestId('phase-bar-step-DRAW').getAttribute('aria-label')).toBe('Draw, Opponent Turn, Stops: No')
+      fireEvent.click(getByTestId('phase-bar-step-DRAW'))
+      expect(getByTestId('phase-bar-step-DRAW').getAttribute('aria-label')).toBe('Draw, Opponent Turn, Stops: Yes')
+    } finally {
+      window.matchMedia = original
+    }
+  })
+
   it('flags the dial while you hold priority', () => {
     const { getByTestId, rerender } = render(<PhaseDial step="UPKEEP" action={null} />)
     expect(getByTestId('phase-dial').className).not.toContain('is-mine')
@@ -108,6 +176,39 @@ describe('PhaseDial', () => {
       expect(p.x - 23).toBeGreaterThanOrEqual(0)
       expect(p.x + 23).toBeLessThanOrEqual(px('--dial-w'))
       expect(p.y - 23).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  it('phone: the shorter dial keeps every pip inside its own box', () => {
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(max-width: 600px)',
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    try {
+      const { getByTestId, container } = render(<PhaseDial step="UPKEEP" action={null} />)
+      expect(getByTestId('phase-dial').className).toContain('phase-dial--phone')
+      const style = getByTestId('phase-dial').style
+      const px = (name: string) => parseFloat(style.getPropertyValue(name))
+      const pip = px('--dial-pip')
+      const pips = [...container.querySelectorAll<HTMLElement>('.phase-dial-pip')].map((p) => ({
+        x: parseFloat(p.style.left),
+        y: parseFloat(p.style.top),
+      }))
+      for (const p of pips) {
+        expect(p.x - pip / 2).toBeGreaterThanOrEqual(0)
+        expect(p.x + pip / 2).toBeLessThanOrEqual(px('--dial-w') + 0.01)
+        expect(p.y - pip / 2).toBeGreaterThanOrEqual(0)
+        expect(p.y + pip / 2).toBeLessThanOrEqual(px('--dial-h') + 0.01)
+      }
+    } finally {
+      window.matchMedia = original
     }
   })
 })

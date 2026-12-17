@@ -96,7 +96,7 @@ public class Main {
         server.createContext("/config", exchange -> serveConfig(exchange, deployment));
         StatsApi.Source source = stats != null ? stats : StatsApi.UNAVAILABLE;
         server.createContext("/api/", exchange -> serveStats(exchange, source, config.getAllowedOrigins()));
-        if (!config.getAdminToken().isEmpty()) {
+        if (adminStatusEnabled(config)) {
             server.createContext("/admin/status", exchange -> serveAdmin(exchange, gateway, config.getAdminToken()));
         }
         // Same-origin CORS relay for client-key LLM calls: registered ONLY when --llmRelayEnabled
@@ -242,7 +242,17 @@ public class Main {
         return false;
     }
 
-    private static void serveAdmin(HttpExchange exchange, Gateway gateway, String token) throws IOException {
+    /**
+     * {@code /admin/status} exists only when an admin token is configured: without one the route
+     * is never registered, so the path 404s and no session or lobby data has an unauthenticated
+     * way out. Package seam for the route test.
+     */
+    static boolean adminStatusEnabled(Config config) {
+        String token = config == null ? null : config.getAdminToken();
+        return token != null && !token.isEmpty();
+    }
+
+    static void serveAdmin(HttpExchange exchange, Gateway gateway, String token) throws IOException {
         if (!"GET".equalsIgnoreCase(exchange.getRequestMethod())) {
             exchange.sendResponseHeaders(405, -1);
             exchange.close();
@@ -262,6 +272,13 @@ public class Main {
         // thread and session counters: the leak this proxy had for weeks was invisible without them
         out.add("runtime", gateway.runtime());
         out.add("sessions", gateway.sessionsDetail());
+        // Lobby/activity aggregate for the nightly backup guard. Additive and
+        // admin-only: `tables` sees a tournament BETWEEN games, which no per-session
+        // `gamesInProgress` can, and `activeGames` is the same count the lobby probe uses.
+        com.google.gson.JsonObject lobby = gateway.lobbyActivity();
+        out.add("lobby", lobby);
+        out.addProperty("tables", lobby.get("tables").getAsInt());
+        out.addProperty("activeGames", lobby.get("activeGames").getAsInt());
         byte[] body = out.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
         exchange.getResponseHeaders().add("Cache-Control", "no-store");

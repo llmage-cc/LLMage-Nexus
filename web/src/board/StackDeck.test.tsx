@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import StackDeck, { STACK_DECK_MAX_TABS } from './StackDeck'
+import StackDeck, { STACK_DECK_APPEAR_MS, STACK_DECK_LINGER_MS, STACK_DECK_MAX_TABS } from './StackDeck'
 import type { CardView, PlayerView } from '../net/types'
 import { makePlayer } from '../__fixtures__/gameViews'
 import { getState, setState } from '../state/state'
@@ -34,9 +34,39 @@ function lastFocus(fn: { mock: { calls: unknown[][] } }): string[] | null {
 
 const BASE = { open: false, onOpenChange: () => {}, players, myPlayerId: 'p-me' }
 
+const NARROW_QUERY = '(max-width: 600px)'
+const originalMatchMedia = window.matchMedia
+
+function setPhone(on: boolean): void {
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: on && query === NARROW_QUERY,
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(() => false),
+  })) as unknown as typeof window.matchMedia
+}
+
+function linger(): void {
+  act(() => {
+    vi.advanceTimersByTime(STACK_DECK_APPEAR_MS + STACK_DECK_LINGER_MS + 10)
+  })
+}
+
 describe('StackDeck', () => {
-  beforeEach(() => vi.clearAllMocks())
-  afterEach(cleanup)
+  beforeEach(() => {
+    vi.clearAllMocks()
+    setState({ settings: { ...getState().settings, effects: true, animationSpeed: 1 } })
+  })
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    if (originalMatchMedia) window.matchMedia = originalMatchMedia
+    else delete (window as { matchMedia?: unknown }).matchMedia
+  })
 
   it('renders nothing for an empty stack', () => {
     const { container } = render(<StackDeck {...BASE} stack={{}} />)
@@ -182,5 +212,66 @@ describe('StackDeck', () => {
     expect(lastFocus(onFocusIds)).toEqual(['s1'])
     unmount()
     expect(lastFocus(onFocusIds)).toBeNull()
+  })
+
+  it('on a phone the large card lingers, goes away, and the small stack button reopens the stack', () => {
+    vi.useFakeTimers()
+    setPhone(true)
+    const stack = stackOf(spell('s1', 'Counterspell', 'p-mira'), spell('s2', 'Lightning Bolt', 'p-me'))
+    const onOpenChange = vi.fn()
+    const { getByTestId, queryByTestId, rerender } = render(
+      <StackDeck {...BASE} canRespond={false} onOpenChange={onOpenChange} stack={stack} />,
+    )
+    expect(getByTestId('stack-deck-top')).toBeTruthy()
+    expect(queryByTestId('stack-button')).toBeNull()
+    linger()
+    expect(queryByTestId('stack-deck')).toBeNull()
+    const button = getByTestId('stack-button')
+    expect(getByTestId('stack-button-count').textContent).toBe('2')
+    expect(button.getAttribute('aria-label')).toContain('2')
+    fireEvent.click(button)
+    expect(onOpenChange).toHaveBeenCalledWith(true)
+    rerender(<StackDeck {...BASE} open canRespond={false} onOpenChange={onOpenChange} stack={stack} />)
+    expect(getByTestId('stack-deck').getAttribute('data-state')).toBe('open')
+    expect(queryByTestId('stack-timeline')).not.toBeNull()
+  })
+
+  it('on a phone the large card stays while the player can respond and goes away once the answer is sent', () => {
+    vi.useFakeTimers()
+    setPhone(true)
+    const stack = stackOf(spell('s1', 'Counterspell', 'p-mira'), spell('s2', 'Lightning Bolt', 'p-me'))
+    const { getByTestId, queryByTestId, rerender } = render(<StackDeck {...BASE} canRespond stack={stack} />)
+    linger()
+    expect(getByTestId('stack-deck-top')).toBeTruthy()
+    expect(queryByTestId('stack-button')).toBeNull()
+    rerender(<StackDeck {...BASE} canRespond={false} stack={stack} />)
+    expect(queryByTestId('stack-deck')).toBeNull()
+    expect(getByTestId('stack-button')).toBeTruthy()
+  })
+
+  it('on a phone a new stack object shows the large card again for its own linger', () => {
+    vi.useFakeTimers()
+    setPhone(true)
+    const first = stackOf(spell('s1', 'Counterspell', 'p-mira'))
+    const { queryByTestId, rerender } = render(<StackDeck {...BASE} canRespond={false} stack={first} />)
+    linger()
+    expect(queryByTestId('stack-deck')).toBeNull()
+    const second = stackOf(spell('s3', 'Shock', 'p-mira'), spell('s1', 'Counterspell', 'p-mira'))
+    rerender(<StackDeck {...BASE} canRespond={false} stack={second} />)
+    expect(queryByTestId('stack-deck-top')).toBeTruthy()
+    expect(queryByTestId('stack-button')).toBeNull()
+    linger()
+    expect(queryByTestId('stack-deck')).toBeNull()
+  })
+
+  it('desktop keeps the large card after the linger time', () => {
+    vi.useFakeTimers()
+    setPhone(false)
+    const stack = stackOf(spell('s1', 'Counterspell', 'p-mira'), spell('s2', 'Lightning Bolt', 'p-me'))
+    const { getByTestId, queryByTestId } = render(<StackDeck {...BASE} canRespond={false} stack={stack} />)
+    linger()
+    expect(getByTestId('stack-deck-top')).toBeTruthy()
+    expect(getByTestId('stack-deck').getAttribute('data-state')).toBe('collapsed')
+    expect(queryByTestId('stack-button')).toBeNull()
   })
 })

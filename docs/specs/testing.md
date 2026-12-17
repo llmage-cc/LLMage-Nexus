@@ -17,16 +17,18 @@ client can see. The aggregated `exiles` view carries the same population as each
 has no full visible library view to compare against.
 
 - Why: the fake suite replays recorded frames, so a protocol change that corrupts the state
-  would stay green as long as the frames still replay. Verified against the current 128 frames:
-  1,872 owning objects, 0 duplicated ids (probe 2026-10-23).
+  would stay green as long as the frames still replay. Verified against the current recorded
+  frames (128 manifest entries; 126 files carry a `gameView`; `learn-raw-target.json` and
+  `slicer-living-metal.json` are on disk without a manifest entry): 1,872 owning objects,
+  0 duplicated ids (probe 2026-10-23).
 - Guard: `src/state/gameInvariants.test.ts`
 
 ### TST-2 · The invariants run over every recorded frame on every push
 The TST-1 tests run on `web/fixtures/recorded/*.json` in `unit`, with no Java and no stack, so
-a bad frame or a bad schema change fails before CI reaches the real stack.
+a bad frame or a bad schema change fails before a real-stack run.
 
 - Why: the recorded frames are the cheapest real-protocol material the repo owns; they re-run
-  on every push, unlike the five nightly real specs.
+  on every push, unlike the eleven real-mode specs.
 - Guard: `src/state/gameInvariants.test.ts`
 
 ### TST-3 · Every new fuzz anomaly signature blocks until triaged
@@ -37,7 +39,7 @@ signature that has not been seen before makes the fuzz run fail; the failure is 
 the next triage: either a real bug (a regression test is written) or a known pattern (the
 signature joins an allowlist with a reason).
 
-- Why: the fuzz runs nightly and has reported eight livelocks in 280 games (2026-10-19..23),
+- Why: the fuzz soak has reported eight livelocks in 280 games (2026-10-19..23),
   but nothing turns a signature into a regression test — the sensor does not close the loop.
 - Guard: `scripts/fuzz-triage.test.mjs`
 
@@ -57,7 +59,7 @@ The real e2e job runs the specs in `REAL_E2E_SPECS` in `scripts/integration-repo
 Every spec tagged `@real` (a spec that exercises a server round-trip the fake server cannot
 faithfully reproduce) must be in that set, and every spec in the set must be tagged `@real`.
 
-- Why: the nightly real-mode job covers eleven of ~330 specs; the set is the bound of what the
+- Why: the real-mode run covers eleven specs; the set is the bound of what the
   real protocol proves, so it must be explicit and drift-checked (`ROADMAP.md` §4.4).
 - Guard: `scripts/integration-report.test.mjs`
 

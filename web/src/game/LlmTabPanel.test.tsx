@@ -154,6 +154,52 @@ describe('LlmTabPanel', () => {
     expect(screen.getAllByTestId('llm-message').length).toBe(LLM_MESSAGE_WINDOW)
   })
 
+  it('shows a placeholder where the reasoning would be when the provider hides it', () => {
+    setState({
+      capabilities: CAPS,
+      game: makeGameView({
+        ...liveGame(),
+        llmDebug: [
+          conv('Opp', { messages: [{ role: 'assistant', content: 'Answer\n[model_reasoning]\n\n[/model_reasoning]' }] }),
+        ],
+      }),
+      replay: null,
+    })
+    render(<LlmTabPanel />)
+    // The row stays where the reasoning would be, so an empty channel does not
+    // look like a missing panel...
+    expect(screen.getByText('Reasoning')).toBeDefined()
+    expect(screen.getByTestId('llm-reasoning-hidden').textContent).toBe(
+      'This model does not share its reasoning.',
+    )
+  })
+
+  it('keeps the reasoning text and no placeholder when the model shares it', () => {
+    setState({
+      capabilities: CAPS,
+      game: makeGameView({ ...liveGame(), llmDebug: [conv('Opp')] }),
+      replay: null,
+    })
+    render(<LlmTabPanel />)
+    expect(screen.getByText('Reasoning')).toBeDefined()
+    expect(screen.queryByTestId('llm-reasoning-hidden')).toBeNull()
+    expect(screen.getByTestId('llm-message').textContent).toContain('why')
+  })
+
+  it('renders no reasoning row when a message carries no reasoning at all', () => {
+    setState({
+      capabilities: CAPS,
+      game: makeGameView({
+        ...liveGame(),
+        llmDebug: [conv('Opp', { messages: [{ role: 'assistant', content: 'just an answer' }] })],
+      }),
+      replay: null,
+    })
+    render(<LlmTabPanel />)
+    expect(screen.queryByText('Reasoning')).toBeNull()
+    expect(screen.queryByTestId('llm-reasoning-hidden')).toBeNull()
+  })
+
   it('notes how many older messages the live wire hid', () => {
     setState({
       capabilities: CAPS,

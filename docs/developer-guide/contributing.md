@@ -8,7 +8,7 @@ This page covers the workflow for changing XMage Nexus: how to set up a working 
 
 | Tool | Version | Needed for |
 |---|---|---|
-| Node.js | 20 or newer; 24 or newer for the MCP server | The web client and its tests; the MCP server runs TypeScript directly |
+| Node.js | 20.19+ (20.x) or 22.12+; 24 or newer for the MCP server | The web client and its tests; the MCP server runs TypeScript directly |
 | npm | 10 or newer | Installing and running the client scripts |
 | JDK | 17 | The XMage server and the proxy |
 | Maven | 3.9 or newer | Building the proxy and the full stack |

@@ -1,6 +1,6 @@
 # Enhancements — open client-only specs
 
-> **LLMage Nexus documentation:** for the current guides see [Overview](getting-started/overview.md) and [Lobby](player-guide/lobby.md). This page is inherited from upstream XMage Nexus and may lag behind the client.
+> **LLMage Nexus documentation:** this page is kept as an inherited plan index; for the current guides see [Overview](getting-started/overview.md), [Game modes and formats](player-guide/game-modes.md) and [Lobby](player-guide/lobby.md).
 
 > All ideas here are **client-only**: they read the existing JSON event flow and
 > need no server or rules-engine change. The full historic catalog (built and
@@ -38,8 +38,7 @@ Open: ratings per set (17Lands-style win-rate data) would need an external sourc
 ## Dropped, not deferred
 
 Response window, blocked-action explainer, layer / derived P-T inspector —
-specced on data that never reaches the client (`playableStats` empty in all
-2 048 card views of the 119 recorded frames; `canPlayObjects` only sent to the
+specced on data that never reaches the client (`playableStats` empty in every card view of the 128 recorded frames; `canPlayObjects` only sent to the
 player holding priority; opponent hands never travel; illegal clicks silently
 ignored; non-attachment continuous effects carry no source). Evidence and the
-re-open condition in `ROADMAP.md` §4.2.
+re-open condition in `docs/history/roadmap-resolved-2026-10.md` §4.2.

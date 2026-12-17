@@ -154,7 +154,7 @@ function MatchesPanel() {
                     <td>{match.matchName ?? match.matchId ?? match.tableId}</td>
                     <td>{match.players ?? ''}</td>
                     <td>{match.result ?? ''}</td>
-                    <td>{formatDate(match.endTime ?? match.startTime)}</td>
+                    <td>{formatDate(match.endTime ?? match.startTime ?? undefined)}</td>
                   </tr>
                 ))}
               </tbody>

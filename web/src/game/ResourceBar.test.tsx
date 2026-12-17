@@ -201,11 +201,16 @@ describe('ResourceBar', () => {
 
     const gyChip = container.querySelector('.resource-chip.graveyard-chip')
     expect(gyChip).toBeTruthy()
+    expect(gyChip?.getAttribute('data-testid')).toBe('pile-chip-graveyard')
 
     fireEvent.click(gyChip!)
 
     // Pile overlay opens in portal (document.body)
-    expect(document.body.querySelector('.pile-overlay')).toBeTruthy()
+    const overlay = document.body.querySelector('[data-testid="pile-overlay"]')
+    expect(overlay).toBeTruthy()
+    expect(overlay?.getAttribute('data-pile')).toBe('graveyard')
+    expect(overlay?.getAttribute('data-owner')).toBe('p-1')
+    expect(document.body.querySelector('[data-testid="pile-overlay-close"]')).toBeTruthy()
   })
 
   it('highlights and auto-opens the graveyard pile when the target lives inside it', () => {

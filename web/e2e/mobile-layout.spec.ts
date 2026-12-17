@@ -75,6 +75,17 @@ test.describe('phone-width layout @mobile', () => {
     expect(title.length).toBeGreaterThan(0)
     for (const t of title) for (const c of chips) expect(intersects(t, c)).toBe(false)
 
+    // The phone dial starts collapsed as a pill in the bottom-left corner;
+    // a tap opens it over the board.
+    const pill = page.getByTestId('turn-pill')
+    await expect(pill).toBeVisible()
+    const pillBox = await pill.boundingBox()
+    expect(pillBox).not.toBeNull()
+    const pillRect = { left: pillBox!.x, right: pillBox!.x + pillBox!.width, top: pillBox!.y, bottom: pillBox!.y + pillBox!.height }
+    for (const c of chips) expect(intersects(pillRect, c)).toBe(false)
+    await pill.click()
+    await expect(page.getByTestId('phone-dial-overlay')).toBeVisible()
+
     const pips = await boxesOf(page, '.phase-dial-pip')
     expect(pips.length).toBe(6)
     const localText = await boxesOf(page, '.pz-bottom-row .player-name, .pz-bottom-row .life-value')

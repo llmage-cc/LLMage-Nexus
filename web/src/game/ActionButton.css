@@ -199,3 +199,17 @@
   align-items: center;
   gap: var(--sp-0h);
 }
+
+/* Rule 2 (2026-12-04): on a phone the bar is a touch target — at least 44 px
+   high — and the pass-split toggle keeps the same height so the whole row is
+   reachable with a thumb. */
+@media (max-width: 600px) {
+  .game--phone .action-button-container .big-action-btn {
+    min-height: 44px;
+  }
+
+  .game--phone .action-button-container .big-action-toggle {
+    width: 44px;
+    min-height: 44px;
+  }
+}

@@ -48,6 +48,30 @@ export function waitingState(game: GameView | null, feedback: FeedbackPrompt | n
 
 const WAITING_FOR_RE = /(?:^|\s-\s)Waiting for\s+(.+?)\s*$/i
 
+/** The phone action bar is shown while the local player has a decision —
+ *  priority, something to resolve, or an open prompt — and before the game
+ *  starts (mulligan and the "waiting for other players" notice). It is hidden
+ *  while the player waits for another player during the game, including the
+ *  moment after this client sent its pass and before the server asks again. */
+export interface ActionBarGate {
+  waitingFor?: string | null
+  /** This client's pass is on the wire (`priorityAnswerPending`). */
+  answered?: boolean
+}
+
+export function actionBarVisible(
+  game: GameView | null,
+  feedback: FeedbackPrompt | null,
+  gate: ActionBarGate = {},
+): boolean {
+  if (!game) return false
+  if (feedback) return true
+  const waiting = waitingState(game, feedback, gate.waitingFor ?? null)
+  if (waiting) return waiting.preGame
+  if (gate.answered) return false
+  return true
+}
+
 export function waitingForName(message: string): string | null {
   const match = WAITING_FOR_RE.exec(message.replace(/<[^>]*>/g, '').trim())
   return match ? match[1] : null

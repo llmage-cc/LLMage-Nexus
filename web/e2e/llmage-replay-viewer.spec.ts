@@ -94,7 +94,7 @@ async function openReplayPanel(page: import('@playwright/test').Page, username: 
  * session, the server then emits `REPLAY_GAME` (viewer opens) and `REPLAY_INIT`
  * (first frame). Emitting them from `onVerb` keeps `fixtures/fake.ts` untouched.
  */
-function replayLoadRelay(): LlmageScenarioOptions['onVerb'] {
+function replayLoadRelay(view: GameView = replayGameView()): LlmageScenarioOptions['onVerb'] {
   return (conn, action, args, requestId) => {
     if (action !== 'replayGame') return false
     const gameId = String(args.gameId ?? '')
@@ -104,7 +104,7 @@ function replayLoadRelay(): LlmageScenarioOptions['onVerb'] {
     // 2) first saved state, as a full GameView (spectator-shaped, like the wire).
     conn.broadcast(
       'REPLAY_INIT',
-      { gameView: replayGameView(), replayStateIndex: 0, replayStateCount: 7 },
+      { gameView: view, replayStateIndex: 0, replayStateCount: 7 },
       gameId,
     )
     return true
@@ -185,5 +185,106 @@ test('watch replay: the viewer does NOT open off the replayGame ACK alone (callb
     await expect(page.locator('[data-testid="replay-scrubber"]')).toHaveCount(0)
 
     expect(pageErrors, `pageerrors: ${pageErrors.map(String).join(' | ')}`).toEqual([])
+  })
+})
+
+test.describe('phone replay layouts', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('saved replay actions stay inside their row and have touch-sized targets', async ({ page }) => {
+    test.skip(!FAKE_MODE, FAKE_ONLY)
+    await withLlmageServer({}, async () => {
+      const { pageErrors } = await openReplayPanel(page, 'repl-row-phone')
+      const row = page.locator('.replay-files-item').first()
+      await expect(row).toBeVisible()
+      const geometry = await row.evaluate((el) => {
+        const rowRect = el.getBoundingClientRect()
+        const watch = Array.from(el.querySelectorAll('button')).find((button) => button.textContent?.match(/Ver Repetición|Watch Replay/))
+        const watchRect = watch?.getBoundingClientRect()
+        return {
+          clientWidth: el.clientWidth,
+          scrollWidth: el.scrollWidth,
+          rowLeft: rowRect.left,
+          rowRight: rowRect.right,
+          watchLeft: watchRect?.left ?? -1,
+          watchRight: watchRect?.right ?? -1,
+          watchHeight: watchRect?.height ?? 0,
+        }
+      })
+      expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth)
+      expect(geometry.watchLeft).toBeGreaterThanOrEqual(geometry.rowLeft)
+      expect(geometry.watchRight).toBeLessThanOrEqual(geometry.rowRight)
+      expect(geometry.watchHeight).toBeGreaterThanOrEqual(44)
+      expect(pageErrors, `pageerrors: ${pageErrors.map(String).join(' | ')}`).toEqual([])
+    })
+  })
+
+  test('a spectator replay keeps its playback controls in compact mode', async ({ page }) => {
+    test.skip(!FAKE_MODE, FAKE_ONLY)
+    const liveView = replayGameView()
+    const spectatorView = {
+      ...liveView,
+      myPlayerId: 'nobody',
+      players: (liveView.players ?? []).map((player) => ({ ...player, controlled: false })),
+    }
+    await withLlmageServer({ onVerb: replayLoadRelay(spectatorView) }, async () => {
+      const { pageErrors } = await openReplayPanel(page, 'repl-compact')
+      await page.locator('.replay-files-item').first().getByRole('button', { name: /Ver Repetición/ }).click()
+      await expect(page.getByTestId('mobile-spectator')).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByTestId('replay-controls')).toBeVisible()
+      await expect(page.getByRole('button', { name: /Reproducir|Pausa/ })).toBeVisible()
+      await expect(page.getByTestId('replay-scrubber')).toBeVisible()
+      await expect(page.locator('[data-testid^="mspec-pane-"]')).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+      expect(pageErrors, `pageerrors: ${pageErrors.map(String).join(' | ')}`).toEqual([])
+    })
+  })
+
+  test('full-board replay controls fit the viewport without a gameplay action', async ({ page }) => {
+    test.skip(!FAKE_MODE, FAKE_ONLY)
+    await withLlmageServer({ onVerb: replayLoadRelay() }, async () => {
+      const { pageErrors } = await openReplayPanel(page, 'repl-full-phone')
+      await page.locator('.replay-files-item').first().getByRole('button', { name: /Ver Repetición/ }).click()
+      const controls = page.getByTestId('replay-controls')
+      await expect(controls).toBeVisible({ timeout: 10_000 })
+      await expect(page.getByTestId('game-status')).toBeVisible()
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 360, height: 800 },
+        { width: 844, height: 390 },
+        { width: 768, height: 1024 },
+      ]) {
+        await page.setViewportSize(viewport)
+        const geometry = await controls.evaluate((el) => {
+          const controlsRect = el.getBoundingClientRect()
+          return {
+            viewportWidth: window.innerWidth,
+            documentClientWidth: document.documentElement.clientWidth,
+            documentScrollWidth: document.documentElement.scrollWidth,
+            clientWidth: el.clientWidth,
+            scrollWidth: el.scrollWidth,
+            controlsLeft: controlsRect.left,
+            controlsRight: controlsRect.right,
+            buttons: Array.from(el.querySelectorAll('button')).map((button) => {
+              const rect = button.getBoundingClientRect()
+              return { text: button.textContent, left: rect.left, right: rect.right, width: rect.width, height: rect.height }
+            }),
+          }
+        })
+        const label = `${viewport.width}x${viewport.height}`
+        expect(geometry.documentScrollWidth, label).toBeLessThanOrEqual(geometry.documentClientWidth)
+        expect(geometry.controlsLeft, label).toBeGreaterThanOrEqual(0)
+        expect(geometry.controlsRight, label).toBeLessThanOrEqual(geometry.viewportWidth)
+        expect(geometry.scrollWidth, label).toBeLessThanOrEqual(geometry.clientWidth)
+        for (const button of geometry.buttons) {
+          expect(button.left, `${button.text} at ${label}`).toBeGreaterThanOrEqual(geometry.controlsLeft)
+          expect(button.right, `${button.text} at ${label}`).toBeLessThanOrEqual(geometry.controlsRight)
+          expect(button.width, `${button.text} at ${label}`).toBeGreaterThanOrEqual(44)
+          expect(button.height, `${button.text} at ${label}`).toBeGreaterThanOrEqual(44)
+        }
+      }
+      await expect(page.locator('.big-action-btn')).toHaveCount(0)
+      expect(pageErrors, `pageerrors: ${pageErrors.map(String).join(' | ')}`).toEqual([])
+    })
   })
 })

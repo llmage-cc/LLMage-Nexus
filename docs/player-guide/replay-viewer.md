@@ -12,7 +12,7 @@ A replay is written by the game server, not by your browser. The server saves th
 Two entry points open the viewer, both under **History** in the lobby:
 
 - **Server** lists the room's finished matches. Each match shows a replay button per game — **Watch Replay** when the match had one game, **Replay G2** and so on when it had several.
-- **Saved replays** lists the replay files the proxy can see, merged with the room's finished matches. It has a search box, a source filter (matches, files, or both), and sortable columns for date, name, winner, and size. Rows backed by a saved file also offer the `.game` download, and a save written before metadata existed is marked **legacy**: it still loads, but only its id, date, and size are known.
+- **Saved replays** lists the replay files the proxy can see, merged with the room's finished matches. It has a search box, a source filter (matches, files, or both), and sortable columns for date, name, winner, and size. Four filter menus narrow the list: **Format** (exact match), **Players** (all, humans, or bots), **Minimum Elo** (1400, 1600, or 1800), and **Time limit** (30, 50, or 90 minutes). A save written before the server recorded player types, ratings, or a time limit is **unknown** for that filter and passes; the format is the one field every save carries. Games played at a password-protected table are never listed, from either source. Rows backed by a saved file also offer the `.game` download, and a save written before metadata existed is marked **legacy**: it still loads, but only its id, date, and size are known.
 
 Both views are part of the same server capability: if the connected server does not report replay support, neither the **Saved replays** tab nor the replay buttons appear.
 
@@ -33,6 +33,11 @@ The proxy refuses to load a replay while this session is playing or watching a l
 | **⏹ Stop Replay** | Leave the viewer and return to the lobby |
 | Slider | Jump to any position in the saved game |
 | **You** seat buttons | Choose which seat is drawn as your own side |
+
+At phone width, saved-replay rows reflow so their names, metadata and actions stay inside the
+viewport, with touch-sized action targets. A spectator replay keeps compact Previous, Play/Pause,
+Next, Skip and Stop controls plus perspective buttons. If you open the full board, the replay
+transport still fits the viewport and no gameplay action button appears.
 
 Playback is step-driven. **Play** asks the server for the next frame once per second, and the server's frame is what advances the board; the viewer never moves a local cursor, so a slow frame cannot leave the picture out of step with the position label. The slider shows `current / total` once the server reports a frame count, and **Frame N** before that.
 

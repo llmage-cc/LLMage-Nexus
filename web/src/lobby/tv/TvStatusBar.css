@@ -1,0 +1,139 @@
+/* TV spectator bar: a top strip in the screen flow, like the replay controls.
+   It never floats over the board and never needs a fold/unfold control. */
+
+.tv-status-layer {
+  width: 100%;
+  flex-shrink: 0;
+  z-index: 30;
+}
+
+.tv-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  min-height: 36px;
+  color: var(--fg-1);
+  background: var(--ink-1);
+  border-bottom: 1px solid var(--ink-3);
+}
+
+.tv-status-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1h);
+  color: var(--gold-300);
+  font-size: var(--fs-2xs);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding-inline: var(--sp-1);
+}
+
+.tv-status-brand-text {
+  white-space: nowrap;
+}
+
+.tv-status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--sp-0h) var(--sp-2);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--fg-2);
+  background: var(--veil-2);
+  border: 1px solid var(--line-2);
+}
+
+.tv-status-chip.is-broad {
+  color: var(--gold-300);
+  background: var(--gold-soft);
+  border-color: var(--gold-line);
+}
+
+.tv-status-follow {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-2xs);
+  color: var(--fg-2);
+  padding-inline: var(--sp-1);
+}
+
+.tv-status-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1h);
+  padding-inline: var(--sp-1);
+}
+
+.tv-status-auto-label {
+  font-size: var(--fs-2xs);
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+
+.tv-status-sep {
+  width: 1px;
+  align-self: stretch;
+  min-height: 20px;
+  background: var(--line-2);
+  margin-inline: var(--sp-1);
+}
+
+.tv-status-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.tv-status .ui-btn {
+  white-space: nowrap;
+}
+
+/* Replay timeline: owns a full row under the controls so the track is wide
+   enough to aim at, and follows the same tokens as the rest of the bar. */
+.tv-status-timeline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 1 1 100%;
+  min-width: 0;
+  margin-top: var(--sp-0h);
+  padding-top: var(--sp-1);
+  border-top: 1px solid var(--line-2);
+}
+
+.tv-status-timeline-range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--brand);
+}
+
+.tv-status-timeline-label {
+  color: var(--fg-3);
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .tv-status {
+    padding-inline: var(--sp-2);
+  }
+  .tv-status-btn-label {
+    display: none;
+  }
+  .tv-status-follow {
+    max-width: 140px;
+  }
+  .tv-status-auto-label {
+    display: none;
+  }
+}

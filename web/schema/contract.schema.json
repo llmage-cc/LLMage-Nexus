@@ -371,7 +371,13 @@
         "results": { "type": "string" },
         "history": { "type": "string" },
         "flagName": { "type": "string" },
-        "quit": { "type": "boolean" }
+        "quit": { "type": "boolean" },
+        "playerId": { "type": ["string", "null"] },
+        "playerType": { "type": "string" },
+        "generalRating": { "type": "number" },
+        "constructedRating": { "type": "number" },
+        "limitedRating": { "type": "number" },
+        "eliminated": { "type": "boolean" }
       },
       "required": ["name", "state", "points"]
     },
@@ -382,9 +388,13 @@
         "matchId": { "type": "string" },
         "gameId": { "type": "string" },
         "state": { "type": "string" },
+        "stateCode": { "type": "string" },
         "result": { "type": "string" },
         "players": { "type": "string" },
-        "tableId": { "type": "string" }
+        "playerIds": { "type": "array", "items": { "type": "string" } },
+        "tableId": { "type": "string" },
+        "startTime": { "type": ["number", "null"] },
+        "endTime": { "type": ["number", "null"] }
       },
       "required": ["roundNum", "state", "players"]
     },
@@ -488,7 +498,12 @@
         "limited": { "type": "boolean" },
         "rated": { "type": "boolean" },
         "passworded": { "type": "boolean" },
-        "spectatorsAllowed": { "type": "boolean" }
+        "spectatorsAllowed": { "type": "boolean" },
+        "matchId": { "type": ["string", "null"] },
+        "currentGameId": { "type": ["string", "null"] },
+        "gameStartTime": { "type": ["number", "null"] },
+        "matchTimeLimitSeconds": { "type": ["number", "null"] },
+        "tournamentId": { "type": ["string", "null"] }
       },
       "required": [
         "tableId", "gameType", "deckType", "tableName", "controllerName",
@@ -578,6 +593,37 @@
       },
       "required": ["username", "message"]
     },
+    "MatchPlayerView": {
+      "type": "object",
+      "description": "One per-player row of a finished match (mage.view.MatchPlayerView, reached through MatchView.playerList). Fork-only additive field: stock servers omit it entirely, so consumers must treat it as optional. JsonUtil writes declared field names 1:1 and skips null fields; deckName is absent when the match player had no deck.",
+      "properties": {
+        "name": { "type": "string" },
+        "wins": { "type": "number" },
+        "quit": { "type": "boolean" },
+        "deckName": { "type": "string" }
+      },
+      "required": ["name", "wins", "quit"]
+    },
+    "MatchView": {
+      "type": "object",
+      "description": "mage.view.MatchView as serialized by JsonUtil: declared field names 1:1, Date as epoch millis, null fields omitted. Every field is optional: stock/older servers have no playerList, an unfinished match has no endTime, and tournament tables leave some match fields unset.",
+      "properties": {
+        "tableId": { "type": "string" },
+        "matchId": { "type": "string" },
+        "matchName": { "type": "string" },
+        "gameType": { "type": "string" },
+        "deckType": { "type": "string" },
+        "games": { "type": "array", "items": { "type": "string" } },
+        "result": { "type": "string" },
+        "players": { "type": "string" },
+        "startTime": { "type": ["number", "null"] },
+        "endTime": { "type": ["number", "null"] },
+        "replayAvailable": { "type": "boolean" },
+        "isTournament": { "type": "boolean" },
+        "rated": { "type": "boolean" },
+        "playerList": { "type": "array", "items": { "$ref": "#/definitions/MatchPlayerView" } }
+      }
+    },
     "GameEndInfo": {
       "type": "object",
       "properties": {
@@ -588,23 +634,13 @@
         "wins": { "type": "number" },
         "loses": { "type": "number" },
         "winsNeeded": { "type": "number" },
-        "startTime": { "type": "string" },
-        "endTime": { "type": "string" },
+        "startTime": { "type": ["number", "null"] },
+        "endTime": { "type": ["number", "null"] },
         "endReason": {
           "type": "string",
           "description": "Why the game ended for the viewer's seat (mage.game.GameEndReason): 'llm_failure' | 'concede' | 'timeout' | 'idle' | 'quit' | 'unknown'. Absent on a watcher's view and on a server older than the endReason field (additive 2026-10-20), where the client must fall back to the plain result."
         },
-        "matchView": {
-          "type": "object",
-          "properties": {
-            "matchId": { "type": "string" },
-            "result": { "type": "string" },
-            "players": { "type": "string" },
-            "games": { "type": "array", "items": { "type": "string" } },
-            "startTime": { "type": "string" },
-            "endTime": { "type": ["string", "null"] }
-          }
-        },
+        "matchView": { "$ref": "#/definitions/MatchView" },
         "players": { "type": "array", "items": { "$ref": "#/definitions/PlayerView" } }
       }
     },

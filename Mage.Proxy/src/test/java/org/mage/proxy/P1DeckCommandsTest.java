@@ -119,6 +119,10 @@ class P1DeckCommandsTest {
         }
 
         @Override
+        public void clearPendingPrompt(UUID requestId) {
+        }
+
+        @Override
         public void startSims(JsonObject args, UUID roomId, UUID tableId) {
         }
     }
@@ -183,9 +187,9 @@ class P1DeckCommandsTest {
 
     @Test
     void theRunningClassCarriesTheForkOnlyPool() {
-        // the 1.4.62 artifacts this proxy is built against carry mage.cards.decks.P1DeckPool
+        // the 1.4.63 artifacts this proxy is built against carry mage.cards.decks.P1DeckPool
         P1DeckSupport.resetForTest();
-        assertTrue(P1DeckSupport.available(), "the 1.4.62 artifacts carry P1DeckPool");
+        assertTrue(P1DeckSupport.available(), "the 1.4.63 artifacts carry P1DeckPool");
     }
 
     @Test

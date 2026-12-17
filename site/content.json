@@ -3,10 +3,10 @@
     "name": "XMage Nexus",
     "tagline": "Unofficial MTG client for the XMage rules engine (React 19 + TypeScript + WebSocket proxy).",
     "rulesEngineUrl": "https://github.com/magefree/mage",
-    "version": "0.4.3",
-    "repo": "Adamychen/xmage-nexus",
-    "playUrl": "https://web.xmage-nexus.com",
-    "stack": "XMage Server 1.4.62-V1 · Mage.Proxy (Java 17) · React 19 + Vite + TS"
+    "version": "0.7.0",
+    "repo": "llmage-cc/LLMage-Nexus",
+    "playUrl": "https://play.llmage.cc",
+    "stack": "XMage Server 1.4.63-V2 · Mage.Proxy (Java 17) · React 19 + Vite + TS"
   },
   "release": {
     "version": "0.7.0",
@@ -23,11 +23,11 @@
       "In-browser demo retired"
     ],
     "downloads": [
-      { "os": "Windows", "arch": "x64", "label": "Windows (x64)", "url": "https://github.com/Adamychen/xmage-nexus/releases/latest" },
-      { "os": "macOS", "arch": "arm64", "label": "macOS (Apple Silicon)", "url": "https://github.com/Adamychen/xmage-nexus/releases/latest" },
-      { "os": "Linux", "arch": "x64", "label": "Linux (x64)", "url": "https://github.com/Adamychen/xmage-nexus/releases/latest" }
+      { "os": "Windows", "arch": "x64", "label": "Windows (x64)", "url": "https://github.com/llmage-cc/LLMage-Nexus/releases/latest" },
+      { "os": "macOS", "arch": "arm64", "label": "macOS (Apple Silicon)", "url": "https://github.com/llmage-cc/LLMage-Nexus/releases/latest" },
+      { "os": "Linux", "arch": "x64", "label": "Linux (x64)", "url": "https://github.com/llmage-cc/LLMage-Nexus/releases/latest" }
     ],
-    "releasesUrl": "https://github.com/Adamychen/xmage-nexus/releases"
+    "releasesUrl": "https://github.com/llmage-cc/LLMage-Nexus/releases"
   },
   "marketing": {
     "defaultLang": "es",
@@ -44,7 +44,7 @@
           "secondaryCta": "Ver en GitHub",
           "playCta": "Probar ahora",
           "playNote": "Partidas reales · abre el cliente y elige tu servidor · sin instalar nada",
-          "trust": ["React 19 + TypeScript", "XMage 1.4.62-V1", "Proxy multi-tenant", "Web o escritorio"]
+          "trust": ["React 19 + TypeScript", "XMage 1.4.63-V2", "Proxy multi-tenant", "Web o escritorio"]
         },
         "demoTitle": "Así se juega",
         "demoSubtitle": "Sin descargas ni cuentas: abre la web y en segundos estás en una mesa. Clips de partidas reales sobre el motor de XMage.",
@@ -137,7 +137,7 @@
           "secondaryCta": "View on GitHub",
           "playCta": "Play now",
           "playNote": "Real games · opens the client, pick your server · no install",
-          "trust": ["React 19 + TypeScript", "XMage 1.4.62-V1", "Multi-tenant proxy", "Web or desktop"]
+          "trust": ["React 19 + TypeScript", "XMage 1.4.63-V2", "Multi-tenant proxy", "Web or desktop"]
         },
         "demoTitle": "See it in action",
         "demoSubtitle": "No downloads, no account: open the page and you're at a table in seconds. Real gameplay clips on the XMage engine.",
@@ -222,20 +222,21 @@
     }
   },
   "coverageThresholds": {
-    "lines": 70,
-    "functions": 70,
-    "branches": 55,
-    "statements": 70
+    "lines": 79,
+    "functions": 72,
+    "branches": 67,
+    "statements": 76
   },
   "phases": [
     { "id": 0, "name": "XMage Proxy (bridge)", "status": "done", "date": "2026-08-08", "desc": "Java 17 proxy, WebSocket gateway, cycle-safe JSON serializer, multi-tenant sessions." },
     { "id": 1, "name": "Web Client: login + lobby + board", "status": "done", "date": "2026-08-08", "desc": "React 19 + Vite, lobby, chat, live tables/users, HD card cache, 1v1 board + spectator." },
     { "id": 2, "name": "Full Interaction", "status": "done", "date": "2026-09-12", "desc": "London mulligan, priority loops, visual targeting, mana payment, combat UI, X-costs, modals, counters. Live 2026-09-12: tokens (Dragon Fodder), auras (Rancor), counters (Ballista X=2), planeswalkers (Jace +2/Brainstorm), equipment + evasion (Serra flying/vigilance/haste/shroud), order dialogs, Bo3 sideboard via raw WS (UI submit validated live 2026-09-18; see COMPONENT_PARITY U4/U11)." },
     { "id": 2.5, "name": "1v1 Competitive Parity", "status": "done", "date": "2026-09-12", "desc": "Card selection modals (HD CardGrid), phase stops/shortcuts (F4-F11; F1 does not exist by design), match clocks, DFCs/Sagas, interactive discard from revealed hand (Thoughtseize). Live 2026-09-12: no-clock timer hidden via isUnlimitedTime, singular pile viewer, spectator game chat, honest seat/password error paths." },
-    { "id": 3, "name": "Visual Polish, Audio & Deck Builder", "status": "done", "date": "2026-09-03", "desc": "Web Audio engine (22 sfx, 4 buses incl. adaptive generative music), VFX (donut color pie, bars, shake, spell-weight slam, hit sparks, destroy/exile/token deaths, countered-spell shatter, transform flip, bounce swirl, life-gain motes, library riffle, flicker, monarch/initiative passing, elimination crack, dice rolls, phasing, mulligan deal, day/night sky, sacrifice, spell copies, planeswalker ultimates, revealed-card flip, mana spent flying to the stack, goad badge, library running out, blocker lunge, low-life vignette, foil + 3D-tilt preview, cinematic end screen with match stats), selectable playmats (7 static + 2 animated, one tinted by colour identity), in-app deck builder (Scryfall full syntax t:creature c:red cmc<=3 o:haste, help, 9-lang, curve+donut, vertical CMC sort, plain/dck/arena export+clipboard, file drag-drop, goldfish T1-3). Deck editor reworked 2026-10-28: one editor with Piles and List views, free piles saved in the .dck LAYOUT with each copy placed on its own, Separate/Together copies, a sideboard band and a phone layout." },
-    { "id": 4, "name": "Desktop Packaging (Tauri)", "status": "done", "date": "2026-09-19", "desc": "Tauri launcher (Windows/macOS/Linux) with server + proxy + jlinked JRE on first run and signed auto-updater (latest.json); published as v0.1.0 (2026-09-10), v0.2.0 (2026-09-19), v0.3.0 (2026-09-27), v0.4.0 (2026-09-30), v0.4.1 (2026-10-01, beta + XDHS flavors), v0.4.2 (2026-10-02, signed macOS bundle) and v0.4.3 (2026-10-04, XMage 1.4.62-V1 with rebuilt components). Clean-machine install validation (SmartScreen/Gatekeeper) still tracked in ROADMAP §4.1 V7." },
-    { "id": 5, "name": "Advanced Formats & Tournaments", "status": "done", "date": "2026-09-13", "desc": "Commander pod (PodBoard 2x2 render clamp 4 — server supports FFA 3-10 — + TurnOrderRing + CommanderDamageMatrix), Booster Draft & Sealed (8-player, DraftScreen + ConstructScreen), Swiss/SE brackets (TournamentBracket/Panel) + Replay entry from the match history (view-only; transport controls pending). Live 2026-09-13: Sealed Elimination end-to-end (audit-sealed-2, joinTournament discovery, auto-submit, 40-card game to Finished) + tournament wizard with real data (19 types). Draft picks and sealed ConstructScreen submit via web UI validated live 2026-09-14." },
-    { "id": 6, "name": "Wizard Crear Mesa — cierre de gaps vs desktop NewTableDialog", "status": "done", "date": "2026-09-06", "desc": "NumPlayers (min/max del oráculo, Commander/FFA 3-10), asientos por plaza SeatConfig[] (tipo+deck), validación deck↔game (port checkMatchOptions), limited fix F8 + limited:true, wins 1-5, mulligans 0-5, persistencia mage_createTable_v1, proxy contrato extendido (mulliganType/customLife/Hand/planeChase/bannedUsers), Custom Options UI (badge Custom(n)), draft exhaustive 21 tournamentTypes + 46 draftCubes (draftCubeName), simDecks por plaza. Delta 2026-09-06: skill por plaza 1-10 (seatSkills web→SimManager→SimPlayer) + skill propia, UI de vetados y de rondas (0=auto), range/attack por flags del servidor, validación por paso, hint vivo por plaza. F11: plazas HUMAN en espera (solo-humanos, tipos normalizados a enum canónico). F6 emblemas fuera de alcance. Docs history/lobby_roadmap §F, oráculo server-state-schema.json." }
+    { "id": 3, "name": "Visual Polish, Audio & Deck Builder", "status": "done", "date": "2026-09-03", "desc": "Web Audio engine (22 sfx, 4 buses incl. adaptive generative music), VFX (donut color pie, bars, shake, spell-weight slam, hit sparks, destroy/exile/token deaths, countered-spell shatter, transform flip, bounce swirl, life-gain motes, library riffle, flicker, monarch/initiative passing, elimination crack, dice rolls, phasing, mulligan deal, day/night sky, sacrifice, spell copies, planeswalker ultimates, revealed-card flip, mana spent flying to the stack, goad badge, library running out, blocker lunge, low-life vignette, foil + 3D-tilt preview, cinematic end screen with match stats), selectable playmats (7 static + 2 animated, one tinted by colour identity), in-app deck builder (Scryfall full syntax t:creature c:red cmc<=3 o:haste, help, 9-lang, curve+donut, vertical CMC sort, plain/dck/arena export+clipboard, file drag-drop, goldfish T1-3). Deck editor reworked 2026-10-28: one editor with Piles and List views, free piles saved in the .dck LAYOUT with each copy placed on its own, Separate/Together copies, a sideboard band and a phone layout. Imported and created decks persist in IndexedDB across reloads; transient reads retry and the gallery does not report zero before storage answers." },
+    { "id": 4, "name": "Desktop Packaging (Tauri)", "status": "done", "date": "2026-09-19", "desc": "Tauri launcher (Windows/macOS/Linux) with server + proxy + jlinked JRE on first run and signed auto-updater (latest.json); the release history runs through v0.7.0 and the current component manifest targets XMage 1.4.63-V2. Clean-machine install validation (SmartScreen/Gatekeeper) still tracked in ROADMAP §4.1 V7." },
+    { "id": 5, "name": "Advanced Formats & Tournaments", "status": "done", "date": "2026-09-13", "desc": "Commander pod (PodBoard 2x2 render clamp 4 — server supports FFA 3-10 — + TurnOrderRing + CommanderDamageMatrix), Booster Draft & Sealed (8-player, DraftScreen + ConstructScreen), Swiss/SE brackets (TournamentBracket/Panel) + Replay entry from the match history with playback and seek when supported. Live 2026-09-13: Sealed Elimination end-to-end (audit-sealed-2, joinTournament discovery, auto-submit, 40-card game to Finished) + tournament wizard with real data (19 types). Draft picks and sealed ConstructScreen submit via web UI validated live 2026-09-14." },
+    { "id": 6, "name": "Wizard Crear Mesa — cierre de gaps vs desktop NewTableDialog", "status": "done", "date": "2026-09-06", "desc": "NumPlayers (min/max del oráculo, Commander/FFA 3-10), asientos por plaza SeatConfig[] (tipo+deck), validación deck↔game (port checkMatchOptions), limited fix F8 + limited:true, wins 1-5, mulligans 0-5, persistencia mage_createTable_v1, proxy contrato extendido (mulliganType/customLife/Hand/planeChase/bannedUsers), Custom Options UI (badge Custom(n)), draft exhaustive 21 tournamentTypes + 46 draftCubes (draftCubeName), simDecks por plaza. Delta 2026-09-06: skill por plaza 1-10 (seatSkills web→SimManager→SimPlayer) + skill propia, UI de vetados y de rondas (0=auto), range/attack por flags del servidor, validación por paso, hint vivo por plaza. F11: plazas HUMAN en espera (solo-humanos, tipos normalizados a enum canónico). F6 emblemas fuera de alcance. Docs history/lobby_roadmap §F, oráculo server-state-schema.json." },
+    { "id": 7, "name": "TV Mode & Replay Channels", "status": "done", "date": "2026-11-06", "desc": "Filtered live-game and tournament following, sticky leader ties, visible five-second transitions, permanent top controls, saved-replay playback/seek and optional idle replay filler. Replay features are capability-gated." }
   ],
   "features": [
     { "category": "Connectivity & Lobby", "feature": "Connect Local / Custom / Public Server", "official": "yes", "nexus": "yes", "phase": "Completed" },
@@ -244,20 +245,30 @@
     { "category": "Connectivity & Lobby", "feature": "Room & Match Chat", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "Connectivity & Lobby", "feature": "1v1 Table Creation (Human/AI) — wizard fits the viewport at 100% zoom; edit the selected deck from the Seats step", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "Connectivity & Lobby", "feature": "Table Filters & Private Messaging", "official": "yes", "nexus": "yes", "phase": "Completed" },
+    { "category": "Connectivity & Lobby", "feature": "Enriched table cards (match/tournament, password, skill, rated, clocks, SP/RB permissions, quit % / min rating)", "official": "yes", "nexus": "yes", "phase": "Completed" },
+    { "category": "Connectivity & Lobby", "feature": "User list with flags, ELO, ping and status; Arena-style rank tiers + room leaderboard", "official": "partial", "nexus": "yes", "phase": "Completed" },
+    { "category": "Connectivity & Lobby", "feature": "Create-Table wizard (per-seat type/deck/skill, clocks, mulligan, custom life/hand, Planechase, banned users, 21 tournament types, 41 cubes, HUMAN seats)", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "Connectivity & Lobby", "feature": "Match Clocks / Visible Timers", "official": "yes", "nexus": "yes", "phase": "Completed" },
+    { "category": "Connectivity & Lobby", "feature": "TV Mode: filtered live games, tournament player/leader/random following, countdowns and permanent top controls", "official": "no", "nexus": "yes", "phase": "Completed" },
+    { "category": "Connectivity & Lobby", "feature": "TV saved-replay channel with pause/seek, eligibility filters (format, population, Elo, time limit) and optional idle replay filler; password-protected tables excluded (supported proxies)", "official": "no", "nexus": "yes", "phase": "Completed" },
+    { "category": "Connectivity & Lobby", "feature": "Finished matches + replays (History saved replays; playback and seek when supported; four eligibility filters and password-protected tables excluded)", "official": "yes", "nexus": "yes", "phase": "Completed" },
+    { "category": "Connectivity & Lobby", "feature": "Invite links (#join= / #watch=)", "official": "no", "nexus": "yes", "phase": "Completed" },
+    { "category": "Connectivity & Lobby", "feature": "LLM seats with per-seat provider/model and explicit opt-in personalities", "official": "no", "nexus": "yes", "phase": "Completed" },
     { "category": "Connectivity & Lobby", "feature": "Lobby grouped by table state with coloured format chips", "official": "no", "nexus": "yes", "phase": "Completed" },
     { "category": "Deck Management", "feature": "Predefined / JSON Deck Loading", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "Deck Management", "feature": "Full In-App Deck Builder (Scryfall): one editor with Piles and List views; piles grouped by type, mana value, colour, colour identity, EDH power, rarity or freely (each copy placed on its own) and saved in the .dck LAYOUT; sideboard band. Every XMage DragCardGrid grouping is covered", "official": "yes", "nexus": "yes", "phase": "Completed" },
-    { "category": "Deck Management", "feature": "Text / Arena / Standard Import & Export (file picker first, detected format marked in the select, bulk printing resolution, legality review)", "official": "yes", "nexus": "yes", "phase": "Completed" },
+    { "category": "Deck Management", "feature": "Text / Arena / Standard Import & Export (file picker first, detected format marked in the select, bulk printing resolution, legality review; IndexedDB persistence across reloads)", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "Deck Management", "feature": "One deck editor with piles grouped by type, mana value, colour, identity, rarity, EDH power or free", "official": "no", "nexus": "yes", "phase": "Completed" },
     { "category": "In-Game Board", "feature": "Hand, Battlefield (HD Art) — card overlay toggles: hand cost pips, P/T badge, summoning-sickness indicator", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "In-Game Board", "feature": "Stack, Library, Graveyard, Exile", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "In-Game Board", "feature": "Tap Rotations, Life Totals, Counters", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "In-Game Board", "feature": "Graveyard / Exile Inspector Overlays", "official": "yes", "nexus": "yes", "phase": "Completed" },
+    { "category": "In-Game Board", "feature": "In-game deck tracker (remaining library + draw odds)", "official": "no", "nexus": "yes", "phase": "Completed" },
     { "category": "In-Game Board", "feature": "Double-Faced Cards (DFC/MDFC/Sagas)", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "In-Game Board", "feature": "Control Opponent's Turn (Mindslaver) + Switch Hands", "official": "yes", "nexus": "partial", "phase": "Completed" },
     { "category": "In-Game Board", "feature": "Card inspector with battlefield state (P/T trend, damage, loyalty, counters, status chips, attachments)", "official": "no", "nexus": "yes", "phase": "Completed" },
     { "category": "In-Game Board", "feature": "Game side panel v2 with tab icons (stack, log, chat, deck tracker, commander, mechanics, LLM)", "official": "no", "nexus": "yes", "phase": "Completed" },
+    { "category": "In-Game Board", "feature": "Phone player board, phase dial, hand and opponent priority timer; collapsed turn-and-phase pill that becomes information-only while watching; phone Stack button and card preview; phone spectator replay transport and saved-replay rows with opponent-only seats", "official": "no", "nexus": "yes", "phase": "Completed" },
     { "category": "In-Game Rules & Prompts", "feature": "Priority & Turn Passing (GAME_SELECT)", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "In-Game Rules & Prompts", "feature": "Mana Payment (tap + color pool)", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "In-Game Rules & Prompts", "feature": "Visual Targeting (animated arrows/glow)", "official": "partial", "nexus": "yes", "phase": "Completed" },
@@ -271,15 +282,16 @@
     { "category": "Presentation & Audio", "feature": "VFX & Animations", "official": "no", "nexus": "yes", "phase": "Completed" },
     { "category": "Presentation & Audio", "feature": "Searchable settings side menu with a live board preview and phone drill-down", "official": "no", "nexus": "yes", "phase": "Completed" },
     { "category": "Distribution", "feature": "Desktop & Web Deployment", "official": "no", "nexus": "yes", "phase": "Completed" },
-    { "category": "Advanced Formats", "feature": "Commander / EDH (server FFA 3-10; board render clamp 4; per-kind bands, focus on one opponent's board, and an opt-in main board with a side panel of scaled board copies)", "official": "yes", "nexus": "yes", "phase": "Completed" },
+    { "category": "Advanced Formats", "feature": "Commander / EDH (server FFA 3-10; board render clamp 4; bundled precons/cEDH decks carry designated commanders in a 100-card main list and empty sideboard)", "official": "yes", "nexus": "yes", "phase": "Completed" },
     { "category": "Advanced Formats", "feature": "Booster Draft & Sealed (8-player, Construct 40)", "official": "yes", "nexus": "yes", "phase": "Completed" },
-    { "category": "Advanced Formats", "feature": "Swiss Tournament Brackets + Replay Entry (view-only)", "official": "yes", "nexus": "partial", "phase": "Completed" }
+    { "category": "Advanced Formats", "feature": "Swiss Tournament Brackets + Replay Entry (playback and seek when supported)", "official": "yes", "nexus": "yes", "phase": "Completed" }
   ],
   "guards": [
     { "name": "callbackCoverage", "status": "pass", "desc": "Every server callback has a client handler or is listed as planned.", "note": "Guard: web/src/state/callbackCoverage.test.ts" },
     { "name": "mechanicsCoverage", "status": "pass", "desc": "Every mage.view.* field the server can emit is modeled in contract.schema.json / types.generated.ts (reverse-drift).", "note": "Guard: web/src/state/mechanicsCoverage.test.ts + scripts/view-schema.mjs" },
     { "name": "engineViewCoverage", "status": "pass", "desc": "Engine state in mage.game.* not copied into mage.view.* DTOs is tracked against a baseline.", "note": "Known gaps: harnessed / monstrous / renowned / player-targeting. goad shown via cardIcons/rules (not a gap). Guard: web/src/state/engineViewCoverage.test.ts + scripts/engine-view-schema.mjs" },
     { "name": "serverStateCoverage", "status": "pass", "desc": "CreateTable formats (gameTypes/deckTypes) are exhaustive vs Mage.Server/config/config.xml — no drift when offline/fake.", "note": "Guard: web/src/state/serverStateCoverage.test.ts + scripts/server-state-schema.mjs" },
+    { "name": "hintCoverage", "status": "pass", "desc": "Engine hint sources match the client hint registry (web/src/board/hintRegistry.ts) against a committed baseline.", "note": "Guard: web/src/state/hintCoverage.test.ts + scripts/hint-schema.mjs" },
     { "name": "specCoverage", "status": "pass", "desc": "Every behaviour rule in docs/specs/ lists exactly the test files whose titles carry its id; unknown ids and stale 'none yet' markers fail.", "note": "Guard: web/src/specCoverage.test.ts (format: docs/specs/README.md)" }
   ],
   "displayGaps": {

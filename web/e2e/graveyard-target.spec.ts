@@ -9,7 +9,7 @@ import { quickStartGame } from './support/start-game'
 import { withFakeServer } from './support/fake-backend'
 import { payMana } from './support/game-screen'
 import { waitScene } from './support/scene'
-import { lastGameView, myBattlefield, parseFrames, playableInView, waitFrame } from './support/frames'
+import { lastGameView, latchGameView, myBattlefield, playableInView, waitFrame } from './support/frames'
 
 const SHOTS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'shots')
 
@@ -27,18 +27,17 @@ test(
   'PRM-8: a target inside the graveyard rings the pile, opens it and closes it when the targeting ends (Reanimate on Grizzly Bears) @graveyard-target',
   async ({ page }) => {
     await withFakeServer(() => reanimateTargetScenario(), async () => {
-      const { frames, pageErrors, helper } = await quickStartGame(page, {
+      const { pageErrors, helper } = await quickStartGame(page, {
         prefix: 'gyt',
       })
 
       // (a) lanzar Reanimate desde la mano (WS directo; lo que se prueba es el
-      //     targeting dentro de la pila, no el cast en sí).
-      let reanimateId: string | null = null
-      const castDeadline = Date.now() + 20_000
-      while (Date.now() < castDeadline && !reanimateId) {
-        reanimateId = playableInView(lastGameView(parseFrames(frames)), 'Reanimate')
-        if (!reanimateId) await page.waitForTimeout(200)
-      }
+      //     targeting dentro de la pila, no el cast en sí). La jugabilidad
+      //     (canPlayObjects) es un estado TRANSITORIO del wire: se engancha del
+      //     historial de frames (patrón CMB-3) en vez de sondear el último
+      //     gameView, que puede ser ya el de después de la ventana.
+      const castView = await latchGameView(page, (view) => !!playableInView(view, 'Reanimate'), { timeoutMs: 20_000 })
+      const reanimateId = playableInView(castView, 'Reanimate')
       expect(reanimateId, 'Reanimate debería ser jugable desde la mano').toBeTruthy()
       expect(await helper.playCard(reanimateId!), 'Reanimate debería lanzarse por WS').toBeTruthy()
 

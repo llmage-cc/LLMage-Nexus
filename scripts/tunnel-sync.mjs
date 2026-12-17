@@ -18,8 +18,10 @@
 //
 // Usage:
 //   node scripts/tunnel-sync.mjs [--check]     # --check: report drift, change nothing
-//   HOST=adam@192.168.1.225 node scripts/tunnel-sync.mjs
-//   HOST=... REPO=~/Escritorio/xmage-nexus node scripts/tunnel-sync.mjs
+//   HOST=user@host REPO=/path/to/host-repo node scripts/tunnel-sync.mjs
+//
+// HOST (the ssh target) and REPO (the checkout on that host) are both required:
+// there is no canned default host or directory.
 //
 // The hostname files here (site/*.json) are rewritten in the CURRENT checkout;
 // commit + push afterwards so GitHub Pages picks the new link up.
@@ -29,8 +31,17 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HOST = process.env.HOST || 'adam@192.168.1.225';
-const HOST_REPO = process.env.REPO || '~/Escritorio/xmage-nexus';
+function requiredEnv(name, hint) {
+  const value = process.env[name];
+  if (!value) {
+    console.error(`✗ ${name} is not set — ${hint}`);
+    process.exit(1);
+  }
+  return value;
+}
+
+const HOST = requiredEnv('HOST', 'ssh target, e.g. HOST=user@host');
+const HOST_REPO = requiredEnv('REPO', 'repo checkout on that host, e.g. REPO=/srv/xmage-nexus');
 const CHECK = process.argv.includes('--check');
 
 const UNITS = [

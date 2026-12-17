@@ -117,3 +117,12 @@ lists the stylesheets allowed to keep one; a new one must be added to that list 
 - Why: Apple's Materials guidance keeps the blur on the functional layer above the content so the
   content stays legible. `board/BoardZone.css` blurs a zone overlay (line 573) over the board.
 - Guard: `src/board/boardBlur.test.ts`
+
+### ACC-11 · The lobby eye and the bracket eye reach 44 px on a phone
+At phone width the eye that watches a lobby table (`watch-btn`) and the eye that watches a bracket
+match (`bracket-watch`) keep their visible face (24 × 24 and 26 × 16 CSS px) and grow their hit area to
+at least 44 × 44 CSS px, without covering the neighbouring table action.
+
+- Why: the eyes measured 24 × 24 and 26 × 16 px under a thumb, below the 44 px minimum, while the rest
+  of the phone chrome already meets it.
+- Guard: `e2e/touch-targets.spec.ts`

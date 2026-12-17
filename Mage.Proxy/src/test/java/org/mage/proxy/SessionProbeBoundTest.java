@@ -10,13 +10,16 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 
-/** A server that stops answering must not make the probe start a thread per check. */
+/**
+ * A server that stops answering must not make the probe start a thread per check - and the tick
+ * that finds a probe of the same session still waiting must report UNKNOWN, not a miss: that
+ * conflation is what let two "consecutive" misses land seconds apart in the 2026-11-14 incident.
+ */
 class SessionProbeBoundTest {
 
     @Test
-    void aProbeStillWaitingOnTheServerIsNotStartedAgain() throws Exception {
+    void aProbeStillWaitingOnTheServerIsUnknownAndIsNotStartedAgain() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger pings = new AtomicInteger();
         MageServer server = (MageServer) Proxy.newProxyInstance(MageServer.class.getClassLoader(),
@@ -38,10 +41,12 @@ class SessionProbeBoundTest {
         serverField.setAccessible(true);
         serverField.set(session, server);
         try {
-            assertFalse(SessionProbe.answers(session, 1000));
+            assertEquals(SessionProbe.Answer.NO_ANSWER, SessionProbe.probe(session, 1000),
+                    "the server did not answer within the timeout: a definite miss");
             assertEquals(1, pings.get());
 
-            assertFalse(SessionProbe.answers(session, 1000));
+            assertEquals(SessionProbe.Answer.UNKNOWN, SessionProbe.probe(session, 1000),
+                    "the probe of a session still waiting on the server is unknown, not a lost link");
             assertEquals(1, pings.get(), "the probe of a session still waiting on the server is not repeated");
         } finally {
             release.countDown();

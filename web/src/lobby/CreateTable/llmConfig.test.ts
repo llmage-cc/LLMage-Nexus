@@ -49,6 +49,7 @@ describe('LLM_CONFIG_SECTIONS (field schema)', () => {
     expect(cfg.model).toBe('')
     expect(cfg.reasoningEffort).toBe('default')
     expect(cfg.thinkingEnabled).toBe(true)
+    expect(cfg.personalityEnabled).toBe(false) // OFF by default; UI can opt in
     expect(cfg.temperatureEnabled).toBe(false)
     expect(cfg.temperature).toBe(0.7)
     expect(cfg.timeoutSeconds).toBe(600)
@@ -81,8 +82,32 @@ describe('LLM_CONFIG_SECTIONS (field schema)', () => {
     expect(byId.groq.endpoint).toBe('https://api.groq.com/openai/v1/chat/completions')
     expect(byId['opencode-go'].endpoint).toBe('https://opencode.ai/zen/go/v1/chat/completions')
     expect(byId['ollama-cloud'].endpoint).toBe('https://ollama.com/v1/chat/completions')
+    expect(byId.commandcode).toMatchObject({
+      label: 'Command Code',
+      endpoint: 'https://api.commandcode.ai/provider/v1/chat/completions',
+      needsRelay: true,
+    })
+    expect(byId.commandcode.disabledReasonKey).toBeUndefined()
     expect(byId['ollama-local'].endpoint).toBe('http://localhost:11434/v1/chat/completions')
     expect(byId.anthropic.disabledReasonKey).toBe('create_llm_anthropic_disabled')
+  })
+})
+
+describe('personality default — OFF', () => {
+  it('is OFF in the field schema and in a fresh seat config', () => {
+    const field = LLM_CONFIG_SECTIONS.flatMap((s) => s.fields).find((f) => f.key === 'personalityEnabled')
+    expect(field?.type).toBe('checkbox')
+    expect(field?.default).toBe(false)
+    expect(defaultLlmConfig().personalityEnabled).toBe(false)
+  })
+
+  it('stays opt-in: a ticked checkbox rides the wire as true, unset stays omitted', () => {
+    expect(convertLlmConfigForWire({ personalityEnabled: true }).personalityEnabled).toBe(true)
+    // A fresh seat materialises false and sends it; that explicit false still
+    // wins over a server default of true via the null-guarded seat override.
+    expect(convertLlmConfigForWire(defaultLlmConfig()).personalityEnabled).toBe(false)
+    // No config supplied at all = "use the server default": the key is never sent.
+    expect(convertLlmConfigForWire({})).not.toHaveProperty('personalityEnabled')
   })
 })
 

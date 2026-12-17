@@ -125,3 +125,12 @@ and speed do, each with its own text.
   respond to spells", "Monarch / Initiative: The Monarch" and "Dungeon: Dungeon active:", and its title
   appeared twice (review of 2026-10-27).
 - Guard: `src/game/MechanicsGlossary.test.tsx` · `src/game/MechanicsTray.test.tsx`
+
+### PNL-10 · Escape closes the open side panel
+With the v2 side panel open, Escape closes it and leaves the game screen as it was, on a phone and on
+a desktop. A viewer or dialog on top of the panel takes Escape first: the panel joins the shared layer
+stack instead of listening on its own.
+
+- Why: the panel could only be closed from its button, so a phone session that opened the log had no
+  keyboard or hardware-back exit.
+- Guard: `src/game/SidePanel.test.tsx` · `e2e/side-panel-escape.spec.ts`

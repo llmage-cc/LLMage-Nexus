@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { CardView, GameView, PlayerView } from '../net/types'
 import { startCardFlight, noteFlightEvent, CAST_FLIGHT_MS, ENTER_FLIGHT_MS, ENTER_LAND_AT, type FlightTrail, type FlightVariant } from './flightManager'
-import { enqueueStackResolve } from './stackHold'
+import { clearStackHold, enqueueStackResolve } from './stackHold'
 import { releaseHeldHit } from './damageHold'
 import { getPreviousCardPosition, getPreviousCardSize, clearCardPositionRegistry, type CardSourceSize } from './cardPositionRegistry'
 import { announceBanner, spawnFloater } from './feedbackFx'
@@ -1645,6 +1645,9 @@ export function useGameTransitions(game: GameView | null, gameId: string | null)
       clearControlChanges()
       clearCommandReturns()
       clearCreatureShifts()
+      // Leaving the board (lobby, replay) ends every resolution that could still release
+      // a held spell; drop them with the rest of the pending transitions.
+      clearStackHold()
       return
     }
 

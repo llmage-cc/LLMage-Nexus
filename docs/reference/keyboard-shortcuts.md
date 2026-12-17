@@ -10,7 +10,7 @@ Three rules cover almost every case:
 
 - **Text entry wins.** While focus is in a text field, a search box, a select, or any editable element, the client does not treat the key as a shortcut. Typing `1` in chat sends a message that starts with 1; it does not choose an option.
 - **A dialog takes Space and Enter first.** With a dialog open, Space and Enter activate its focused control rather than the game underneath. Skip keys are different: the client ignores them while focus is in a text field or a decision prompt is open, but not while the settings or help dialog is open, so an F-key pressed there still reaches the game.
-- **Escape closes the topmost layer.** Card inspector, pile viewer, hand viewer, context menu, settings, and help all close on Escape and leave the game underneath untouched.
+- **Escape closes the topmost layer.** Card inspector, pile viewer, hand viewer, the v2 side panel, context menu, settings, and help all close on Escape and leave the game underneath untouched.
 
 On the game table, Space is reserved for priority. Cards and other clickable table elements activate with Enter, so focusing a card never passes for you by accident.
 

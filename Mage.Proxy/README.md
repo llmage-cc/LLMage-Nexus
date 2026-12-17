@@ -18,14 +18,13 @@ forwards state and actions. All rules engine logic lives in the XMage server.
 1. Opens a real XMage session (`SessionImpl`) to the server
 2. Receives server callbacks (game events, lobby updates, chat)
 3. Serializes them to JSON using `JsonUtil` (reflection-based, field-by-field)
-4. Broadcasts them to all connected WebSocket clients
+4. Broadcasts them to the WebSocket connections attached to that XMage session
 5. Receives actions from clients and forwards them to the server
 
 **What the proxy does NOT do:**
 - No game rules logic
-- No card database
-- No state transformation (JSON mirrors Java fields 1:1)
-- No event filtering (forwards everything, except outdated events on reconnect)
+- No authoritative card database (a local card-data mirror supports deck/printing validation only)
+- No rules-aware state transformation (JSON mirrors Java fields 1:1; connection scoping, reconnect replay and outbound sequencing are transport behavior)
 
 ## How Serialization Works
 
@@ -46,7 +45,7 @@ The proxy uses `JsonUtil.java` — a reflection-based serializer. Rules:
 | Technical fields (`serialVersionUID`, `logger`, `Class`, `Throwable`) | skipped |
 
 Field names come from Java reflection (camelCase). The TypeScript types mirror
-these exactly — see `schema/contract.schema.json` and `types.generated.ts`.
+these exactly — see `web/schema/contract.schema.json` and `web/src/net/types.generated.ts`.
 
 ## Protocol: Client → Proxy (Actions)
 
@@ -94,13 +93,16 @@ passing its restore id as the desktop client does, so the server hands the table
 back. A lost-link report is checked first by pinging the server with the session
 itself (`SessionProbe`, up to 45 s): jboss' validator gives up after a 3 s ping
 timeout, which a server busy with dead sessions' callbacks exceeds, and logging in
-again on such a false alarm would kick the healthy session out. After a false
-alarm the proxy's own keep-alive probe (every 20 s) watches the session instead. Clients get `serverLink` frames (`lost`, `retrying` + `attempt`, then
-`restored` or `failed`); only after `failed` is `disconnected` sent. A session
-lost again within 2 minutes of its relink was taken over by another login of the
-same account (the server disconnects the older instance of a user, which looks
-exactly like a lost link): the proxy then gives up with
-`serverLink: failed, reason: "superseded"` instead of fighting it. A second
+again on such a false alarm would kick the healthy session out. The probe has three answers:
+`ANSWERS`, `NO_ANSWER` and `UNKNOWN`; only a definite `NO_ANSWER` counts as a miss. An in-flight,
+unavailable or failed probe is `UNKNOWN` and never triggers a login. The keep-alive probe runs
+every 20 s and relinks after three consecutive definite misses. Clients get `serverLink` frames
+(`lost`, `retrying` + `attempt`, then `restored` or `failed`); only after `failed` is
+`disconnected` sent. A session lost again within 2 minutes of its relink may have been taken over
+by another login of the same account. The proxy verifies that with the same tri-state probe;
+an answering or unknown session stays alive. After a definite miss it makes up to two sparse,
+bounded relink attempts before reporting `serverLink: failed, reason: "superseded"`, rather than fighting
+the newer login in a tight loop. A second
 `connect` of an account whose login is still running waits for that login and
 attaches to it, so one account never opens two server sessions through the proxy. The restore id
 also lets a re-login of the same account through the same proxy session get its
@@ -160,7 +162,7 @@ reconnection and hands them their games; a restored bot with no game stops after
 60 s. SIM names start from the clock so a new bot never reuses the name of one from
 a previous process. A bot whose own link to the server drops logs in again too.
 SIM as a whole is a dev/test-harness feature: with the default `--sim off` (Docker,
-`deploy/bundle`, launcher) `createTable`/`createTournamentTable` reject `playerTypes`
+the `deploy/bundle/` output of `scripts/deploy-bundle.mjs`, launcher) `createTable`/`createTournamentTable` reject `playerTypes`
 containing `"SIM"` and no bot ever runs. The product client offers only the server's
 native AI (`COMPUTER_MAD`/`COMPUTER_MONTE_CARLO`/`COMPUTER_DRAFT_BOT`).
 
@@ -184,7 +186,7 @@ the server's own `ServerState` — never from assumptions about the target addre
 
 ```json
 {"capabilities": {"llm": true, "p1": false, "replayScrubber": true,
-                  "serverVersion": "1.4.62-V1", "playerTypes": ["HUMAN", "COMPUTER_LLM", ...]}}
+                  "serverVersion": "1.4.63-V2", "playerTypes": ["HUMAN", "COMPUTER_LLM", ...]}}
 ```
 
 `llm` = the server advertises `COMPUTER_LLM`; `p1` = it advertises `COMPUTER_P1`;
@@ -215,6 +217,9 @@ meanwhile (double gating).
 | `ping` | `{}` | Keepalive and web heartbeat; answered at once on the WebSocket thread (before or after `connect`), never queued behind the session's commands |
 | `getServerInfo` | `{}` | Server version, protocol version |
 | `getGameTypes` | `{}` | Available game types |
+| `getTournamentGameTypes` | `{}` | Available tournament game types |
+| `getTournamentTypes` | `{}` | Available tournament types |
+| `getDraftCubes` | `{}` | Available draft cubes |
 | `getDeckTypes` | `{}` | Available deck types |
 | `getPlayerTypes` | `{}` | Available player types (HUMAN, COMPUTER_*) |
 | `getExpansionsWithBoosters` | `{}` | Sets with boosters (`{code, name, releaseDate}`), release-date order; `[]` while the card DB is still building |
@@ -223,7 +228,7 @@ meanwhile (double gating).
 | `getTables` | `{}` | All tables |
 | `getFinishedMatches` | `{}` | Match history |
 | `getReplayFiles` | `{}` | List the saved replay files in the proxy's replay directory (`--replayDir`, default `saved`, resolved against the proxy process CWD). Result data: `{directory, exists, files:[{gameId, bytes, savedAtMs, meta?}]}` sorted by `gameId`; `meta` is the parsed `<uuid>.json` sidecar verbatim (absent when there is no/unreadable sidecar). Non-UUID `*.game` names are skipped; a missing directory is not an error (`exists:false`, empty list). Reads the PROXY filesystem (not the server), so it carries **no capability gate** — stock-server-compatible. See the Replay section for the full contract. |
-| `getP1Decks` | `{}` | List the P1 (Argentum policy-net) training decks for the New-Game seat picker. Result data: `{decks:[{name, deck}], default}` — the 55 Standard training lists plus the deterministic default name. Gated typed `ok:false, errorCode:"CAPABILITY_UNAVAILABLE"` FIRST when the connected server reported no `capabilities.p1` **or** the running artifacts lack the fork-only `mage.cards.decks.P1DeckPool` (absent in stock 1.4.62). See the Lobby section for the full contract. |
+| `getP1Decks` | `{}` | List the P1 (Argentum policy-net) training decks for the New-Game seat picker. Result data: `{decks:[{name, deck}], default}` — the 55 Standard training lists plus the deterministic default name. Gated typed `ok:false, errorCode:"CAPABILITY_UNAVAILABLE"` FIRST when the connected server reported no `capabilities.p1` **or** the running artifacts lack the fork-only `mage.cards.decks.P1DeckPool` (absent in stock 1.4.63). |
 | `getServerMessages` | `{}` | Server news/messages |
 
 ### Lobby
@@ -240,6 +245,13 @@ meanwhile (double gating).
 | `startTournament` | `{tableId}` | Start the tournament (tournament tables) |
 | `joinTournament` | `{tournamentId}` | Panel-join a started tournament (humans must join or the draft never fires) |
 | `joinDraft` | `{draftId}` | Panel-join a started draft |
+| `quitTournament` | `{tournamentId}` | Quit a tournament (result `ok:false` when the id is missing or the server refuses) |
+| `quitDraft` | `{draftId}` | Quit a draft |
+| `watchTournamentTable` | `{tableId}` | Watch a tournament table (returns the server's boolean result) |
+| `getTournament` | `{tournamentId}` | Tournament view (`INVALID_ARGUMENT` when `tournamentId` is missing) |
+| `sendCardPick` | `{draftId, cardId, hiddenCards?}` | Submit a draft pick (`hiddenCards` is an optional UUID list); returns the post-pick `DraftPickView` |
+| `sendCardMark` | `{draftId, cardId}` | Mark/unmark a card in the current pack (returns the view or `null`) |
+| `setBoosterLoaded` | `{draftId}` | Tell the server the booster is loaded (returns boolean) |
 | `swapSeats` | `{tableId, seatNum1, seatNum2}` | Swap two seats (owner, READY_TO_START only) |
 | `watchTable` | `{tableId}` | Watch a table |
 | `watchGame` | `{gameId}` | Watch a specific game |
@@ -351,6 +363,12 @@ builds the exact provider request body and hands it to the proxy as the fork-onl
 callback, which the proxy forwards as the typed `llm_prompt` frame (see the Events section). The
 browser attaches its own key, POSTs to the provider (directly, or via `/llm-relay`), and returns
 the outcome through these two verbs. The key NEVER travels in either direction.
+
+**Late attach:** `llm_prompt` is not a game callback and is not in `ReplayCache`. A resume with a
+valid cursor gets it from the ordinary outbound log; an attach without that cursor gets the newest
+still-unanswered prompt from `PendingPrompts` after the connect result. A newer prompt replaces the
+older one, only `llm_decision`/`llm_error` for the stored `requestId` clears it, and a new server
+session clears it. A late answer to a superseded request cannot clear the current one.
 
 Because the browser dials it, the seat's `apiEndpoint` is resolved on the **player's** machine: a
 client-key seat pointed at `http://localhost:11434` reaches that player's Ollama, not the proxy's
@@ -586,7 +604,7 @@ only the load/navigate flow above.
 | `serverLink` | The proxy lost the XMage server and logs in again: `{state: "lost" \| "retrying" \| "restored" \| "failed", attempt?}` |
 | `info` | Server info message |
 | `error` | Error message |
-| `lobby` | Lobby state (tables, users) — broadcast every ~2s |
+| `lobby` | Lobby state — `{type:"lobby", roomId, tables, users, serverMessages}` — broadcast every ~2s while idle, every 20s while a game is in progress |
 | `result` | Response to an action (`ok: true/false`) |
 | `event` | Server callback (game events, chat, etc.) |
 | `llm_prompt` | **Typed frame** for the fork-only client-key bridge (see below) — NOT an `event` |
@@ -643,31 +661,53 @@ expose them.
 
 #### Player Interaction (must respond)
 
+These are the clean engine's `ClientCallbackMethod` dialog callbacks — the
+questions that wait for a player answer:
+
 | Event | Data | Expected Response |
 |---|---|---|
 | `GAME_SELECT` | `{gameView, message, options}` | Priority window — pass or act |
 | `GAME_ASK` | `{question, options, gameId}` | Yes/no question (mulligan, etc.) |
 | `GAME_TARGET` | `{message, targets, options, gameId}` | Choose a target |
-| `GAME_TARGET_PLAYER` | `{message, targets, options, gameId}` | Choose a player |
-| `GAME_TARGET_AMOUNT` | `{message, min, max, gameId}` | Choose amount for target |
+| `GAME_CHOOSE_ABILITY` | `{message, choices, gameView}` | Choose an ability |
+| `GAME_CHOOSE_PILE` | `{message, cardsView1, cardsView2, gameId}` | Choose a pile |
+| `GAME_CHOOSE_CHOICE` | `{gameView, message?, choice}` | Choose an option (`choice.choices` / `choice.keyChoices`) |
 | `GAME_PLAY_MANA` | `{message, options, gameView}` | Pay mana (click sources on battlefield) |
-| `GAME_PLAY_XMANA` | `{message, options, gameId}` | Pay X mana (confirm/cancel) |
+| `GAME_PLAY_XMANA` | `{gameView, message}` | Pay X mana (confirm/cancel) |
 | `GAME_GET_AMOUNT` | `{message, min, max, gameView}` | Choose a number (X cost) |
 | `GAME_GET_MULTI_AMOUNT` | `{messages, gameId}` | Choose multiple numbers |
-| `GAME_SELECT_AMOUNT` | `{message, min, max, gameId}` | Choose an amount |
-| `GAME_CHOOSE_ABILITY` | `{message, choices, gameView}` | Choose an ability |
-| `GAME_CHOOSE_ONE` | `{message, options, gameId}` | Choose one option |
-| `GAME_CHOOSE_MODE` | `{message, options, gameId}` | Choose a mode |
-| `GAME_CHOOSE_COLOR` | `{message, options, gameId}` | Choose a color |
-| `GAME_CHOOSE_NUMBER` | `{message, min, max, gameId}` | Choose a number |
-| `GAME_CHOOSE_STRING` | `{message, options, gameId}` | Choose a string |
-| `GAME_CHOOSE_BETWEEN` | `{message, options, gameId}` | Choose between options |
-| `GAME_CHOOSE_PILE` | `{message, cardsView1, cardsView2, gameId}` | Choose a pile |
-| `GAME_CHOOSE_CARDS` | `{message, options, gameId}` | Choose N cards |
-| `GAME_CHOOSE_CARDS_ORDER` | `{message, options, gameId}` | Order cards |
-| `GAME_SELECT_CARDS` | `{message, cardsView1, gameId}` | Select cards |
-| `GAME_SELECT_TARGETS` | `{message, options, gameId}` | Select targets |
-| `GAME_SELECT_PLAYER` | `{message, targets, options, gameId}` | Select a player |
+
+> Historical/upstream note: the older Swing-client callback names
+> (`GAME_TARGET_PLAYER`, `GAME_TARGET_AMOUNT`, `GAME_SELECT_AMOUNT`,
+> `GAME_CHOOSE_ONE`, `GAME_CHOOSE_MODE`, `GAME_CHOOSE_COLOR`,
+> `GAME_CHOOSE_NUMBER`, `GAME_CHOOSE_STRING`, `GAME_CHOOSE_BETWEEN`,
+> `GAME_CHOOSE_CARDS`, `GAME_CHOOSE_CARDS_ORDER`, `GAME_SELECT_CARDS`,
+> `GAME_SELECT_TARGETS`, `GAME_SELECT_PLAYER`) are not in the clean engine's
+> `ClientCallbackMethod` enum; the wire uses the ten callbacks above.
+
+#### Draft, Tournament, Table & UI callbacks
+
+Handled by `web/src/state/eventHandler.ts` alongside the game callbacks:
+
+| Event | Data | When |
+|---|---|---|
+| `START_DRAFT` | `{currentTableId?}` (objectId = draftId) | Draft started |
+| `DRAFT_INIT` | `DraftClientMessage` (`draftView`) | Draft initialised |
+| `DRAFT_UPDATE` | `DraftClientMessage` (booster/pick state; may carry `draftPickView`) | Draft state changed or pick timer |
+| `DRAFT_PICK` | `DraftClientMessage` (`draftPickView`) | A draft pick is requested |
+| `DRAFT_OVER` | (none; objectId = draftId) | Draft finished |
+| `CONSTRUCT` | `{deck, currentTableId?, parentTableId?, time?}` | Deck construction phase started |
+| `START_TOURNAMENT` | `{currentTableId?}` (objectId = tournamentId) | Tournament started |
+| `TOURNAMENT_INIT` | `TournamentView` | Tournament initialised |
+| `TOURNAMENT_UPDATE` | `TournamentView` | Tournament bracket/state update |
+| `TOURNAMENT_OVER` | string or `{message?}` | Tournament finished |
+| `SHOW_TOURNAMENT` | `{currentTableId?}` (objectId = tournamentId) | Spectating a tournament table |
+| `VIEW_LIMITED_DECK` | `{deck?, cards?, currentTableId?, parentTableId?, time?}` | Show the limited deck |
+| `VIEW_SIDEBOARD` | `{gameId?, playerId?}` | Show a player's sideboard |
+| `USER_REQUEST_DIALOG` | `{title?, message?, gameId?, relatedUserId?, relatedUserName?, button1Text?/button1Action? … button3}` | Dialog request |
+| `GAME_REDRAW_GUI` | (none) | Redraw the client GUI |
+| `GAME_ERROR` | `{message?}` or string | Game error notice |
+| `GAME_INFORM_PERSONAL` | `{message?}` or string | Personal game information |
 
 #### Lobby & Chat
 
@@ -676,6 +716,7 @@ expose them.
 | `JOINED_TABLE` | `{tableId, tableName}` | Joined a table |
 | `CHATMESSAGE` | `{chatId, username, message, messageType}` | Chat / game-log / status message. `messageType` is the XMage `ChatMessage.MessageType` (`GAME` = game log, `TALK` = player chat, `STATUS`/`USER_INFO` = system noise, `WHISPER_FROM`/`WHISPER_TO` = private). The proxy forwards the whole `ChatMessage` payload as-is, plus injects `chatId` from the callback envelope (the server payload carries no chat id). |
 | `SERVER_MESSAGE` | (string or object) | Server announcement |
+| `SHOW_USERMESSAGE` | `{title?, message?}` or string | User-facing server message |
 | `WATCHGAME` | `{gameId}` | Watching a game |
 
 ## TypeScript Types
@@ -684,8 +725,8 @@ The type contract lives in two files:
 
 | File | Purpose |
 |---|---|
-| `src/net/types.generated.ts` | **Auto-generated** from `schema/contract.schema.json`. Do not edit manually. |
-| `src/net/types.ts` | **Hand-maintained**. Proxy-specific types (envelopes, deck, events). Re-exports view types from generated. |
+| `web/src/net/types.generated.ts` | **Auto-generated** from `web/schema/contract.schema.json`. Do not edit manually. |
+| `web/src/net/types.ts` | **Hand-maintained**. Proxy-specific types (envelopes, deck, events). Re-exports view types from generated. |
 
 ### Regenerating Types
 
@@ -694,10 +735,10 @@ When XMage upstream changes view classes (new fields, renamed fields):
 ```bash
 cd web
 npm run gen-types          # regenerate types.generated.ts
-node ../../scripts/gen-types.mjs --validate   # CI drift check
+node ../scripts/gen-types.mjs --validate   # local drift check
 ```
 
-The schema (`schema/contract.schema.json`) describes the wire format. Update it
+The schema (`web/schema/contract.schema.json`) describes the wire format. Update it
 when Java view classes change, then regenerate.
 
 ### Adding a New Event
@@ -709,7 +750,7 @@ when Java view classes change, then regenerate.
    - Add the event method to `EVENT_METHODS` in `types.ts`
 
 2. **If it's a new data type** (new Java view class):
-   - Add the definition to `schema/contract.schema.json`
+   - Add the definition to `web/schema/contract.schema.json`
    - Run `npm run gen-types` to regenerate TypeScript interfaces
    - Use the new type in your event handler
 
@@ -726,8 +767,6 @@ when Java view classes change, then regenerate.
 | Gap | Reason | Impact |
 |---|---|---|
 | Card images | Binary data not serialized through JsonUtil | Cosmetic — can load from Scryfall API |
-| Deck editor | Pure UI, no protocol gap | Build in TypeScript |
-| Tournament UI | Protocol actions (`createTournamentTable`, `joinTournament`, `joinDraft`, …) exist, web UI partial | Build in TypeScript |
 | Admin tools | Proxy doesn't expose admin actions | Would need proxy modification |
 
 **Key insight**: The proxy is a thin bridge. If the Java server sends it, the proxy
@@ -741,8 +780,8 @@ limitation is what's implemented in TypeScript.
 node scripts/ctl.mjs start all
 
 # Build this jar: Mage.Proxy/target/mage-proxy-<mage.version>.jar
-# (currently mage-proxy-1.4.62.jar; mage.version defaults to ${project.version},
-#  see Mage.Proxy/AGENTS.md for why the stock 1.4.62 artifacts cannot be used)
+# (currently mage-proxy-1.4.63.jar; mage.version defaults to ${project.version},
+#  see Mage.Proxy/AGENTS.md for why the stock 1.4.63 artifacts cannot be used)
 node scripts/build.mjs proxy
 
 # Run tests
@@ -774,11 +813,18 @@ The high-frequency (counted, not logged) set includes the replay verbs — `repl
 lifecycle transitions are still visible game-side through the `[activity]` game lines
 (`replayStates`/`replayPrompts` in `/admin/status`).
 
-With `--adminToken <secret>` (Docker: `ADMIN_TOKEN`), `GET /admin/status` on the HTTP port returns JSON — uptime,
+With `--adminToken <secret>` (or env fallback `MAGEPROXY_ADMIN_TOKEN` when the flag is absent; the Docker image maps `ADMIN_TOKEN` to the flag), `GET /admin/status` on the HTTP port returns JSON — uptime,
 open connections, live sessions, connected users (server, ip, windows, actions, last action) and the last 500 events.
 Send `Authorization: Bearer <secret>` (header only — a `?token=` query string was removed: it landed in the access
 log, the browser history and every proxy in between). Only `GET` is accepted, and without a token the endpoint does
 not exist.
+
+The same payload carries a `lobby` object — `observed`, `stale`, `observedSecondsAgo`,
+`sessionsReporting`, `tables`, `tournamentTables`, `liveTournaments`, `waitingTables`, `activeGames`,
+`sessionGamesInProgress`, `busy` — plus top-level `tables` and `activeGames` copies for simple
+scrapers. A tournament that is between games keeps its table in the lobby, so `tables > 0` sees it where a
+per-session `gamesInProgress` cannot; a deployment's nightly backup guard reads `tables` (or `busy`) before it stops the server.
+The lobby is a per-session observation: with no session connected, `observed` is `false`, `observedSecondsAgo` is `-1`, and the counts are 0.
 
 ## Health and readiness
 
@@ -829,7 +875,7 @@ resolved config, so they can never disagree.
   `{type:"connect_error", message:"Bad or missing auth token"}` **and** closes the socket with
   code **4401** (`"Auth token required"`) — the browser will not retry while the socket is open, so
   the close is mandatory. Empty = OPEN (localhost dev unchanged).
-- `--pinnedXmageTarget host:port` + `--hideServerTarget` (default `false`). `hideServerTarget=true`
+- `--pinnedXmageTarget host:port` + `--hideServerTarget true` (default `false`; the value is required — `Config.parse` takes `--key value`, so a bare flag fails to parse). `hideServerTarget=true`
   **requires** a pinned target: the proxy refuses to start otherwise (fail fast — without a pin the
   browser has no target to fall back to). A malformed pin also refuses to start. When pinned, the
   proxy **forces** that target on every connect and ignores the client's host/port — for the **dial**
@@ -892,6 +938,8 @@ Security rules (ported exactly from the LLMage Jetty relay — do not loosen):
 - Only these request headers are forwarded upstream: `authorization`, `content-type`, `accept`,
   `x-api-key`, `anthropic-version`, `anthropic-dangerous-direct-browser-access`,
   `x-opencode-session` (never cookies, never `Origin`, never arbitrary client headers).
+- After forwarding policy is applied, requests to `api.commandcode.ai` additionally receive the
+  provider-mandated `x-cmd-zdr: 1` header from `LlmRelay`; browsers neither supply nor override it.
 - The target scheme must be `https`, or `http` **only** for `localhost` / `127.0.0.1` / `::1` /
   `0.0.0.0` (relayed bodies carry the user's key, which must never cross the wire in cleartext).
 - Cloud-metadata hosts `169.254.169.254`, `169.254.170.2`, `metadata.google.internal` are blocked.

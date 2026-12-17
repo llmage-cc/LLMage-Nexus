@@ -1,0 +1,106 @@
+/* Rule 1 (2026-12-04): the phone turn-and-phase pill and the dial it opens.
+   Mounted only at ≤600 px, inside the phone dock above the hand. */
+
+.phone-phase-chrome {
+  position: relative;
+  /* The dock's own layer: above every board piece (cards 15, the hand 20, the
+     spread stacks 30, the combat ledger 33) and below every panel that can
+     cover the board — the side panel (34), the top bar (36), the drawer (40),
+     menus (198/200) and dialogs (500+). 2100 put the pill and the bar over the
+     log/transcripts panel and over every modal backdrop. */
+  z-index: 33;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+  width: 100%;
+  min-width: 0;
+}
+
+.phone-phase-chrome > * {
+  pointer-events: auto;
+}
+
+.turn-pill {
+  align-self: flex-start;
+  max-width: min(76%, 300px);
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  font: inherit;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-2);
+  background: rgb(var(--ink-1-rgb, 11 16 27) / 0.95);
+  color: var(--fg-2);
+  box-shadow: 0 4px 14px var(--shade-3);
+  cursor: pointer;
+  overflow: hidden;
+  font-family: var(--font-display, sans-serif);
+}
+
+.turn-pill.is-your-turn {
+  border-color: rgb(var(--gold-rgb) / 0.55);
+}
+
+.turn-pill.is-mine {
+  box-shadow: 0 0 0 1px rgb(var(--gold-rgb) / 0.45), 0 4px 16px rgb(var(--gold-rgb) / 0.3);
+}
+
+.turn-pill.is-open {
+  background: rgb(var(--ink-1-rgb, 11 16 27) / 1);
+  border-color: var(--gold-500);
+}
+
+/* Watching (replay or spectator): a label, not a control — no pointer cue. */
+.turn-pill--info {
+  cursor: default;
+}
+
+.turn-pill-step {
+  flex-shrink: 0;
+  font-size: var(--fs-2xs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gold-500);
+}
+
+.turn-pill-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--fg-hi);
+}
+
+.turn-pill-clock {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-0h);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-2);
+}
+
+/* The opened dial floats over the board, above the pill; tapping outside it
+   (or the pill again, or Escape) closes it. */
+.phone-phase-dial {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--sp-2));
+  transform: translateX(-50%);
+  z-index: 33;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.phone-phase-dial > .phase-dial {
+  pointer-events: auto;
+}

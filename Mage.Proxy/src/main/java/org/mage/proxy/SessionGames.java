@@ -1,5 +1,6 @@
 package org.mage.proxy;
 
+import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -57,6 +58,15 @@ final class SessionGames {
 
     int inProgressCount() {
         return inProgress.size();
+    }
+
+    /**
+     * The games being played or watched right now. A copy: the admin aggregate unions the ids of
+     * every session (one game can be played by one and watched by another), so a live view would
+     * be iterated while the callback thread mutates it.
+     */
+    Set<UUID> inProgressIds() {
+        return new HashSet<>(inProgress);
     }
 
     int ownedCount() {

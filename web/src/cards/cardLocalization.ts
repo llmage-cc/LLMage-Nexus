@@ -10,6 +10,16 @@ const inflight = new Map<string, Promise<string | null>>()
 const textMemoryCache = new Map<string, LocalizedCardText>()
 const textInflight = new Map<string, Promise<LocalizedCardText | null>>()
 
+/** The localStorage keys this module has written, so the test reset can take exactly those back out. */
+const persistedKeys = new Set<string>()
+
+function persistTranslation(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+    persistedKeys.add(key)
+  } catch {}
+}
+
 /** The part of a Scryfall `/cards/search` answer this module reads. */
 interface ScryfallSearchJson {
   data?: ScryfallCardJson[]
@@ -52,9 +62,7 @@ export function setCachedCardName(englishName: string, translatedName: string, l
   if (!englishName || !translatedName || lang === 'en') return
   const cacheKey = `${lang}:${englishName.trim().toLowerCase()}`
   memoryCache.set(cacheKey, translatedName)
-  try {
-    localStorage.setItem(`${STORAGE_PREFIX}${cacheKey}`, translatedName)
-  } catch {}
+  persistTranslation(`${STORAGE_PREFIX}${cacheKey}`, translatedName)
 }
 
 export type LocalizableCard =
@@ -227,9 +235,7 @@ export function setCachedCardText(englishName: string, text: LocalizedCardText, 
   if (!text.name && !text.typeLine && !text.rules?.length) return
   const cacheKey = `${lang}:${englishName.trim().toLowerCase()}`
   textMemoryCache.set(cacheKey, text)
-  try {
-    localStorage.setItem(`${TEXT_STORAGE_PREFIX}${cacheKey}`, JSON.stringify(text))
-  } catch {}
+  persistTranslation(`${TEXT_STORAGE_PREFIX}${cacheKey}`, JSON.stringify(text))
 }
 
 function localizedTextFromScryfall(data: ScryfallCardJson | null, faceName: string): LocalizedCardText | null {
@@ -341,4 +347,10 @@ export function resetCardLocalizationCacheForTest(): void {
   inflight.clear()
   textMemoryCache.clear()
   textInflight.clear()
+  for (const key of persistedKeys) {
+    try {
+      localStorage.removeItem(key)
+    } catch {}
+  }
+  persistedKeys.clear()
 }

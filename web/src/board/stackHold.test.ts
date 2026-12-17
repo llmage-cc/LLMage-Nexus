@@ -63,6 +63,45 @@ describe('useDisplayedStack', () => {
     rerender({ game: { stack: {} }, id: 'g2' })
     expect(Object.keys(result.current)).toEqual([])
   })
+
+  it('FX-7: a frozen view (replay) never holds a spell that left the stack', () => {
+    const { result, rerender } = renderHook(
+      ({ game, frozen }) => useDisplayedStack(game, 'g1', frozen),
+      { initialProps: { game: { stack: stackOf('a', 'b') } as { stack?: Record<string, CardView> } | null, frozen: true } },
+    )
+    expect(Object.keys(result.current)).toEqual(['a', 'b'])
+    rerender({ game: { stack: stackOf('b') }, frozen: true })
+    expect(Object.keys(result.current)).toEqual(['b'])
+    rerender({ game: { stack: {} }, frozen: true })
+    expect(Object.keys(result.current)).toEqual([])
+  })
+
+  it('FX-7: entering a frozen view drops a hold the live path had already taken', () => {
+    const { result, rerender } = renderHook(
+      ({ game, frozen }) => useDisplayedStack(game, 'g1', frozen),
+      { initialProps: { game: { stack: stackOf('a', 'b') } as { stack?: Record<string, CardView> } | null, frozen: false } },
+    )
+    rerender({ game: { stack: stackOf('b') }, frozen: false })
+    expect(Object.keys(result.current)).toEqual(['a', 'b'])
+
+    // The first replay frame arrives while 'a' is still held: the gate must release it.
+    rerender({ game: { stack: stackOf('b') }, frozen: true })
+    expect(Object.keys(result.current)).toEqual(['b'])
+  })
+
+  it('FX-7: the hold engages again once the view is live', () => {
+    const { result, rerender } = renderHook(
+      ({ game, frozen }) => useDisplayedStack(game, 'g1', frozen),
+      { initialProps: { game: { stack: stackOf('a') } as { stack?: Record<string, CardView> } | null, frozen: true } },
+    )
+    rerender({ game: { stack: {} }, frozen: true })
+    expect(Object.keys(result.current)).toEqual([])
+
+    rerender({ game: { stack: stackOf('b') }, frozen: false })
+    expect(Object.keys(result.current)).toEqual(['b'])
+    rerender({ game: { stack: {} }, frozen: false })
+    expect(Object.keys(result.current)).toEqual(['b'])
+  })
 })
 
 describe('enqueueStackResolve', () => {

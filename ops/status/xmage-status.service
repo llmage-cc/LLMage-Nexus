@@ -1,3 +1,5 @@
+# Runs as the xmage-status service account from an install prefix (/opt/xmage-status).
+# Create the account and the prefix first; see "Install" in ops/status/README.md.
 [Unit]
 Description=XMage Nexus status dashboard (LAN only, never tunnelled)
 Wants=network-online.target
@@ -5,19 +7,22 @@ After=network-online.target xmage-proxy.service
 
 [Service]
 Type=simple
-User=adam
-WorkingDirectory=/home/adam/xmage-status
+User=xmage-status
+WorkingDirectory=/opt/xmage-status
 Environment=STATUS_PORT=8790
 Environment=STATUS_BIND=0.0.0.0
-Environment=STATUS_ALLOW=192.168.1.0/24
-Environment=STATUS_DB=/home/adam/xmage-status/data/status.db
-Environment=REPORTS_DIR=/home/adam/Escritorio/xmage-nexus/reports
-ExecStart=/usr/bin/node --no-warnings /home/adam/xmage-status/server.mjs
+# Narrow the allow-list to your LAN subnet; unset means the RFC1918 defaults
+# (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12).
+# Environment=STATUS_ALLOW=<lan-subnet>
+Environment=STATUS_DB=/opt/xmage-status/data/status.db
+# Optional: the proxy's --reportsDir, so the Reports tab can open stored reports.
+# Environment=REPORTS_DIR=/var/lib/xmage-proxy/reports
+ExecStart=/usr/bin/node --no-warnings /opt/xmage-status/server.mjs
 Restart=always
 RestartSec=5
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/home/adam/xmage-status/data
+ReadWritePaths=/opt/xmage-status/data
 PrivateTmp=true
 MemoryMax=512M
 

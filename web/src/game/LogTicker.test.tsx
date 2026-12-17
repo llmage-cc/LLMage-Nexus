@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LogTicker from './LogTicker'
 import CombatLedger from './CombatLedger'
@@ -9,6 +10,24 @@ import { makeCard, makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import { emphasize, tickerLines } from './logTickerModel'
 import type { ActionFeedItem } from './gameEventParser'
 import { loadLogTickerExpanded, saveLogTickerExpanded } from '../state/persistence'
+
+const hereDir = import.meta.url.slice('file://'.length).replace(/\/[^/]*$/, '')
+const logTickerCss = readFileSync(`${hereDir}/LogTicker.css`, 'utf8')
+
+function mediaBlock(css: string, query: string): string {
+  const at = css.indexOf(`@media (${query})`)
+  if (at < 0) return ''
+  const open = css.indexOf('{', at)
+  let depth = 0
+  for (let i = open; i < css.length; i++) {
+    if (css[i] === '{') depth++
+    else if (css[i] === '}') {
+      depth--
+      if (depth === 0) return css.slice(open + 1, i)
+    }
+  }
+  return ''
+}
 
 function log(...lines: string[]) {
   return lines.map((text, i) => ({ id: i + 1, time: 1000 + i, text, from: 'game', channel: 'game' as const }))
@@ -21,6 +40,7 @@ describe('LogTicker', () => {
   })
   afterEach(() => {
     cleanup()
+    vi.unstubAllGlobals()
     setState({ log: [], game: null })
   })
 
@@ -71,6 +91,50 @@ describe('LogTicker', () => {
     fireEvent.click(again.getByTestId('log-ticker-toggle'))
     expect(again.getAllByTestId('log-ticker-line')).toHaveLength(1)
     expect(loadLogTickerExpanded()).toBe(false)
+  })
+
+  it('PHONE: keeps the corner ticker to one line without the inline expander; a tap opens the full log', () => {
+    saveLogTickerExpanded(true)
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 600px)',
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }))
+    setState({ log: log('Adam plays Forest', 'Adam plays Swamp', 'Mira casts Counterspell', 'Tobias casts Lightning Bolt', 'Adam casts Pact of Negation') })
+    const openPanel = vi.fn()
+    const { getAllByTestId, getByTestId, queryByTestId } = render(
+      <ChromeActionsContext.Provider value={{ openPanel, sidePanelOpen: false }}>
+        <LogTicker />
+      </ChromeActionsContext.Provider>,
+    )
+    expect(getAllByTestId('log-ticker-line')).toHaveLength(1)
+    expect(getAllByTestId('log-ticker-line')[0].textContent).toContain('Pact of Negation')
+    expect(queryByTestId('log-ticker-toggle')).toBeNull()
+    expect(getByTestId('log-ticker').getAttribute('data-expanded')).toBe('0')
+    fireEvent.click(getByTestId('log-ticker'))
+    expect(openPanel).toHaveBeenCalledWith('log')
+    saveLogTickerExpanded(false)
+  })
+})
+
+describe('phone corner contract', () => {
+  it('PHONE: docks the collapsed ticker in the free left corner under the seats, above the own status row', () => {
+    const phone = mediaBlock(logTickerCss, 'max-width: 600px')
+    expect(phone, 'the phone rule exists').not.toBe('')
+    expect(phone).toMatch(/\.game--phone[^{]*\.log-ticker\s*\{[^}]*left:\s*var\(--sp-2\)/)
+    expect(phone).toMatch(/right:\s*auto/)
+    expect(phone).toMatch(/top:\s*auto/)
+    expect(phone).toMatch(/bottom:\s*max\(calc\(var\(--own-bar-offset,\s*0px\)\s*\+\s*var\(--sp-1h\)\),\s*calc\(var\(--dock-clear,\s*0px\)\s*\+\s*var\(--sp-2\)\)\)/)
+    expect(phone).toMatch(/transform:\s*none/)
+    expect(phone).toMatch(/width:\s*min\(200px,\s*52vw\)/)
+    expect(phone).toMatch(/min-height:\s*28px/)
+    expect(phone).toMatch(/text-overflow:\s*ellipsis/)
+    expect(phone).toMatch(/white-space:\s*nowrap/)
   })
 })
 

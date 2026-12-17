@@ -94,7 +94,10 @@ function PlayerQuitTag({ score }: { score: ParsedPlayerScore }) {
   )
 }
 
-export function formatMatchDuration(startTime?: number | string, endTime?: number | string): string {
+export function formatMatchDuration(
+  startTime?: number | string | null,
+  endTime?: number | string | null,
+): string {
   if (!startTime || !endTime) return ''
   const start = typeof startTime === 'string' ? new Date(startTime).getTime() : startTime
   const end = typeof endTime === 'string' ? new Date(endTime).getTime() : endTime
@@ -110,7 +113,7 @@ export function formatMatchDuration(startTime?: number | string, endTime?: numbe
   return `${hours}h ${remMins}m`
 }
 
-export function formatRelativeTime(timestamp?: number | string): string {
+export function formatRelativeTime(timestamp?: number | string | null): string {
   if (!timestamp) return ''
   const time = typeof timestamp === 'string' ? new Date(timestamp).getTime() : timestamp
   if (isNaN(time)) return ''

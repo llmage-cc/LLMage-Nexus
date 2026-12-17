@@ -413,6 +413,12 @@
   }
 }
 
+@media (max-width: 600px) {
+  .stack-deck {
+    z-index: 27;
+  }
+}
+
 /* A group of identical entries reads as a pile: the cards beneath peek out
    below the bottom edge of the row, so ×N is visible at a glance. */
 .stack-deck-tab.is-group {

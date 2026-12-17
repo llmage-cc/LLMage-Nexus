@@ -11,23 +11,27 @@ Pick what matches your task — `web/` is fully isolated, you do **not** need
 Java/Maven to work on the client alone:
 
 - **Variant A — web-only** (UI, board, lobby, deterministic tests): `npm --prefix web install`, then `npm --prefix web run dev`. Full steps in `readme.md` ("Variant A").
-- **Variant B — full stack** (real games, protocol work): `node scripts/install.mjs`, then `node scripts/ctl.mjs start all`. Full steps in `readme.md` ("Variant B").
+- **Variant B — full stack** (real games, protocol work): point at the separate XMage engine checkout (clone it and set `NEXUS_FORK_DIR`, or place it at `../xmage-fork`; see [self-hosting quickstart](docs/getting-started/self-hosting-quickstart.md)), then `node scripts/install.mjs`, then `node scripts/ctl.mjs start all`. Full steps in `readme.md` ("Variant B").
 
 ## Everyday commands
 
 ```bash
 node scripts/ctl.mjs start|stop|restart|status [server|proxy|vite|all]
 node scripts/tail.mjs [server|proxy|vite|all] [lines]   # logs in .run/*.log
-node scripts/test.mjs [layer...]                        # unit coverage typecheck build java self-test human-test verify verify-restart fuzz e2e i18n
+node scripts/test.mjs [layer...]                        # unit coverage typecheck build java self-test human-test verify verify-restart fuzz e2e i18n scripts
 ```
 
 After touching `web/`: run `unit` + `typecheck` (`build` if the build changed).
+`npm --prefix web run test:local -- <vitest args>` is the same unit layer with
+`NEXUS_FORK_DIR` pointed at the engine trunk, so the three engine-source coverage
+guards (`engineViewCoverage`, `serverStateCoverage`, `hintCoverage`) do not read
+the upstream `../xmage-fork`.
 After touching proxy Java: run `java` + `node scripts/build.mjs proxy` +
 `node scripts/ctl.mjs restart proxy`. Before declaring anything done, run the
 layers your change touches (for `web/`: `unit`, `typecheck` and
 `npm --prefix web run test:e2e:changed`; the stack layers when the proxy or the
-protocol changed) and check that the remote CI is green: it runs the whole fake
-e2e sharded on every push. See `docs/testing.md`.
+protocol changed) and check that the local suite is green: `npm --prefix web
+run test:e2e` runs the whole fake e2e. See `docs/developer-guide/testing.md`.
 
 ## Recipes
 
@@ -45,9 +49,8 @@ The server sends callbacks like `GAME_ASK`, `GAME_TARGET`,
    bodies live in `web/src/state/events/<domain>.ts`: `chat/game/prompts/`
    `sideboard/draft/tournament/replay/views`).
 4. Add/refresh its row in `web/INTERACTION_COVERAGE.md` (callback, mechanic,
-   test ref, date). The `callbackCoverage.test.ts` guard is meant to fail otherwise;
-   today its matrix leg soft-skips (it resolves `web/src/INTERACTION_COVERAGE.md`,
-   one directory too deep), so keeping the row current is on you.
+   test ref, date). The `callbackCoverage.test.ts` guard fails when the matrix is
+   missing or omits a callback from its authoritative callback list.
 
 ### Adding a Java view type
 
@@ -78,14 +81,14 @@ When the client needs to send a new action to the server:
 
 ### Adding a mechanic (recorded-frame workflow)
 
-New mechanics ship with a real-protocol golden frame so CI replays them
+New mechanics ship with a real-protocol golden frame so the unit and e2e layers replay them
 without depending on the public server:
 
 1. Register a driver in `scripts/record.mjs` (deck + `onSelect` script + `captureWhen`).
 2. Run it against the local server; it dumps `web/fixtures/recorded/<mechanic>.json` + a `manifest.json` invariant.
 3. `web/fixtures/recorded.test.ts` validates the frame against the contract; `web/e2e/recorded.spec.ts` replays it in the `FakeServer`.
 
-## Rules that CI enforces (or humans will ask about)
+## Rules the test suite enforces (or humans will ask about)
 
 - **Generated files are read-only**: `types.generated.ts`, `schema.generated.ts`
   (and friends under `gen-*:validate`). Regenerate, then fix the code.
@@ -112,6 +115,7 @@ without depending on the public server:
 | `Gateway.java` | WS transport: `byConn`/`byAccount`, origin check, rate limit |
 | `Info/Table/Tournament/GameCommands.java` | Action routing + implementations |
 | `CommandContext.java` / `JsonArgs.java` / `ProxyProtocol.java` / `ErrorClassifier.java` | Router context, defensive arg readers, envelopes, error codes |
+| `AuthorizedConnections.java` / `PendingPrompts.java` | Per-session attachments, resumable outbound stream, and replay of an unanswered client-key `llm_prompt` to a late non-resume attach |
 | `MatchOptionsParser.java` / `SimManager.java` / `SimPlayer.java` | Match/tournament options, SIM bot lifecycle, deterministic test bot (dev-only: SIM is OFF unless the proxy starts with `--sim on`; SIM seats are rejected otherwise) |
 | `JsonUtil.java` | Reflection Java → JSON serializer (camelCase 1:1, see `Mage.Proxy/README.md`) |
 | `DeckJson.java` / `DeckValidation.java` | Deck JSON parsing (printing normalization + by-name resolution at the edge) + advisory validation (`validateDeck`, `validateDeckFormat`, `commanderEligibility`) |
@@ -150,7 +154,7 @@ without depending on the public server:
 - Open PRs against `main`/`master` with the PR template checklist
   (`.github/PULL_REQUEST_TEMPLATE.md`): layers run, docs updated, no generated files.
 - Protocol reference: `Mage.Proxy/README.md` (actions, events, serialization).
-  Architecture and testing details: `docs/architecture.md`, `docs/protocol.md`, `docs/testing.md`.
+  Architecture, protocol, and testing details: `docs/developer-guide/architecture.md`, `docs/developer-guide/protocol.md`, `docs/developer-guide/testing.md`.
 
 ## Common pitfalls
 
@@ -167,5 +171,5 @@ without depending on the public server:
    in the shaded jar — see `docs/lessons.md`).
 5. **Restart server + proxy together** (`ctl.mjs restart all`); restarting only
    the proxy leaves the first login hanging. Anonymous login to
-   `beta.xmage.today` works — the local server is the CI oracle because it is
+   `beta.xmage.today` works — the local server is the test oracle because it is
    **deterministic**, not because beta is broken.

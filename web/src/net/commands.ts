@@ -1,6 +1,6 @@
 import { Gateway } from './Gateway'
 import { getBrowserId } from './browserId'
-import type { DeckJson, ResultEnvelope } from './types'
+import type { DeckJson, ResultEnvelope, TableView } from './types'
 import type { DraftReport } from '../system/report'
 
 /** Tipo de juego y tipo de jugador reales del servidor (getGameTypes/getPlayerTypes). */
@@ -205,6 +205,17 @@ export async function swapSeats(tableId: string, seatNum1: number, seatNum2: num
 
 export async function watchTable(tableId: string) {
   return getGateway().send('watchTable', { tableId })
+}
+
+/**
+ * Current lobby tables (proxy `getTables`). TV Mode uses this as its bounded
+ * discovery poll while the pushed lobby snapshot is throttled during a game.
+ * A failed call returns an empty list: callers treat it as "no candidates
+ * this tick", never as an authoritative empty lobby.
+ */
+export async function getTables(roomId?: string): Promise<TableView[]> {
+  const res = await getGateway().send<TableView[]>('getTables', roomId ? { roomId } : {})
+  return res.ok && Array.isArray(res.data) ? res.data : []
 }
 
 export async function watchGame(gameId: string) {
@@ -480,6 +491,14 @@ export interface ReplayFileMeta {
   startTime?: string
   endTime?: string
   savedAt?: string
+  /** PlayerType per seat, player order; absent on saves that predate it. */
+  playerTypes?: string[]
+  /** Rating per seat, player order (0 = unmeasured); absent on older saves. */
+  ratings?: number[]
+  /** Match time limit in minutes; null when the table had none. */
+  timeLimitMin?: number | null
+  /** True only for a game played at a password-protected table. */
+  private?: boolean
 }
 
 /** One saved `<uuid>.game` file as the proxy lists it. */

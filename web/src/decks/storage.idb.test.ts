@@ -8,6 +8,8 @@ import type { DeckV2 } from './types'
 const idb = new Map<string, unknown>()
 const idbFail = { keys: false, get: false, set: false, del: false }
 let idbSetBudget = Infinity
+let idbKeysFailures = 0
+let idbGetFailures = 0
 
 vi.mock('idb-keyval', () => ({
   // The real createStore opens the DB right away: without `indexedDB` it throws.
@@ -16,11 +18,17 @@ vi.mock('idb-keyval', () => ({
     return 'store'
   },
   keys: async () => {
-    if (idbFail.keys) throw new Error('idb keys')
+    if (idbFail.keys || idbKeysFailures > 0) {
+      idbKeysFailures -= 1
+      throw new Error('idb keys')
+    }
     return [...idb.keys()]
   },
   get: async (k: string) => {
-    if (idbFail.get) throw new Error('idb get')
+    if (idbFail.get || idbGetFailures > 0) {
+      idbGetFailures -= 1
+      throw new Error('idb get')
+    }
     return idb.get(k)
   },
   set: async (k: string, v: unknown) => {
@@ -79,6 +87,8 @@ beforeEach(() => {
   ls.clear()
   Object.assign(idbFail, { keys: false, get: false, set: false, del: false })
   idbSetBudget = Infinity
+  idbKeysFailures = 0
+  idbGetFailures = 0
   vi.stubGlobal('localStorage', fakeLS)
   vi.stubGlobal('indexedDB', {})
   vi.spyOn(console, 'info').mockImplementation(() => {})
@@ -108,6 +118,24 @@ describe('IdbDeckStorage', () => {
     await s.del('a')
     expect(await s.get('a')).toBeNull()
     expect(await s.count()).toBe(1)
+  })
+
+  it('a single failed IndexedDB read on a fresh page does not empty the list', async () => {
+    // Page 1 writes the deck. `put` returns after IndexedDB, so the
+    // localStorage mirror stays empty (that is the design: no double copy).
+    const first = await freshStorage()
+    await first.put(make('a'))
+
+    // Page 2 is the reload: the first read races the previous page's
+    // connection closing and is rejected once. Before the retry, list()/get()
+    // swallowed that rejection and answered from the empty mirror, so My
+    // Decks read 0 while the deck was still on disk.
+    const reloaded = await freshStorage()
+    idbKeysFailures = 1
+    expect((await reloaded.list()).map((d) => d.id)).toEqual(['a'])
+
+    idbGetFailures = 1
+    expect((await reloaded.get('a'))!.name).toBe('a')
   })
 
   it('put stamps updatedAt and fills a missing createdAt', async () => {

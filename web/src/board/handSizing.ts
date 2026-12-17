@@ -93,8 +93,14 @@ export interface HandSideReserve {
  *  centre reserves its inner edge (plus the gap) from the left edge; one right of it, from the right. */
 export function computeHandSideReserve(band: HandSpan, panels: HandSpan[]): HandSideReserve {
   const mid = (band.left + band.right) / 2
+  const bandW = band.right - band.left
   const reserve = { left: 0, right: 0 }
   for (const panel of panels) {
+    // A panel that spans most of the band is not "beside" the fan: it is the
+    // own status row (or another full-width strip) sitting behind it. Reserving
+    // its inner edge would swallow the whole band and the fan would keep its
+    // maximum card width, overflowing a phone-width window.
+    if (bandW > 0 && panel.right - panel.left > bandW * 0.6) continue
     if ((panel.left + panel.right) / 2 < mid) {
       const inset = panel.right - band.left
       if (inset > 0) reserve.left = Math.max(reserve.left, inset + HAND_BAR_PANEL_GAP_PX)

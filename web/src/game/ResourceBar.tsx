@@ -233,6 +233,8 @@ export default function ResourceBar({
           targetIds={targetIds}
           onTargetClick={onTargetClick}
           isLibrary={true}
+          pile="library"
+          owner={player.playerId}
         />
       )}
       {openPile === 'graveyard' && (
@@ -244,6 +246,8 @@ export default function ResourceBar({
           onPlayCard={onPlayCrossZone}
           targetIds={targetIds}
           onTargetClick={onTargetClick}
+          pile="graveyard"
+          owner={player.playerId}
         />
       )}
       {openPile === 'exile' && (
@@ -255,6 +259,8 @@ export default function ResourceBar({
           onPlayCard={onPlayCrossZone}
           targetIds={targetIds}
           onTargetClick={onTargetClick}
+          pile="exile"
+          owner={player.playerId}
         />
       )}
       {openPile === 'crosszone' && (
@@ -401,6 +407,7 @@ export default function ResourceBar({
 
               <button
                 type="button"
+                data-testid="pile-chip-graveyard"
                 data-graveyard-count={graveyardCount}
                 className={`resource-chip graveyard-chip clickable-pile ${counts.graveyard > 0 ? 'has-playable' : ''}${graveyardHighlight ? ' target-zone' : ''}`}
                 title={graveyardTitle}

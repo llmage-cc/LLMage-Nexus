@@ -8,10 +8,12 @@
  * server or the proxy — and performs the call:
  *
  *   1. Browser-direct `fetch` to the provider when it serves CORS headers
- *      (OpenAI, OpenRouter, Groq, a local Ollama, any custom endpoint).
- *   2. Same-origin `/llm-relay?url=…` when the endpoint is a provider known to
- *      send no CORS headers (the proxy relay echoes the bytes and adds CORS
- *      headers; it never reads, logs or stores `Authorization`).
+ *      (OpenAI, OpenRouter, Groq, a local Ollama, custom endpoints on direct hosts).
+ *   2. Same-origin `/llm-relay?url=…` when the provider sends no CORS headers,
+ *      or when its CORS policy excludes a required provider-policy header.
+ *      The relay echoes the bytes and adds CORS headers; it never reads, logs
+ *      or stores `Authorization`. Command Code's `x-cmd-zdr: 1` is injected
+ *      by the relay rather than exposed to browser-side omission or alteration.
  *
  * The key lives in module memory only (`llmSeatKeys`): never localStorage,
  * sessionStorage, cookies, logs, or any WebSocket frame. A page refresh drops

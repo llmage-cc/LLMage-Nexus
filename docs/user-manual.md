@@ -1,6 +1,6 @@
 # User manual — playing on XMage Nexus
 
-> **LLMage Nexus documentation:** for the current guides see [Lobby](player-guide/lobby.md) and [Board and controls](player-guide/board-and-controls.md). This page is inherited from upstream XMage Nexus and may lag behind the client.
+> **LLMage Nexus documentation:** for the current guides see [Lobby](player-guide/lobby.md) and [Board and controls](player-guide/board-and-controls.md). This page is inherited from upstream XMage Nexus.
 
 The web client implements the full XMage experience in the browser: no install, one link, same rules engine as desktop.
 
@@ -11,7 +11,7 @@ The login screen has two independent sections:
 - **Proxy** (host/port, default `127.0.0.1:8787`): the WebSocket bridge. For zero-install play, point this at a shared proxy.
 - **XMage Server** (host/port, default `localhost:17171` or `beta.xmage.today:17171`): the target game server.
 
-Note: anonymous login to the public server (`beta.xmage.today`) **works** — it was measured at 17/17 logins (~1.6 s each). If a login is refused there, it is not a handshake flake: the server rejects any username longer than `maxUserNameLength` (**14**), and the `Can't receive server state before other data` line in the logs is only the symptom of a refused login. The login form caps the name at 14 characters for that reason.
+Note: anonymous login to the public server (`beta.xmage.today`) **works** — it was measured at 17/17 logins (~1.6 s each) — **on a matching XMage version only**. This build is on 1.4.63-V2, the same release as the public server, so a login there works; `play.llmage.cc` also runs 1.4.63-V2. If a login is refused for another reason, it is not a handshake flake: the server rejects any username longer than `maxUserNameLength` (**14**), and the `Can't receive server state before other data` line in the logs is only the symptom of a refused login. The login form caps the name at 14 characters for that reason.
 
 ## Lobby
 

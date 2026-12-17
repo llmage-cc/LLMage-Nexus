@@ -383,6 +383,7 @@ export default function LoginScreen() {
                     maxLength={14}
                     placeholder={t('login.username')}
                     autoComplete="username"
+                    data-testid="login-username"
                     required
                   />
                 </Field>
@@ -497,7 +498,7 @@ export default function LoginScreen() {
             </div>
           )}
   
-          <Button ref={submitRef} variant="primary" className="login-submit-btn" disabled={busy} type="submit">
+          <Button ref={submitRef} variant="primary" className="login-submit-btn" disabled={busy} type="submit" data-testid="login-connect">
             {busy ? (
               <span className="btn-connecting-wrap">
                 <ManaPips />

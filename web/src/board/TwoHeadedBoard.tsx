@@ -31,7 +31,7 @@ export default function TwoHeadedBoard({
   crossZonePlayables = [],
   onPlayCrossZone,
 }: BoardProps) {
-  const { me, opps, isSpectator } = useBoardPlayers(game, true)
+  const { me, opps, isSpectator, opponentSeats } = useBoardPlayers(game, true)
   const switchedHand = useSwitchedHand(game)
   const { seatState, toggleSeat } = useSeatStates()
   const presenter = useBoardPresenter({
@@ -126,7 +126,7 @@ export default function TwoHeadedBoard({
     <BoardShell
       className={shellClass}
       presenter={presenter}
-      handBar={!isSpectator ? {
+      handBar={!isSpectator && !opponentSeats ? {
         cards: switchedHand ?? game?.myHand ?? {},
         onCardClick: onPlayableClick,
         onHover: (card, rect) => handleCardHover(card, rect, { fromHand: true }),
@@ -147,8 +147,8 @@ export default function TwoHeadedBoard({
       {/* ── Bottom row ── */}
       <div className={`pod-row pod-row--bottom${rowIsOut([botLeft, botRight]) ? ' pod-row--out' : ''}`}>
         {/* Bottom-left: player or spectator-opp */}
-        <div className={`pod-cell pod-cell--me${!isSpectator || botLeft ? '' : ' pod-cell--empty'}${isSpectator ? seatCellClass(botLeft) : ''}`}>
-          {!isSpectator && botLeft === me ? (
+        <div className={`pod-cell${!isSpectator && !opponentSeats ? ' pod-cell--me' : ''}${!isSpectator || botLeft ? '' : ' pod-cell--empty'}${isSpectator || opponentSeats ? seatCellClass(botLeft) : ''}`}>
+          {!isSpectator && botLeft === me && !opponentSeats ? (
             <PlayerZone
               player={me}
               hand={game?.myHand ?? {}}

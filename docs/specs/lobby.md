@@ -195,7 +195,7 @@ account password. Reopening the client leaves the password field empty, and the 
 record has no password field at all. Table passwords (LBY-3, LBY-10) are unaffected: they are typed
 per table and never stored.
 
-- Why: the saved connection (`mage-web-connection`) was written with the password in plain text, so any
+- Why: the saved connection (`mage-web-conn`) was written with the password in plain text, so any
   reader of the browser's storage could take the account. The review of 2026-10-25 flagged it as a
   security issue alongside the design findings.
 - Guard: `src/state/persistence.test.ts` · `src/lobby/LoginScreen.ports.test.tsx`
@@ -289,3 +289,55 @@ placeholder never appears as a format in the table filters. Joining such a table
 - Why: a Commander Free For All table on beta.xmage.today showed `<DECK TYPE MISSING>` as its
   title (report of 2026-10-28); the text comes from `Table.getDeckType()` in the XMage server.
 - Guard: `src/lobby/TableCard.test.tsx` · `src/lobby/formatFamily.test.ts`
+
+### LBY-26 · Command Code browser-key calls always use the policy-enforcing relay
+Choosing **Command Code** for an LLM seat selects
+`https://api.commandcode.ai/provider/v1/chat/completions`. A browser-key call to that exact host
+uses the same-origin `/llm-relay`, including a custom path entered through **Other**. The proxy,
+not the browser, applies `x-cmd-zdr: 1` after request-header forwarding policy, and only to that
+exact host.
+
+- Why: matching only the preset URL would let a custom path bypass provider policy, while a suffix
+  match would trust lookalike domains.
+- Guard: none yet (`src/lobby/CreateTable/llmConfig.test.ts`, `src/llm/bridge.test.ts` and
+  `Mage.Proxy/src/test/java/org/mage/proxy/LlmRelayTest.java` cover routing and header injection
+  without carrying LBY-26 in their titles)
+
+### LBY-27 · A pending browser-key prompt reaches a late-attaching connection
+The proxy remembers the newest unanswered `llm_prompt` for a session. A non-resume attachment
+receives it after connecting; a resume uses the numbered outbound stream instead, so it arrives
+once. Only an answer or error for that request clears it, an older answer cannot clear a newer
+prompt, and a new server session drops the old pending prompt.
+
+- Why: the client-key prompt is not a game callback and is therefore absent from the game replay
+  cache; a separate handoff is needed when no authorized connection was present at issue time.
+- Guard: none yet (`Mage.Proxy/src/test/java/org/mage/proxy/PendingPromptReplayTest.java` covers
+  storage, attach, resume, clearing and session isolation without carrying LBY-27 in its titles)
+
+### LBY-28 · LLM personalities are explicit opt-in
+A fresh table or tournament LLM seat has **Personality Enabled** off. The checkbox starts
+unchecked, a fresh configuration sends `personalityEnabled: false`, and selecting the checkbox
+sends `true`. If no seat configuration is supplied at all, the field is omitted and the server
+default applies.
+
+- Why: an inherited server default must not silently give a newly configured seat a personality;
+  the player chooses that behavior per seat.
+- Guard: none yet (`src/lobby/CreateTable/LlmSeatConfigPanel.test.tsx` and
+  `src/lobby/CreateTable/llmConfig.test.ts` cover the default, explicit false and opt-in true
+  without carrying LBY-28 in their titles)
+
+### LBY-29 · Saved replays share one eligibility policy, and private tables never appear
+The replay browser and TV Mode's **Saved replays** channel apply the same four criteria — format,
+population (all/humans/bots), minimum Elo and maximum time limit — through `replayFilters.ts`
+(`replayPassesFilters`). A save whose sidecar lacks `playerTypes`, `ratings` or `timeLimitMin` is
+**unknown** for that criterion and passes: an older save must not be excluded from a channel it
+cannot describe. Format is the one field every sidecar generation carries, so it keeps its
+exact-match rule. A save whose sidecar marks the table `private` is never a row and never a TV
+candidate, for the first replay, the next one, or the idle filler; the save's sidecar owns the flag,
+so a finished-match row for the same game id is excluded too.
+
+- Why: one policy for two surfaces keeps a saved game from appearing in one list and vanishing from
+  the other, and a password-protected table must not leak into a public replay channel.
+- Guard: none yet (`src/lobby/replayFilters.test.ts` and `src/lobby/replayFiles.test.ts` cover the
+  four criteria, the unknown-passes rule and the private exclusion without carrying LBY-29 in their
+  titles)

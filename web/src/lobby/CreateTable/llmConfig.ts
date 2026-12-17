@@ -111,7 +111,10 @@ export const LLM_CONFIG_SECTIONS: LlmConfigSection[] = [
   {
     tab: 'personality',
     fields: [
-      { key: 'personalityEnabled', labelKey: 'create_llm_field_personality_enabled', type: 'checkbox', default: true },
+      // OFF by default: personalities add prompt noise and confound
+      // model-vs-model comparison. The checkbox stays available; the
+      // wire sends the boolean as-is, so ticking it opts this seat in.
+      { key: 'personalityEnabled', labelKey: 'create_llm_field_personality_enabled', type: 'checkbox', default: false },
       { key: 'personalityName', labelKey: 'create_llm_field_personality_name', type: 'personality', default: '', placeholderKey: 'create_llm_placeholder_personality' },
       { key: 'botName', labelKey: 'create_llm_field_bot_name', type: 'text', default: '', placeholderKey: 'create_llm_placeholder_bot_name' },
     ],
@@ -165,10 +168,10 @@ export interface LlmProviderOption {
   label: string
   endpoint: string
   /**
-   * The provider sends no CORS headers, so a browser-direct POST always fails:
-   * client-key calls for this endpoint route through the same-origin
-   * `/llm-relay` on the proxy. Single source of truth for the bridge's routing
-   * decision (see `isRelayEndpoint` / `web/src/llm/bridge.ts`).
+   * Browser-direct POST is unavailable, or its CORS policy cannot carry a
+   * required provider-policy header. Client-key calls for this endpoint route
+   * through the same-origin `/llm-relay` on the proxy. Single source of truth
+   * for the bridge's routing decision (see `isRelayEndpoint` / `web/src/llm/bridge.ts`).
    */
   needsRelay: boolean
   /** Present = not selectable; the reason is rendered after the label. */
@@ -181,6 +184,7 @@ export const LLM_PROVIDERS: LlmProviderOption[] = [
   { id: 'groq', label: 'Groq', endpoint: 'https://api.groq.com/openai/v1/chat/completions', needsRelay: false },
   { id: 'opencode-go', label: 'OpenCode Go', endpoint: 'https://opencode.ai/zen/go/v1/chat/completions', needsRelay: true },
   { id: 'ollama-cloud', label: 'Ollama Cloud', endpoint: 'https://ollama.com/v1/chat/completions', needsRelay: true },
+  { id: 'commandcode', label: 'Command Code', endpoint: 'https://api.commandcode.ai/provider/v1/chat/completions', needsRelay: true },
   { id: 'ollama-local', label: 'Local Ollama', endpoint: 'http://localhost:11434/v1/chat/completions', needsRelay: false },
   {
     id: 'anthropic',
@@ -191,15 +195,24 @@ export const LLM_PROVIDERS: LlmProviderOption[] = [
   },
 ]
 
+const RELAY_HOSTS = new Set(
+  LLM_PROVIDERS.filter((p) => p.needsRelay).map((p) => new URL(p.endpoint).hostname),
+)
+
 /**
  * Whether a client-key provider call for this endpoint must route via the
  * same-origin `/llm-relay` instead of going browser-direct. Derived from the
- * provider table's `needsRelay` so the dropdown and the routing can never
- * disagree; a custom endpoint outside the table (no entry) is called
- * browser-direct — it may serve CORS on its own.
+ * provider table's `needsRelay` hosts so the dropdown and the routing can never
+ * disagree. Custom paths on a relay host stay relayed (Command Code's ZDR
+ * cannot be bypassed through "Other"); a custom endpoint on any other host is
+ * called browser-direct — it may serve CORS on its own.
  */
 export function isRelayEndpoint(apiEndpoint: string): boolean {
-  return LLM_PROVIDERS.find((p) => p.endpoint === apiEndpoint)?.needsRelay === true
+  try {
+    return RELAY_HOSTS.has(new URL(apiEndpoint).hostname)
+  } catch {
+    return false
+  }
 }
 
 /** Select value for the free-text fallback option (never a stored endpoint). */

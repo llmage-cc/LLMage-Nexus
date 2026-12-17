@@ -189,30 +189,67 @@ describe('effectiveDrawerTab', () => {
 
 describe('splitAssistantMessage', () => {
   it('never splits non-assistant messages', () => {
-    expect(splitAssistantMessage('Reasoning: x', 'user')).toEqual({ decision: 'Reasoning: x', reasoning: '' })
+    expect(splitAssistantMessage('Reasoning: x', 'user')).toEqual({
+      decision: 'Reasoning: x',
+      reasoning: '',
+      reasoningHidden: false,
+    })
   })
 
   it('splits a [model_reasoning] fence', () => {
     expect(splitAssistantMessage('Answer A\n[model_reasoning]why[/model_reasoning]', 'assistant')).toEqual({
       decision: 'Answer A',
       reasoning: 'why',
+      reasoningHidden: false,
     })
   })
 
   it('keeps an unterminated fence as reasoning', () => {
-    const { decision, reasoning } = splitAssistantMessage('Answer\n[model_reasoning]still thinking', 'assistant')
+    const { decision, reasoning, reasoningHidden } = splitAssistantMessage(
+      'Answer\n[model_reasoning]still thinking',
+      'assistant',
+    )
     expect(decision).toBe('Answer')
     expect(reasoning).toBe('still thinking')
+    expect(reasoningHidden).toBe(false)
   })
 
   it('splits the legacy Reasoning: shape (case-insensitive)', () => {
-    const { decision, reasoning } = splitAssistantMessage('Decision: 3\nreasoning: because', 'assistant')
+    const { decision, reasoning, reasoningHidden } = splitAssistantMessage(
+      'Decision: 3\nreasoning: because',
+      'assistant',
+    )
     expect(decision).toBe('Decision: 3')
     expect(reasoning).toBe('reasoning: because')
+    expect(reasoningHidden).toBe(false)
   })
 
   it('leaves a plain assistant message intact', () => {
-    expect(splitAssistantMessage('just an answer', 'assistant')).toEqual({ decision: 'just an answer', reasoning: '' })
+    expect(splitAssistantMessage('just an answer', 'assistant')).toEqual({
+      decision: 'just an answer',
+      reasoning: '',
+      reasoningHidden: false,
+    })
+  })
+
+  it('marks a fence with no reasoning text as hidden', () => {
+    // The in-band hidden-reasoning marker: the fence exists (the model reasoned)
+    // but its body is empty (the provider returned no text).
+    expect(splitAssistantMessage('Answer\n[model_reasoning]\n\n[/model_reasoning]', 'assistant')).toEqual({
+      decision: 'Answer',
+      reasoning: '',
+      reasoningHidden: true,
+    })
+  })
+
+  it('does not treat an unclosed fence with nothing after it as hidden reasoning', () => {
+    // A cut-off message, not a hidden-thinking provider: only a closed fence
+    // with an empty body is the in-band hidden-reasoning marker.
+    expect(splitAssistantMessage('Answer\n[model_reasoning]  ', 'assistant')).toEqual({
+      decision: 'Answer',
+      reasoning: '',
+      reasoningHidden: false,
+    })
   })
 })
 

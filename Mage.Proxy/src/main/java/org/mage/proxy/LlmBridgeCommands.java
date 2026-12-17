@@ -57,6 +57,7 @@ final class LlmBridgeCommands {
                 ? JsonArgs.str(args, "thinking", null) : null;
         int httpStatus = JsonArgs.getInt(args, "httpStatus", 0);
         boolean ok = LlmDecisionSupport.decision(ctx.session(), rid, rawResponse, thinking, httpStatus);
+        ctx.clearPendingPrompt(rid);
         ctx.gateway().send(conn, ProxyProtocol.resultJson("llm_decision", requestId, ok,
                 ok ? null : ProxyProtocol.ERR_FAILED, null));
     }
@@ -75,6 +76,7 @@ final class LlmBridgeCommands {
         boolean retryable = JsonArgs.getBool(args, "retryable", false);
         int httpStatus = JsonArgs.getInt(args, "httpStatus", 0);
         boolean ok = LlmDecisionSupport.error(ctx.session(), rid, message, retryable, httpStatus);
+        ctx.clearPendingPrompt(rid);
         ctx.gateway().send(conn, ProxyProtocol.resultJson("llm_error", requestId, ok,
                 ok ? null : ProxyProtocol.ERR_FAILED, null));
     }

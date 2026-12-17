@@ -1,17 +1,17 @@
 {
   "total": {
     "lines": {
-      "pct": 84.96
+      "pct": 85.3
     },
     "functions": {
-      "pct": 79.05
+      "pct": 80.76
     },
     "branches": {
-      "pct": 73.59
+      "pct": 74.47
     },
     "statements": {
-      "pct": 82.27
+      "pct": 82.68
     }
   },
-  "recordedAt": "2026-10-24T08:06:17.609Z"
+  "recordedAt": "2026-11-29T16:34:54.362Z"
 }

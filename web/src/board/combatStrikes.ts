@@ -332,6 +332,17 @@ export function clearCombatSnapshots(): void {
   if (hadImpacts) impactsChanged()
 }
 
+/**
+ * Drops the pending hold/impact of one combatant. A game boundary makes the previous
+ * game's holds meaningless, so the display hooks reset their own id instead of holding a
+ * value that will never be struck again.
+ */
+export function clearCombatHold(id: string | null | undefined): void {
+  if (!id) return
+  holds.delete(id)
+  if (impacts.delete(id)) impactsChanged()
+}
+
 export function strikeVector(from: DOMRect, to: DOMRect): { dx: number; dy: number } {
   const dx = to.left + to.width / 2 - (from.left + from.width / 2)
   const dy = to.top + to.height / 2 - (from.top + from.height / 2)

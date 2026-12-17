@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { usePhase, useStore, loadConn, doConnect, probeProxyConfig } from './state/store'
+import { appPhase } from './appPhase'
 import { saveConn } from './state/persistence'
 import { isDeploymentLocked } from './setup/deploymentLock'
 import { linkBanner } from './system/linkBanner'
@@ -29,6 +30,8 @@ import SetupWizard from './setup/SetupWizard'
 import { OPEN_SETUP_EVENT } from './setup/setupFlag'
 import { bootPlanFromStorage } from './setup/bootRestore'
 import GameEndDialog from './game/GameEndDialog'
+import TvModeDialog from './lobby/tv/TvModeDialog'
+import TvCountdown from './lobby/tv/TvCountdown'
 import EliminatedDialog from './game/EliminatedDialog'
 import ConfirmHost from './ui/ConfirmHost'
 import DraftScreen from './game/DraftScreen'
@@ -224,7 +227,7 @@ export default function App() {
           {t('common', banner.key, { n: banner.n })}
         </div>
       )}
-      <div key={screenKey} className={screenKey === 'game' ? 'screen-root' : 'screen-root screen-enter'}>
+      <div key={screenKey} className={screenKey === 'game' ? 'screen-root' : 'screen-root screen-enter'} data-phase={appPhase(phase)}>
         {phase === 'lobby' ? (
           <LobbyScreen />
         ) : phase === 'spectating_pending' ? (
@@ -253,6 +256,8 @@ export default function App() {
       <DraftScreen />
       <ConstructScreen />
       <GameEndDialog />
+      <TvCountdown />
+      <TvModeDialog />
       <EliminatedDialog />
       <ConfirmHost />
       <DeckIssuesDialog />

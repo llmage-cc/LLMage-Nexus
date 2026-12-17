@@ -49,7 +49,7 @@ const HUMAN_DECK = {
 const TABLE_OPTIONS = { skipInitShuffling: true, skipStartingPlayerChoice: true }
 
 const OPENING_HAND_SIZE = 7
-// Do not raise this without diagnostics (issue 2026-10-21): 4 mulligan decisions,
+// Do not raise this without diagnostics: 4 mulligan decisions,
 // and an attempt counts ONLY when keep/mulligan is actually answered. A duplicate
 // ask or a view without a hand consumes no attempt.
 const MULLIGAN_ATTEMPTS = 4

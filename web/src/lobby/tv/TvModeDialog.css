@@ -1,0 +1,214 @@
+/* TV Mode setup / waiting dialog. The panel itself keeps the shared DialogShell
+   chrome; these rules only dress the TV-specific controls. */
+
+.tv-dialog .dlg-message {
+  max-width: 62ch;
+  line-height: 1.45;
+}
+
+/* Lobby entry button (rendered by LobbyHeader inside the user actions). */
+.lobby-user-actions .tv-open-btn {
+  color: var(--gold-300);
+  border: 1px solid var(--gold-line);
+  background: var(--gold-soft);
+  border-radius: var(--r-pill);
+  padding-inline: var(--sp-2h);
+}
+
+.lobby-user-actions .tv-open-btn:hover {
+  color: var(--fg-hi);
+  background: rgb(var(--gold-rgb) / 0.22);
+  border-color: var(--gold-500);
+}
+
+.tv-setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.tv-setup-criteria {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3) var(--sp-4);
+}
+
+@media (max-width: 640px) {
+  .tv-setup-criteria {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tv-setup-criteria > .ui-field {
+  min-width: 0;
+}
+
+.tv-setup-criteria select {
+  width: 100%;
+  min-width: 0;
+  padding-block: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.tv-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1h);
+}
+
+.tv-channels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+@media (max-width: 640px) {
+  .tv-channels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tv-channel {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-3);
+  text-align: start;
+  white-space: normal;
+  color: var(--fg-1);
+  background: rgb(var(--ink-2-rgb) / 0.62);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition: border-color var(--dur-med), background var(--dur-med), transform var(--dur-med);
+}
+
+.tv-channel:hover {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+}
+
+.tv-channel:active {
+  transform: scale(0.99);
+}
+
+.tv-channel-go {
+  display: inline-flex;
+  color: var(--fg-3);
+  flex-shrink: 0;
+}
+
+.tv-channel-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: var(--brand-fg);
+  background: rgb(var(--brand-rgb) / 0.14);
+  border: 1px solid var(--brand-line);
+}
+
+.tv-channel-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-0h);
+  flex: 1;
+  min-width: 0;
+}
+
+.tv-channel-title {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--fg-hi);
+}
+
+.tv-channel-hint {
+  font-size: var(--fs-2xs);
+  line-height: 1.4;
+  white-space: normal;
+  color: var(--fg-3);
+}
+
+.tv-broad-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1h);
+  padding: var(--sp-1) var(--sp-2h);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--gold-300);
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-line);
+  border-radius: var(--r-pill);
+}
+
+.tv-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  background: rgb(var(--ink-2-rgb) / 0.5);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-md);
+}
+
+.tv-waiting-state {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2h);
+  font-weight: 600;
+  color: var(--fg-1);
+}
+
+.tv-waiting-pulse {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 0 var(--ok-line);
+  animation: tvWaitingPulse 1.8s ease-out infinite;
+}
+
+.tv-waiting.is-no-games .tv-waiting-pulse {
+  background: var(--warn);
+  box-shadow: 0 0 0 0 var(--warn-line);
+  animation: none;
+}
+
+.tv-waiting-scope {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--fg-3);
+}
+
+@keyframes tvWaitingPulse {
+  0% { box-shadow: 0 0 0 0 var(--ok-line); }
+  70% { box-shadow: 0 0 0 8px rgb(var(--ok-rgb) / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(var(--ok-rgb) / 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-waiting-pulse {
+    animation: none;
+  }
+}
+
+.tv-dir {
+  border-top: 1px solid var(--line-1);
+  padding-top: var(--sp-3);
+}
+
+.tv-dir-title {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-2xs);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-3);
+}

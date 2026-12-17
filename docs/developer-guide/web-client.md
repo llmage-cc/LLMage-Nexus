@@ -49,7 +49,7 @@ Tests sit next to the code they cover, as `*.test.ts` or `*.test.tsx`. Browser t
 | `staging` | Player staging before a match starts |
 | `game` | Game screen |
 
-Dialogs that must survive a phase change are mounted outside the router: the draft screen, the construct screen, the end-of-game dialog, the elimination dialog, the confirm host, and the deck-issues dialog. The setup wizard and the demo tour are conditional mounts.
+Dialogs that must survive a phase change are mounted outside the router: the draft screen, the construct screen, the end-of-game dialog, the elimination dialog, the confirm host, and the deck-issues dialog. The setup wizard is a conditional mount.
 
 On mount, `App` probes the proxy's `GET /config` endpoint for deployment settings: name, authentication requirement, and any locked target server. A proxy that does not answer leaves every default in place, so an older proxy still works. The deployment name also becomes the document title.
 
@@ -93,7 +93,7 @@ flowchart LR
   SEL --> UI[Screens and board]
 ```
 
-`src/net/Gateway.ts` owns the socket. It reconnects with a backoff that starts at one second and doubles to a ten-second cap, except after close code `4401`, which means the proxy rejected the connection and a retry would be rejected again. An idle socket is probed with a `ping` after fifteen seconds without traffic, and a probe with no answer within ten seconds is treated as dead. Every `send()` carries a thirty-second timeout so a dropped reply cannot leave a dialog spinning. On reconnect the gateway presents the stream id and the last sequence number it saw, and the proxy replays only the frames missed. Frames at or below that sequence number are dropped as duplicates.
+`src/net/Gateway.ts` owns the socket. It reconnects with a backoff that starts at one second and doubles to a ten-second cap, except after close code `4401`, which means the proxy rejected the connection and a retry would be rejected again. An idle socket is probed with a `ping` after fifteen seconds without traffic, and a probe with no answer within ten seconds is treated as dead. Every `send()` carries a 30-second timeout by default; long-running actions such as `connect`, `joinGame` and `startMatch` use 120 seconds, so a dropped reply cannot leave a dialog spinning. On reconnect the gateway presents the stream id and the last sequence number it saw, and the proxy replays only the frames missed. Frames at or below that sequence number are dropped as duplicates.
 
 `src/state/eventHandler.ts` switches on the envelope type. Results and errors update the error banner; lobby envelopes replace the table list; events are dispatched by method to a module under `src/state/events/` (`chat`, `game`, `prompts`, `sideboard`, `draft`, `tournament`, `replay`, `views`). Keeping the `case` order stable matters: some handlers assume an earlier one has already run for the same frame.
 

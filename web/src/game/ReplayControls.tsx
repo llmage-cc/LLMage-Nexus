@@ -80,21 +80,69 @@ export default function ReplayControls() {
 
   return (
     <div className="replay-controls" data-testid="replay-controls">
-      <Button variant="secondary" size="sm" disabled={disabled} onClick={() => void cmds.replayPrevious(replay.gameId)} title={t('game', 'replay_prev')}>
-        {'⏮ '}{t('game', 'replay_prev')}
-      </Button>
-      <Button variant="primary" size="sm" disabled={disabled} onClick={() => setReplayPlaying(!playing)} title={t('game', playing ? 'replay_pause' : 'replay_play')} data-testid="replay-play">
-        {playing ? '⏸ ' : '▶ '}{t('game', playing ? 'replay_pause' : 'replay_play')}
-      </Button>
-      <Button variant="secondary" size="sm" disabled={disabled} onClick={() => void cmds.replayNext(replay.gameId)} title={t('game', 'replay_next')}>
-        {'⏭ '}{t('game', 'replay_next')}
-      </Button>
-      <Button variant="secondary" size="sm" disabled={disabled} onClick={() => void cmds.replaySkipForward(replay.gameId, REPLAY_SKIP_MOVES)} title={t('game', 'replay_skip', { count: String(REPLAY_SKIP_MOVES) })}>
-        {'⏩ '}{t('game', 'replay_skip', { count: String(REPLAY_SKIP_MOVES) })}
-      </Button>
-      <Button variant="danger" size="sm" onClick={exitReplay} title={t('game', 'replay_stop')} data-testid="replay-stop">
-        {'⏹ '}{t('game', 'replay_stop')}
-      </Button>
+      <div className="replay-transport">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="undo"
+          className="replay-transport-btn"
+          disabled={disabled}
+          onClick={() => void cmds.replayPrevious(replay.gameId)}
+          title={t('game', 'replay_prev')}
+          aria-label={t('game', 'replay_prev')}
+        >
+          <span className="replay-action-label">{t('game', 'replay_prev')}</span>
+        </Button>
+        <Button
+          variant="primary"
+          size="sm"
+          icon={playing ? 'pause' : 'play'}
+          className="replay-transport-btn"
+          disabled={disabled}
+          onClick={() => setReplayPlaying(!playing)}
+          title={t('game', playing ? 'replay_pause' : 'replay_play')}
+          aria-label={t('game', playing ? 'replay_pause' : 'replay_play')}
+          data-testid="replay-play"
+        >
+          <span className="replay-action-label">{t('game', playing ? 'replay_pause' : 'replay_play')}</span>
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="chevronRight"
+          className="replay-transport-btn"
+          disabled={disabled}
+          onClick={() => void cmds.replayNext(replay.gameId)}
+          title={t('game', 'replay_next')}
+          aria-label={t('game', 'replay_next')}
+        >
+          <span className="replay-action-label">{t('game', 'replay_next')}</span>
+        </Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon="rotateCw"
+          className="replay-transport-btn"
+          disabled={disabled}
+          onClick={() => void cmds.replaySkipForward(replay.gameId, REPLAY_SKIP_MOVES)}
+          title={t('game', 'replay_skip', { count: String(REPLAY_SKIP_MOVES) })}
+          aria-label={t('game', 'replay_skip', { count: String(REPLAY_SKIP_MOVES) })}
+        >
+          <span className="replay-action-label">{t('game', 'replay_skip', { count: String(REPLAY_SKIP_MOVES) })}</span>
+        </Button>
+        <Button
+          variant="danger"
+          size="sm"
+          icon="square"
+          className="replay-transport-btn"
+          onClick={exitReplay}
+          title={t('game', 'replay_stop')}
+          aria-label={t('game', 'replay_stop')}
+          data-testid="replay-stop"
+        >
+          <span className="replay-action-label">{t('game', 'replay_stop')}</span>
+        </Button>
+      </div>
       {seats.length > 1 && (
         <div className="replay-perspective" data-testid="replay-perspective" role="group" aria-label={t('game', 'you')}>
           <span className="replay-perspective-label">{t('game', 'you')}</span>
@@ -105,6 +153,7 @@ export default function ReplayControls() {
                 key={p.playerId}
                 variant={isActive ? 'primary' : 'secondary'}
                 size="sm"
+                className="replay-seat-btn"
                 aria-pressed={isActive}
                 title={p.name}
                 data-seat-id={p.playerId}

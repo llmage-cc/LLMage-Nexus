@@ -240,6 +240,37 @@ public class Gateway extends WebSocketServer {
         return out;
     }
 
+    /**
+     * Lobby and active-game aggregate for the admin-only activity snapshot, which a nightly
+     * backup guard reads before it stops the server: a tournament that is between games keeps
+     * its table while its games-in-progress count is 0.
+     *
+     * <p>Every session sees the same main room, so the aggregate keeps one snapshot per session
+     * and lets the freshest one speak (a session that just logged in must not hide a table that
+     * another session already published). Games in progress are unioned because one game can be
+     * played by one session and watched by another, and sessions are deduped by identity: two
+     * browser windows of one account share a {@link ProxyClient}.
+     */
+    com.google.gson.JsonObject lobbyActivity() {
+        java.util.List<LobbyActivity.Snapshot> snapshots = new java.util.ArrayList<>();
+        java.util.Set<java.util.UUID> gameIds = new java.util.HashSet<>();
+        java.util.Set<ProxyClient> seen = java.util.Collections.newSetFromMap(
+                new java.util.IdentityHashMap<ProxyClient, Boolean>());
+        synchronized (byConn) {
+            for (ProxyClient pc : byConn.values()) {
+                if (!seen.add(pc)) {
+                    continue;
+                }
+                LobbyActivity.Snapshot snapshot = pc.lobbyActivity();
+                if (snapshot != null) {
+                    snapshots.add(snapshot);
+                }
+                gameIds.addAll(pc.inProgressGameIds());
+            }
+        }
+        return LobbyActivity.aggregate(snapshots, gameIds, System.currentTimeMillis());
+    }
+
     @Override
     public void onOpen(WebSocket conn, ClientHandshake handshake) {
         String origin = handshake.getFieldValue("Origin");

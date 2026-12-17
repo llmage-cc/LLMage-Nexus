@@ -8,11 +8,11 @@ Every task starts from a Node script in `scripts/`, a small set of npm scripts i
 
 | Requirement | Needed for | Notes |
 |---|---|---|
-| Node.js 20 or newer | Everything web-side | Node 22 is recommended for the client and scripts. |
+| Node.js 20.19+ (20.x) or 22.12+ | Everything web-side | Node 22.12+ is recommended for the client and scripts. |
 | Node.js 24 or newer | The MCP package | Declared by `mcp/package.json`; the dashboard's MCP checks need it. |
 | Java 17 | Server, proxy, and container runtime | The proxy compiles to older bytecode but runs on 17, with the `--add-opens` flags the engine needs. |
 | Maven 3.9 or newer | Java modules | Web-only work does not need Maven. |
-| XMage engine checkout | Anything that compiles Java | Point `NEXUS_FORK_DIR` at it, or place it in a sibling directory named `xmage-fork`. |
+| XMage engine checkout | Java builds and local engine-source guards | Java builds use `NEXUS_FORK_DIR` or the sibling `xmage-fork`; `test:local` instead requires the LLMage engine checkout with `Mage.Server.Plugins/Mage.Player.LLM`. |
 | `npm --prefix web install` | Web client, tests, generators | Installs the React toolchain and Playwright. |
 
 A web-only loop — unit tests, type checking, the Vite dev server — needs Node and nothing else. Building the proxy or the server needs the engine checkout, Java, and Maven.
@@ -33,9 +33,11 @@ A web-only loop — unit tests, type checking, the Vite dev server — needs Nod
 `ctl.mjs` launches `dev.mjs` as a detached process and returns immediately; `dev.mjs` is the same controller in the foreground, useful when you want to watch it.
 
 ```bash
-node scripts/ctl.mjs start|stop|restart|status [server|proxy|vite|all]
-node scripts/dev.mjs start|stop|restart|status [server|proxy|vite|all]
+node scripts/ctl.mjs start|stop|restart|status|check|reset-config [server|proxy|vite|all]
+node scripts/dev.mjs start|stop|restart|status|check|reset-config [server|proxy|vite|all]
 ```
+
+`reset-config` re-seeds `local-server/config/config.xml` from the current fork.
 
 | Target | Starts |
 |---|---|
@@ -78,6 +80,14 @@ node scripts/test.mjs --skip=unit,e2e      # everything except these
 | `fuzz` | Random-deck self-play with a stall detector | Yes |
 | `e2e` | Playwright; fake backend by default, real stack with `E2E_BACKEND=real` | Only in real mode |
 | `i18n` | Translation coverage guard | No |
+| `scripts` | `node --test` over `scripts/*.test.mjs` (dashboard and helper tests) | No |
+
+For the unit layer's two engine-source guards, run `npm --prefix web run test:local`. This sets
+`NEXUS_FORK_DIR` to a valid LLMage engine checkout before invoking the ordinary `test` script.
+A valid existing `NEXUS_FORK_DIR` wins; otherwise the helper tries sibling `../xmage` and exits
+with the required export if neither location contains `Mage.Server.Plugins/Mage.Player.LLM`.
+Pass Vitest arguments after `--`, for example
+`npm --prefix web run test:local -- src/state/serverStateCoverage.test.ts`.
 
 The stack layers wait for the proxy's `/ready` endpoint, not only for its port, and refuse to run when the server or proxy is down. The run prints a per-layer pass/fail summary and a total line; the exit code is non-zero if anything failed. `all` is not a layer name; an unknown name is an error.
 
@@ -138,7 +148,7 @@ A driver connects to the proxy, creates a real table, plays a scripted mechanic,
 | `node scripts/i18n-coverage.mjs` | Nothing; it is the guard that fails when keys are missing. |
 | `node scripts/build-scryfall-image-index.mjs [--bulk-dir <dir>] [--out <dir>] [--out-tmp <dir>]` | The offline card-image index. Without `--bulk-dir` it downloads Scryfall bulk data into a temporary directory. |
 
-`npm --prefix web run gen` runs the three generators above in sequence. The matching `:validate` npm scripts run the same generators in check mode and fail instead of writing, which is what CI uses.
+`npm --prefix web run gen` runs the three generators above in sequence. The matching `:validate` npm scripts run the same generators in check mode and fail instead of writing; the local verification workflow runs them the same way.
 
 ## Packaging and releases
 
@@ -149,7 +159,7 @@ A driver connects to the proxy, creates a real table, plays a scripted mechanic,
 | `node scripts/gen-manifest.mjs --tag <tag> --dir <artifacts> --out <file> [--repo <owner/repo>] [--base-url <url>] [--xmage <version>]` | The launcher component manifest from packaged tarballs. |
 | `node scripts/gen-latest.mjs --tag <tag> --target-key <platform> --bundle-dir <dir> --out <file> [--repo <owner/repo>]` | One platform fragment of the desktop updater's `latest.json`. |
 | `node scripts/gen-release-body.mjs --assets-dir <dir> --tag <tag> --notes <text> --out <file>` | Release notes naming the installer for each OS and marking the rest as launcher-managed. |
-| `node scripts/dashboard-ci.mjs` | Runs the light CI layers (unit and coverage, typecheck, build, fake browser tests, MCP checks, proxy tests) and generates the status dashboard. |
+| `node scripts/dashboard-ci.mjs` | Runs the light local layers (unit and coverage, typecheck, build, fake browser tests, MCP checks, proxy tests) and generates the status dashboard. |
 | `node scripts/gen-dashboard.mjs` | Rebuilds `site/status.json` from the test artifacts and the dashboard content file. |
 | `node scripts/check-status.mjs` | Exits non-zero when any dashboard layer is red. |
 | `node scripts/integration-report.mjs` | Runs the real-stack integration layers and writes `reports/integration-result.json`. |

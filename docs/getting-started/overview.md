@@ -70,7 +70,7 @@ A hosted instance is the shortest path: someone else already solved ports, TLS, 
 
 ## Relationship to the upstream project
 
-Nexus tracks XMage at the server level. The current target is XMage `1.4.62-V1`; the proxy is built against that release and refuses a server running a different one, with a version message at login rather than a silent failure.
+Nexus tracks XMage at the server level. The current target is XMage `1.4.63-V2`; the proxy is built against that release and refuses a server running a different one, with a version message at login rather than a silent failure.
 
 Upstream XMage supplies the rules engine, the card database, the game formats, and the original desktop client. Nexus supplies the web client, the WebSocket proxy, and the desktop launcher. For questions about card behavior or format legality, the upstream wiki and issue tracker are the right places; for the interface, the lobby, or the proxy, this documentation is.
 

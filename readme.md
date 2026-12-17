@@ -12,8 +12,9 @@
 
 LLM seats are configured per player in the New Game wizard. Pick the **LLM AI vs LLM AI**
 preset, or set either seat to **LLM AI**, then give each seat its own model, OpenAI-compatible
-endpoint, reasoning effort, personality, and conversation limits. The two seats can use
-different providers and models.
+endpoint, reasoning effort, and conversation limits. Personalities are off by default; opt in
+under **Personality** for an individual table or tournament seat. The two seats can use different
+providers and models.
 
 ![New Game wizard with the LLM AI vs LLM AI preset and the per-seat LLM configuration open](docs/media/llmage/create-llm-seats.png)
 
@@ -45,6 +46,23 @@ up to the displayed frame.
     <td align="center"><b>Compact cards</b>: Arena-style art-crop tiles, one click in Settings → Board</td>
   </tr>
 </table>
+
+## Current source after 0.7.0
+
+This checkout carries the 0.7.0 launcher and web package plus newer source changes:
+
+- **Phone play and replays**: a player's board, phase dial and hand fit a phone viewport, opponent
+  priority timers stay visible, and the deck editor uses its phone layout. Spectator replays keep
+  compact transport and perspective controls; saved-replay rows keep their actions reachable.
+- **TV Mode and saved replays**: follow filtered live games or tournament players, leaders and
+  random matches from the lobby's eye button. Supported proxies also offer saved-replay playback,
+  seeking and optional idle filler.
+- **Bundled Commander decks**: Commander precons and cEDH lists carry their designated commanders
+  into the command zone, with the commanders included in the 100-card main list and an empty sideboard.
+- **Deck persistence**: imported and newly created decks are read back from IndexedDB after a
+  reload; the gallery waits for storage before claiming that no decks exist.
+- **Proxy recovery**: server-link probes distinguish a definite miss from an unknown result, and
+  suspected account takeovers are verified before the bounded relink schedule gives up.
 
 ## What's new in 0.7.0
 
@@ -124,11 +142,11 @@ Also new: the coin flip that shows who plays first, an Arena-style stack column 
 ┌──────────────────────────┐   WS JSON    ┌────────────────────┐   XMage protocol    ┌───────────────────┐
 │  XMage Nexus Web Client  │ ──────────▶ │ Proxy Java (Mage   │ ─────────────────── │ Server XMage        │
 │  React 19 + TypeScript   │ ◀────────── │ .Proxy)            │ ◀────────────────── │ (Mage.Server)       │
-│  Vite + CSS3 / SVG       │              │ WebSocket :8787    │                     │ 1.4.62-V1           │
+│  Vite + CSS3 / SVG       │              │ WebSocket :8787    │                     │ 1.4.63-V2           │
 └──────────────────────────┘              └────────────────────┘                     └───────────────────┘
 ```
 
-- **XMage Server** (`Mage.Server/`): rules engine, card database (+25,000 cards) and networking (Java). Existing project.
+- **XMage Server** (separate XMage engine checkout, not in this repository; resolved via `../xmage-fork` or `NEXUS_FORK_DIR`): rules engine, card database (+25,000 cards) and networking (Java). Existing project.
 - **WebSocket Proxy** (`Mage.Proxy/`): high-throughput bridge that translates between JSON/WebSocket and the XMage serialization protocol.
 - **Web Client** (`web/`): React 19 + TypeScript + Vite client rendering the board, animations, targeting, audio, and lobby UI via hardware-accelerated CSS and SVG overlays.
 
@@ -136,26 +154,26 @@ Also new: the coin flip that shows who plays first, an Arena-style stack column 
 
 | Layer | Technologies |
 |---|---|
-| XMage Server | Java 17, jboss-remoting (1.4.62-V1) |
+| XMage Server | Java 17, jboss-remoting (1.4.63-V2) |
 | WebSocket Proxy | Java 17, Java-WebSocket, Gson (`Mage.Proxy`) |
 | Web Client | React 19, TypeScript, Vite 8, CSS3 / SVG, Web Audio API, Vitest, Playwright |
 
 ## Requirements
 
-| Component | Minimum | Verified / CI | Notes |
+| Component | Minimum | Local verification | Notes |
 |---|---|---|---|
-| **JDK** | 17 | Temurin 17.0.20 (CI), 17+ locally | Required for `Mage.Server` + `Mage.Proxy`. The scripts auto-resolve the real binary (macOS `/usr/bin/java` stub is bypassed by `scripts/lib.mjs` `javaBin()`). |
-| **Maven** | 3.9+ | 3.9.16 | Required only for the full stack. Not needed for web-only work. |
-| **Node.js** | 20+ (`mcp/` needs 24+, `package.json` `engines`) | Node 26 (every workflow), 24.19.0 (local dev) | `web/` uses Vite 8 / Vitest / Playwright. |
-| **npm** | 10+ | 10.x | `web/package.json` uses `npm`. `pnpm` also works. |
-| **OS** | Windows / macOS / Linux (incl. WSL) | Ubuntu (CI), macOS darwin (local) | No OS-specific steps beyond installing JDK/Maven/Node. |
+| **JDK** | 17 | 17+ locally; OpenJDK 21 verified on Linux | Required for `Mage.Server` + `Mage.Proxy`. The scripts auto-resolve the real binary (macOS `/usr/bin/java` stub is bypassed by `scripts/lib.mjs` `javaBin()`). |
+| **Maven** | 3.9+ | 3.9.9 verified locally | Required only for the full stack. Not needed for web-only work. |
+| **Node.js** | 20.19+ on Node 20, or 22.12+ (`web/` + Vite 8); 24+ for `mcp/` (`mcp/package.json` `engines`) | 26.10.0 verified on Linux, 24.19.0 verified on macOS | `web/` uses Vite 8 / Vitest / Playwright. |
+| **npm** | 10+ | 11.19.1 verified locally | `web/package.json` uses `npm`. `pnpm` also works. |
+| **OS** | Windows / macOS / Linux (incl. WSL) | Linux and macOS verified locally | No OS-specific steps beyond installing JDK/Maven/Node. |
 
 Check your toolchain before installing:
 
 ```bash
-java -version   # must report 17.x
+java -version   # 17 or newer
 mvn -version    # 3.9.x
-node --version  # >=20 (22 recommended)
+node --version  # 20.19+ on Node 20, or 22.12+
 npm --version
 ```
 
@@ -167,7 +185,7 @@ Clone once:
 
 ```bash
 git clone https://github.com/llmage-cc/LLMage-Nexus.git
-cd xmage-nexus
+cd LLMage-Nexus
 ```
 
 Pick the variant that matches what you want to do. `web/` is fully isolated — you do **not** need Java/Maven to work on the client alone (`web/AGENTS.md`). The full stack is only required for real games against the XMage rules engine.
@@ -199,6 +217,9 @@ The fake E2E mode (`FakeServer` in `web/fixtures/fake.ts`) speaks the real WebSo
 For real games (human vs the server's own AI), protocol work, or anti-drift validation against the live server. The proxy's deterministic `SIM` bot is a dev/test-harness feature: it runs only when the proxy is started with `--sim on` (the dev stack passes it), and no client offers a SIM seat — bot seats use the XMage server's native AI (`COMPUTER_*` player types).
 
 ```bash
+# 0. Point at the separate XMage engine checkout (not in this repo):
+#    clone it and set NEXUS_FORK_DIR, or place it at ../xmage-fork
+#    (see docs/getting-started/self-hosting-quickstart.md)
 # 1. One-command setup: builds the fork into ~/.m2, copies plugins, installs web deps
 node scripts/install.mjs
 # Steps performed: check tools → mvn install Mage.Common/Mage/Mage.Sets/Mage.Server
@@ -236,7 +257,7 @@ node scripts/ctl.mjs restart proxy
 node scripts/build.mjs
 ```
 
-> The proxy jar is `Mage.Proxy/target/mage-proxy-1.4.62.jar` (`1.4.62-V1`, `Mage.Proxy/pom.xml:11`). Changing the XMage version requires updating the parent pom + rebuilding everything.
+> The proxy jar is `Mage.Proxy/target/mage-proxy-1.4.63.jar` (`1.4.63-V2`, `Mage.Proxy/pom.xml:11`). Changing the XMage version requires updating the engine version (all poms in the engine checkout) and rebuilding everything.
 
 ### Ports & URLs
 
@@ -246,7 +267,7 @@ node scripts/build.mjs
 | Proxy WebSocket | `ws://127.0.0.1:8787` | `scripts/lib.mjs` `PORTS` |
 | Proxy HTTP (test page) | `http://127.0.0.1:8788/index.html` | Served by the proxy itself |
 | FakeServer (E2E fake) | per-test dynamic port (`FakeServer.start(0)`; 8789 is the default) | Fake E2E only; `8788` is owned by the real proxy — do not reuse (`web/AGENTS.md`) |
-| XMage Server (testMode) | `127.0.0.1:17171` / `beta.xmage.today:17171` | Local server is the reliable oracle; `beta.xmage.today` anonymous login is best-effort (`AGENTS.md`) |
+| XMage Server (testMode) | `127.0.0.1:17171` / `beta.xmage.today:17171` | Local server stays the reliable test oracle; remote targets must run the same `1.4.63-V2` release (`AGENTS.md`) |
 
 ### Verifying the installation
 
@@ -277,8 +298,8 @@ After `ctl.mjs start all`, `node scripts/ctl.mjs status` should show `server`, `
 |---|---|
 | `java -version` reports wrong version or `java` not found | Install Temurin 17 (`https://adoptium.net`), ensure `JAVA_HOME` points to JDK 17. On macOS the `/usr/bin/java` stub fails if no JDK is registered — `scripts/lib.mjs` `javaBin()` auto-resolves Homebrew paths (`/opt/homebrew/opt/openjdk@17`, `/usr/local/opt`). |
 | `mvn: command not found` | Install Maven 3.9+ and add it to `PATH`. Web-only work does not require Maven. |
-| `vite` not found / `npm install` errors | Run `npm --prefix web install` from the repo root; Node 20+ required. |
-| Proxy fails with `MAGE_VERSION_RELEASE_INFO_MUST_BE_SAME` | Client/proxy/server version mismatch. Rebuild everything: `node scripts/build.mjs` + `node scripts/ctl.mjs restart all`. Fork version is `1.4.62` (`Mage.Common/pom.xml` parent). |
+| `vite` not found / `npm install` errors | Run `npm --prefix web install` from the repo root; Node 20.19+ (20.x) or 22.12+ required (Vite 8). |
+| Proxy fails with `MAGE_VERSION_RELEASE_INFO_MUST_BE_SAME` | Client/proxy/server version mismatch. Rebuild everything: `node scripts/build.mjs` + `node scripts/ctl.mjs restart all`. Fork version is `1.4.63` (`Mage.Common/pom.xml` in the engine checkout). |
 | `Can't receive server state before other data` / login fails | **Not a handshake bug.** It is a symptom of *any* failed login: `connectStart()` only fetches the server state after a successful login, so the server's error callback arrives with `serverState == null`. The usual real cause is a username longer than `maxUserNameLength` (**14**); the server says `User name may not be longer than 14 characters`. Shorten the username (`LoginScreen` caps it at 14). |
 | `SESSION CALLBACK EXCEPTION - Unable to create socket` on first game after cold start | Known warm-up race. the `self-test`/`human-test` layers run `scripts/warmup.mjs` first; or restart `server+proxy` together (`node scripts/ctl.mjs restart all` — never restart only the proxy when the server is cold, `scripts/dev.mjs` `targetsOf()`). |
 | `ulimit -n` warnings / many open sockets | Raise the file descriptor limit before starting: `ulimit -n 65536` (see the warning in `scripts/lib.mjs`). |
@@ -299,27 +320,30 @@ node scripts/test.mjs java            # mvn test (proxy)
 node scripts/test.mjs self-test       # headless E2E against real proxy
 node scripts/test.mjs e2e             # browser tests (Playwright)
 
+# Unit layer with NEXUS_FORK_DIR aimed at the LLMage engine checkout
+npm --prefix web run test:local
+
 # E2E: fake mode (deterministic, local fixture, no real stack)
-npm run test:e2e:fake
+npm --prefix web run test:e2e:fake
 
 # E2E: real mode (against server + proxy + vite)
-E2E_BACKEND=real npm run test:e2e:real
+E2E_BACKEND=real npm --prefix web run test:e2e:real
 
 # E2E by domain
-npm run test:e2e:spells
-npm run test:e2e:targeting
-npm run test:e2e:combat
-npm run test:e2e:fullflow
+npm --prefix web run test:e2e:spells
+npm --prefix web run test:e2e:targeting
+npm --prefix web run test:e2e:combat
+npm --prefix web run test:e2e:fullflow
 ```
 
-> **Note:** Fake mode (default) does not require a real stack. Real mode detects protocol drift and runs in CI/nightly.
+> **Note:** Fake mode (default) does not require a real stack. Real mode detects protocol drift and runs on demand against a local server, proxy and client.
 
 ## Documentation
 
 - **[docs/](docs/README.md)** — the documentation home: getting started, player guide, operator guide, developer guide, and reference.
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** — how to add an event, action, type, or mechanic; enforced rules; file map.
 - **[ROADMAP.md](ROADMAP.md)** — vision, current state, parity matrix and the single live list of pending work.
-- **[AGENTS.md](AGENTS.md)** — development rules, commands, conventions, known bugs.
+- **[Testing guide](docs/developer-guide/testing.md)** — test layers, engine-source guards, fake/real backends, and failure triage.
 - **[Mage.Proxy/README.md](Mage.Proxy/README.md)** — full protocol reference (actions, events, serialization).
 
 ## License and credits

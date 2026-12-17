@@ -35,6 +35,10 @@ function formatTimer(serverTime?: number, stepStartTime?: number | null): string
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
+function stateWord(state: string | null | undefined): string {
+  return String(state ?? '').trim().toLowerCase().split(/\s+/)[0] ?? ''
+}
+
 export function TournamentBracketHeader({ view, tournamentId, onClose, onQuit, canQuit }: TournamentBracketProps) {
   const { t, lang } = useTranslation()
   const [tick, setTick] = useState(0)
@@ -140,7 +144,7 @@ function BracketRound({ round, index, watchingAllowed, onWatchMatch, watchingMat
       <div className="bracket-games">
         {round.games.length === 0 && <EmptyState size="sm">{t('lobby', 'bracket_empty')}</EmptyState>}
         {round.games.map((g: TournamentGameView, gi: number) => (
-          <div key={`${g.tableId ?? g.matchId ?? gi}-${gi}`} className="bracket-game" data-testid="bracket-game">
+          <div key={`${g.tableId ?? g.matchId ?? gi}-${gi}`} className="bracket-game" data-testid="bracket-game" data-state={stateWord(g.state)}>
             <div className="bracket-game-top">
               <span className="bracket-game-players" data-testid="bracket-game-players" title={g.players}>{g.players || '—'}</span>
               <span className={`bracket-game-state state-${String(g.state).toLowerCase()}`} data-testid="bracket-game-state">{stateLabel(t, g.state)}</span>
@@ -155,6 +159,7 @@ function BracketRound({ round, index, watchingAllowed, onWatchMatch, watchingMat
                   className="bracket-watchable bracket-watch-btn"
                   data-testid="bracket-watch"
                   data-table={g.tableId}
+                  data-live={g.stateCode === 'RUNNING' ? 'true' : undefined}
                   title={t('lobby', 'watch_btn')}
                   aria-label={`${t('lobby', 'watch_btn')}: ${g.players}`}
                   disabled={watchingMatchId === g.tableId}

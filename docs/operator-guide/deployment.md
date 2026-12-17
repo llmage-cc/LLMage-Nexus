@@ -35,8 +35,8 @@ static host as long as the browser can reach the proxy's HTTP port for the pre-c
 |---|---|---|
 | JDK | 17 | The proxy and the XMage server run on 17 and need `--add-opens` flags |
 | Maven | 3.9 | Builds the proxy jar against the engine artifacts |
-| Node.js | 20 or newer (24 in the container build) | Builds the web client and runs the repository scripts |
-| XMage engine | 1.4.62 (`1.4.62-V1`) | The proxy is compiled against one release, and a server on another release refuses its login |
+| Node.js | 20.19+ (20.x) or 22.12+ (24 in the container build) | Builds the web client and runs the repository scripts |
+| XMage engine | 1.4.63 (`1.4.63-V2`) | The proxy is compiled against one release, and a server on another release refuses its login |
 
 The proxy talks to the engine through JBoss Remoting, which needs reflective access on JDK 17.
 Every launch path in this page passes:
@@ -59,7 +59,7 @@ build the jar:
 mvn -q -f Mage.Proxy/pom.xml clean package -DskipTests
 ```
 
-The result is `Mage.Proxy/target/mage-proxy-1.4.62.jar`. To target a different server release,
+The result is `Mage.Proxy/target/mage-proxy-1.4.63.jar`. To target a different server release,
 build against its artifacts with `-Dmage.version=<version>`; the jar name follows that version. A
 server on another release refuses the login with `VERSION_MISMATCH`, so keep the two in step.
 
@@ -84,7 +84,7 @@ The image is built locally; the compose file does not pull from a registry. It i
 build: Node 24 compiles the web client, and a Temurin 17 JRE runs the proxy as an unprivileged
 `nexus` user.
 
-The Dockerfile copies `Mage.Proxy/target/mage-proxy-1.4.62.jar` from the build context, so build
+The Dockerfile copies `Mage.Proxy/target/mage-proxy-1.4.63.jar` from the build context, so build
 the jar first. `.dockerignore` keeps the rest of `target/` out of the context but explicitly allows
 that one file.
 
@@ -134,7 +134,7 @@ The host only needs a JRE 17, the proxy jar, and `web/dist`. The repository ship
 environment and execs Java with the required `--add-opens` flags:
 
 ```bash
-JAR=/opt/nexus/mage-proxy-1.4.62.jar \
+JAR=/opt/nexus/mage-proxy-1.4.63.jar \
 WEB_DIR=/opt/nexus/web-dist \
 XMAGE_HOST=<server-host> XMAGE_PORT=17171 \
 WS_PORT=8787 HTTP_PORT=8788 \

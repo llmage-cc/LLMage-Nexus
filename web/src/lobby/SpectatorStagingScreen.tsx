@@ -28,6 +28,7 @@ import { useCardArtUrl } from '../decks/useCardArtUrl'
 import { tableArtCard } from './tableArt'
 import { colorIdentityFromCards } from '../decks/types'
 import { ManaPip } from '../decks/ArenaManaSymbols'
+import TvStatusBar from './tv/TvStatusBar'
 import './SpectatorStagingScreen.css'
 
 type Readiness = 'empty' | 'ready' | 'preparing'
@@ -499,6 +500,8 @@ export default function SpectatorStagingScreen({
           <span><Icon name="logout" size={13} /> {t('lobby', 'staging_back_lobby')}</span>
         </Button>
       </header>
+
+      <TvStatusBar />
 
       <main className="staging-main-container">
         <div

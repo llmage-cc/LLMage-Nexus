@@ -222,12 +222,37 @@ function newestById(...sources: DeckV2[][]): DeckV2[] {
   return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
+/**
+ * One retry for a store read that failed on a freshly loaded page.
+ *
+ * idb-keyval opens `mage-nexus` lazily and caches the connection: a read that
+ * lands while the previous page's connection is still closing (a reload, a
+ * tab restored from the back/forward cache) is rejected once. `list()`/`get()`
+ * used to swallow that rejection and answer from the localStorage mirror
+ * alone — but the mirror is empty for every deck written since the v2 store
+ * landed, because `put()` returns after IndexedDB. That made My Decks read 0
+ * right after a reload with the decks still on disk. idb-keyval drops its
+ * cached connection on `close`/error, so the second attempt reopens the
+ * database instead of failing forever.
+ */
+async function readWithRetry<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (first) {
+    try {
+      return await read()
+    } catch {
+      throw first
+    }
+  }
+}
+
 class IdbDeckStorage implements DeckStorage {
   async list(): Promise<DeckV2[]> {
     await migrateIfNeeded()
     let fromIdb: DeckV2[] = []
     try {
-      fromIdb = await idbList()
+      fromIdb = await readWithRetry(idbList)
     } catch {}
     return newestById(fromIdb, lsList())
   }
@@ -235,7 +260,7 @@ class IdbDeckStorage implements DeckStorage {
     await migrateIfNeeded()
     let fromIdb: DeckV2 | null = null
     try {
-      fromIdb = await idbGetOne(id)
+      fromIdb = await readWithRetry(() => idbGetOne(id))
     } catch {}
     return newestById(fromIdb ? [fromIdb] : [], lsList().filter((d) => d.id === id))[0] ?? null
   }

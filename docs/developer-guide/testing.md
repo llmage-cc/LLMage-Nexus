@@ -11,7 +11,14 @@ node scripts/test.mjs                  # every layer, in order
 node scripts/test.mjs unit typecheck   # the everyday loop
 node scripts/test.mjs --skip=e2e,fuzz  # everything except two layers
 node scripts/test.mjs --help           # layer list and options
+npm --prefix web run test:local        # unit layer against the LLM engine sources
 ```
+
+`test:local` runs the normal Vitest unit layer with `NEXUS_FORK_DIR` pointed at an engine checkout
+that contains `Mage.Server.Plugins/Mage.Player.LLM`. Use it for the two engine-source coverage
+guards; a stock or older fallback checkout otherwise looks like client drift. An existing valid
+`NEXUS_FORK_DIR` wins, otherwise the helper tries the sibling `../xmage` checkout. Extra arguments
+after `--` reach Vitest, for example `npm --prefix web run test:local -- src/state/engineViewCoverage.test.ts`.
 
 The stack layers fail with a message when the server or the proxy is not running. Start them with `node scripts/ctl.mjs start all`, and restart them with `node scripts/ctl.mjs restart all` if the suite has been running for a while.
 
@@ -21,8 +28,8 @@ The stack layers fail with a message when the server or the proxy is not running
 |---|---|---|---|
 | `unit` | Vitest | No | Component and logic behaviour; the coverage guards also run here |
 | `coverage` | Vitest with V8 coverage | No | The same suite against the coverage thresholds |
-| `typecheck` | `tsc -b --noEmit` | No | Types across the client, fixtures, and tests |
-| `build` | `tsc -b` and `vite build` | No | The production bundle compiles |
+| `typecheck` | `tsc -b --noEmit` and `tsc -p tsconfig.e2e.json` | No | Types across the client, fixtures, and tests |
+| `build` | `gen-splash-i18n`, `tsc -b` and `vite build` | No | The production bundle compiles |
 | `java` | Maven and JUnit on `Mage.Proxy` | No | Proxy unit tests; needs the XMage artifacts in the local Maven repository |
 | `self-test` | Headless WebSocket bot | Yes | Complete matches against the server's AI |
 | `human-test` | WebSocket driver | Yes | Human-shaped flows: mulligans, priority, combat, sideboarding |
@@ -31,6 +38,7 @@ The stack layers fail with a message when the server or the proxy is not running
 | `fuzz` | Self-play soak | Yes | Twenty full games by default, without a stuck match |
 | `e2e` | Playwright | Vite only in fake mode | The browser client against fake or real backends |
 | `i18n` | Coverage guard | No | Locale parity and untranslated-copy thresholds |
+| `scripts` | `node --test` | No | Node test files for the helper and dashboard scripts |
 
 The `verify` layer runs ten scripts in a fixed order. `verify-player-leave` runs first because it needs a fresh view inside a narrow window; running it after another script that opened a session makes it fail for reasons unrelated to the code. `verify-restart` restarts the proxy, so it is kept out of the other layers. `fuzz` is a soak layer: run it before a release, not on every change.
 
@@ -44,7 +52,7 @@ Before `self-test` and `human-test`, the orchestrator plays one disposable warm-
 
 Browser tests run against two backends with the same spec files.
 
-**Fake (default).** `npm --prefix web run test:e2e` starts a `FakeServer` on a free port for each test, with a declarative scenario. Vite runs on a dedicated port with `strictPort`; Playwright uses four workers at most and no retries. The proxy and the XMage server are not involved. This is the daily loop: deterministic, parallel, and fast.
+**Fake (default).** `npm --prefix web run test:e2e` starts a `FakeServer` on a free port for each test, with a declarative scenario. Vite runs on a dedicated port with `strictPort`; Playwright uses up to six workers (`cpus - 1`, capped at 6, or `E2E_WORKERS`), one serial worker in real mode, and no retries. The proxy and the XMage server are not involved. This is the daily loop: deterministic, parallel, and fast.
 
 **Real.** `E2E_BACKEND=real npm --prefix web run test:e2e:real` runs the same specs against the live stack, one worker, serial. It is the anti-drift net: the fake server is written from the same types as the client, so only the real server can reveal that both drifted from the actual protocol. A failure that appears only in real mode is a timing or protocol problem; do not weaken the spec to make it pass.
 
@@ -91,8 +99,9 @@ Several unit tests are guards rather than behaviour tests. They read source file
 | `ui/styleTokens.test.ts`, `ui/cssIntegrity.test.ts`, `ui/rawButtons.test.ts` | Style tokens, CSS integrity, and shared button usage |
 | `lintRatchet.test.ts` | Lint warnings never increase per file and rule |
 | `system/desktopCsp.test.ts` | Every external host the client uses is allowed by the desktop shell's policy |
+| `system/cspCompat.test.ts` | HTML entry points have no inline scripts/handlers and load stylesheets only from the same origin, as the proxy CSP requires |
 
-The coverage gate is scoped to the directories that hold protocol and behaviour: `net`, `state`, `board`, `decks`, `lobby`, and `game`. Thresholds are 75% lines, 68% functions, 64% branches, and 72% statements. They sit a few points under the measured values so a real regression fails instead of hiding in a wide margin.
+The coverage gate is scoped to the directories that hold protocol and behaviour: `net`, `state`, `board`, `decks`, `lobby`, and `game`. Thresholds are 79% lines, 72% functions, 67% branches, and 76% statements. They sit a few points under the measured values so a real regression fails instead of hiding in a wide margin.
 
 `npm --prefix web run lint` runs oxlint and fails on the rules of hooks, the correctness set, and `any` in shipped code. Missing effect dependencies are warnings, ratcheted per file; after fixing some, lower the baseline with `UPDATE_LINT_BASELINE=1 npx vitest run src/lintRatchet.test.ts`.
 

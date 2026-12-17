@@ -22,7 +22,7 @@ Use the browser to join a shared instance without installing anything. Use the d
 
 ## Do I need Java on my machine?
 
-No, for either client. The desktop launcher ships its own Java runtime, and browser play runs no Java locally. Java 17 is needed only to build the proxy and server from source, with Maven 3.9 and Node.js 20 or newer; running a prebuilt proxy needs a Java 17 runtime.
+No, for either client. The desktop launcher ships its own Java runtime, and browser play runs no Java locally. Java 17 is needed only to build the proxy and server from source, with Maven 3.9 and Node.js 20.19+ (20.x) or 22.12+; running a prebuilt proxy needs a Java 17 runtime.
 
 ## Do I need an account?
 
@@ -38,7 +38,10 @@ Through the same proxy, yes: the second connection attaches to the live session,
 
 ## Can I play on a phone or tablet?
 
-There is no mobile app. The web client loads in a phone browser, but the board is built for a desktop-sized viewport, with hover previews, drag targets, and keyboard shortcuts. A tablet in landscape is the closest fit; a phone is not suited to a full game.
+There is no separate mobile app. In a phone browser, a player keeps the full board with a phone
+layout for the status row, phase dial, hand and action controls; opponent priority timers remain
+visible. The deck editor, spectator replay transport and saved-replay rows also have phone
+layouts. See [Board and controls](../player-guide/board-and-controls.md#playing-at-phone-width).
 
 ## Can I play offline?
 
@@ -62,7 +65,7 @@ No. Nexus has no matchmaking queue and no ranked ladder. You create a table or j
 
 ## Can I play against an LLM?
 
-Only on a server built with the LLM player plugin and advertising an LLM seat; the public XMage server does not. On such a server you pick the seat type, then set a provider endpoint and an API key for that seat. The key stays in the browser and never reaches the server. A seat without an endpoint falls back to the deployment default and fails if the deployment serves none.
+Only on a server built with the LLM player plugin and advertising an LLM seat; the public XMage server does not. On such a server you pick the seat type, then set a provider endpoint and an API key for that seat. A browser key stays in browser memory and goes only to the selected provider, either directly or through the deployment's relay; it is not sent to the XMage rules server. A seat without an endpoint falls back to the deployment default and fails if the deployment serves none. Personalities are off unless you explicitly enable one for that seat.
 
 ## Where are my decks stored?
 
@@ -78,7 +81,10 @@ Nine interface languages: English, Spanish, German, French, Italian, Japanese, P
 
 ## Can I spectate or watch replays?
 
-You can spectate a live table from the lobby. Replays depend on the server: a stock XMage server does not save games, while a server that persists them exposes a replay viewer with stepping and, where supported, seeking. The History panel also lists saved `<uuid>.game` files that the proxy can read.
+You can spectate a live table from the lobby. Replay controls appear when the connected proxy and
+server advertise replay support. History then lists saved `<uuid>.game` files the proxy can read,
+with stepping and, where supported, seeking. Phone layouts keep both saved-replay actions and
+playback controls reachable.
 
 ## What does the proxy see and store?
 

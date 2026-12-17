@@ -17,7 +17,7 @@ it lives in and a **Go** button opens it. With the box empty, click a section in
 row shows that section's current value, and **Review first-time setup** at the bottom reopens the
 connection wizard for the proxy and XMage server addresses.
 
-The **Board** section has four tabs — **Layout**, **Cards**, **Overlays** and **Table** — drawn over
+The **Board** section has four tabs — **Layout**, **Cards**, **Overlays** and **Table & sleeves** — drawn over
 a live preview of the board that follows the option under the pointer.
 
 On a phone the modal opens as the list of sections and drills into one. Escape or a click outside
@@ -63,7 +63,7 @@ game rules.
 
 | Setting | Default | Options and effect |
 |---|---|---|
-| Board layout | Standard | **Standard** shows one opponent at a time, **Pod (2×2)** shows all opponents in a grid, **Arena** gives your board the full width |
+| Board layout | Table | **Table** is the v2 interface (phase dial, portraits and card-deck stack; arena geometry up to four players, Standard above four); **Standard** shows one opponent at a time; **Pod (2×2)** shows all opponents in a grid; **Arena** gives your board the full width |
 | Card style | Classic | **Classic** draws the full printed card; **Compact** draws Arena-style art tiles with name, type, and mana |
 | Tapped cards | Sideways (90°) | **Sideways** turns the card fully on its side; **Tilted (45°)** leans it diagonally |
 | Cost symbols in hand | On | Adds mana-cost bubbles to cards in hand, on top of the cost printed on the image |
@@ -75,9 +75,7 @@ game rules.
 | Power / toughness badge | Always | **Always** puts a numeric badge on every creature, **Only when changed** shows it while a creature is buffed or debuffed, **Never** hides it |
 | Summoning sickness indicator | Corner clock | **Corner clock** marks the card with a small clock; **Hourglass over the card** dims the whole card like the classic XMage hourglass |
 
-Until you choose a layout, the client adapts: Standard becomes Pod when a game has two or more
-opponents, and Arena falls back to Standard in a duel. A game with more than four players always
-uses Standard. Picking a layout in this dialog pins it for later games.
+A fresh install starts on Table (v2). Choosing Standard, Pod or Arena switches to the classic v1 layouts: Standard becomes Pod with two or more opponents and Arena falls back to Standard in a duel until you pin a layout; more than four players always uses Standard. Picking a layout in this dialog pins it for later games.
 
 The two hand layouts are mutually exclusive: turning on the column turns off the row, and the
 other way round.
@@ -106,7 +104,7 @@ Custom images are stored on this device and are never sent to the server or to o
 | SFX volume | 80% | Spell, combat, and board sounds |
 | UI volume | 70% | Button clicks and interface sounds |
 | Priority cue | Every prompt | **Every prompt** beeps on each server ask, **On priority** beeps only when priority comes to you, **Never** disables the cue |
-| Music | On | Adaptive soundtrack that intensifies as a game gets close |
+| Music | Off | Adaptive soundtrack that intensifies as a game gets close; a saved On/Off choice is kept |
 | Music volume | 35% | Music level; the slider is disabled while music is off |
 
 Volume sliders move in 5% steps. The music and priority controls are disabled while **Sound
@@ -127,7 +125,7 @@ in-game menu.
 | Preset | What it sets |
 |---|---|
 | Simple (Arena style) | Smart stops on; automatic mana payment with smart tapping and no pool confirmation; every phase stop off |
-| Balanced | Smart stops on; automatic and smart mana payment, but confirms before passing with mana in the pool; every phase stop on |
+| Balanced | Smart stops on; automatic and smart mana payment; confirms before passing with mana in the pool; phase stops on your Main 1/Main 2 and the opponent's End Step |
 | Manual | Smart stops off; no automatic mana payment; confirms passing with mana in the pool; every phase stop on |
 
 A fresh install has no preset selected: the individual controls below start at their own defaults.

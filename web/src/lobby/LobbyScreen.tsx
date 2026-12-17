@@ -20,6 +20,7 @@ import { t as tStatic, translateError } from '../i18n'
 import { useTranslation, plural } from '../i18n'
 import { setState } from '../state/state'
 import LobbyHeader from './LobbyHeader'
+import TvStatusBar from './tv/TvStatusBar'
 import { LobbyMobileNav } from './LobbySidebar'
 import FloatingChat from './FloatingChat'
 import TableCard from './TableCard'
@@ -42,6 +43,8 @@ import Button from '../ui/Button'
 import IconButton from '../ui/IconButton'
 import DropdownMenu from '../ui/DropdownMenu'
 import MenuItem from '../ui/MenuItem'
+import DialogShell from '../ui/DialogShell'
+import { tvOpen, tvTakeover } from './tv/controller'
 
 const DeckBuilder = lazy(() => import('../decks/DeckBuilder'))
 
@@ -58,6 +61,7 @@ export default function LobbyScreen() {
   const events = useStore((s) => s.events)
   const [unreadChat, setUnreadChat] = useState(0)
   const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+  const [tvOwnedElsewhere, setTvOwnedElsewhere] = useState(false)
   const [activeTab, setActiveTab] = useState<LobbyTab>('tables')
   const [deckBuilderId, setDeckBuilderId] = useState<string | null>(null)
   const [createKind, setCreateKind] = useState<CreateKind | null>(null)
@@ -93,6 +97,25 @@ export default function LobbyScreen() {
 
   // An empty username opens the profile of the signed-in user.
   const openProfile = (username: string) => setProfileTarget(username)
+
+  // Enter TV Mode. 'owned-elsewhere' means this account already has a TV
+  // session in another tab: offer an explicit takeover instead of starting a
+  // second scheduler.
+  const openTv = async () => {
+    try {
+      if ((await tvOpen()) === 'owned-elsewhere') setTvOwnedElsewhere(true)
+    } catch (err) {
+      console.error('[tv] open failed', err)
+    }
+  }
+
+  const takeOverTv = async () => {
+    try {
+      if (await tvTakeover()) setTvOwnedElsewhere(false)
+    } catch (err) {
+      console.error('[tv] takeover failed', err)
+    }
+  }
 
   const tables = lobby?.tables ?? []
   const users = useMemo(() => extractLobbyUsers(lobby?.users), [lobby?.users])
@@ -164,6 +187,7 @@ export default function LobbyScreen() {
         onOpenSettings={() => setShowSettings(true)}
         onOpenReport={() => setShowReport(true)}
         onOpenProfile={openProfile}
+        onOpenTv={() => void openTv()}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         tableCount={tables.length}
@@ -183,6 +207,8 @@ export default function LobbyScreen() {
         onOpenWiki={() => setShowWiki(true)}
         hasNews={unseenNews}
       />
+
+      <TvStatusBar />
 
       <ErrorBanner
         message={error}
@@ -283,7 +309,7 @@ export default function LobbyScreen() {
                     />
                   )}
 
-                  <div className={`tables-list${compactTables ? ' is-compact' : ''}`}>
+                  <div className={`tables-list${compactTables ? ' is-compact' : ''}`} data-ready={lobby ? 'true' : undefined}>
                     {tableGroups.map((group) => {
                       const collapsed = group.id === 'finished' && !showFinished
                       return (
@@ -511,6 +537,38 @@ export default function LobbyScreen() {
           tournamentId={bracket.bracketTournamentId}
           canQuit={bracket.canQuit}
         />
+      )}
+      {tvOwnedElsewhere && (
+        <DialogShell
+          labelledBy="tv-owned-elsewhere-title"
+          titleId="tv-owned-elsewhere-title"
+          testId="tv-owned-elsewhere"
+          size="sm"
+          ornate
+          kickerIcon="eye"
+          kickerLabel={t('tv', 'title')}
+          title={t('tv', 'owned_elsewhere')}
+          message={t('tv', 'take_over_hint')}
+          onClose={() => setTvOwnedElsewhere(false)}
+          onBackdropClick={() => setTvOwnedElsewhere(false)}
+          actions={
+            <>
+              <Button variant="subtle" size="lg" onClick={() => setTvOwnedElsewhere(false)}>
+                {t('common', 'cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={() => void takeOverTv()}
+                data-testid="tv-takeover"
+              >
+                {t('tv', 'take_over')}
+              </Button>
+            </>
+          }
+        >
+          {null}
+        </DialogShell>
       )}
       {showSettings && (
         <SettingsModal onClose={() => setShowSettings(false)} />

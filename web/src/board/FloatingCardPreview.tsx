@@ -24,6 +24,7 @@ interface FloatingCardPreviewProps {
   inModal?: boolean
   /** Leaving phase: set by the presenter while the hover is being dropped. */
   leaving?: boolean
+  onDismiss?: () => void
 }
 
 export function foilKind(rarity: string | undefined | null): 'mythic' | 'rare' | null {
@@ -54,6 +55,7 @@ export default function FloatingCardPreview({
   fixedSide = 'auto',
   inModal = false,
   leaving = false,
+  onDismiss,
 }: FloatingCardPreviewProps) {
   const modalOpen = useStore(isBlockingModal)
   const { cardRender, cardPreviewScale } = useSettings()
@@ -210,9 +212,10 @@ export default function FloatingCardPreview({
 
   return (
     <div
-      className={`floating-card-preview ${isNearRightEdge ? 'flip-keywords' : ''}${leaving ? ' is-leaving' : ''}`}
+      className={`floating-card-preview ${isNearRightEdge ? 'flip-keywords' : ''}${leaving ? ' is-leaving' : ''}${onDismiss ? ' is-tappable' : ''}`}
       style={style}
       data-preview-scale={scale}
+      onClick={onDismiss ? (e) => { e.stopPropagation(); onDismiss() } : undefined}
     >
       <div className="floating-card-main" ref={mainRef}>
         <div className="floating-card-inner" data-foil={imgUrl ? foilKind(activeCard.rarity) ?? undefined : undefined}>

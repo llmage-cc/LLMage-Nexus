@@ -21,7 +21,8 @@ import java.util.Set;
  *
  * <p>Providers without CORS support cannot be called directly from the browser. The browser POSTs
  * to {@code /llm-relay?url=&lt;provider&gt;} — same-origin, so no CORS applies — and this handler
- * echoes the request to the provider and streams the response back with CORS headers added.
+ * echoes the request to the provider and streams the response back with CORS headers added. It also
+ * injects provider-enforced policy headers excluded by browser CORS, such as Command Code's ZDR flag.
  *
  * <p>SECURITY CONTRACT (do not loosen):
  * <ul>
@@ -61,6 +62,13 @@ final class LlmRelay {
             "169.254.169.254", "169.254.170.2", "metadata.google.internal"));
 
     private LlmRelay() {
+    }
+
+    /** Provider-enforced policy headers that the browser cannot be trusted or allowed to supply. */
+    static void applyProviderPolicyHeaders(HttpURLConnection conn, URL url) {
+        if ("api.commandcode.ai".equalsIgnoreCase(url.getHost())) {
+            conn.setRequestProperty("x-cmd-zdr", "1");
+        }
     }
 
     /**
@@ -124,6 +132,7 @@ final class LlmRelay {
                     conn.setRequestProperty(name, value);
                 }
             }
+            applyProviderPolicyHeaders(conn, url);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
             conn.setInstanceFollowRedirects(false);

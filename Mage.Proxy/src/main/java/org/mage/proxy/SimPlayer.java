@@ -250,8 +250,9 @@ public class SimPlayer implements MageClient {
      */
     private void reconnectLoop() {
         try {
-            // a false alarm of jboss' validator must not kick this healthy session out
-            if (SessionProbe.answers(session, ProxyClient.LOST_LINK_PROBE_TIMEOUT_MS)) {
+            // a false alarm of jboss' validator must not kick this healthy session out; an
+            // unaskable probe (UNKNOWN) is not a lost link either, so only NO_ANSWER reconnects
+            if (SessionProbe.probe(session, ProxyClient.LOST_LINK_PROBE_TIMEOUT_MS) != SessionProbe.Answer.NO_ANSWER) {
                 logger.info("sim " + username + ": the server still answers, no reconnect");
                 return;
             }

@@ -78,6 +78,7 @@ class LlmBridgeTest {
         }
         final StubSession session = new StubSession();
         final CapturingGateway gateway = new CapturingGateway();
+        final List<UUID> cleared = new ArrayList<>();
         private ServerCapabilities caps = ServerCapabilities.none();
 
         void setCaps(ServerCapabilities caps) {
@@ -155,6 +156,11 @@ class LlmBridgeTest {
 
         @Override
         public void restorePrompt(UUID gameId, ReplayCache.Prompt prompt) {
+        }
+
+        @Override
+        public void clearPendingPrompt(UUID requestId) {
+            cleared.add(requestId);
         }
 
         @Override
@@ -283,6 +289,22 @@ class LlmBridgeTest {
         ctx.session.errorResult = false;
         handle(ctx, "llm_error", "{\"requestId\":\"" + RID + "\",\"message\":\"boom\",\"retryable\":false}");
         assertEquals(ProxyProtocol.ERR_FAILED, lastResult(ctx).get("errorCode").getAsString());
+    }
+
+    @Test
+    void bothVerbsClearThePendingPromptTheyRelayed() {
+        StubCtx ctx = new StubCtx();
+        ctx.setCaps(StubCtx.llmServer());
+        handle(ctx, "llm_decision", "{\"requestId\":\"" + RID + "\",\"rawResponse\":\"{}\"}");
+        handle(ctx, "llm_error", "{\"requestId\":\"" + RID + "\",\"message\":\"boom\"}");
+        assertEquals(Arrays.asList(RID, RID), ctx.cleared);
+    }
+
+    @Test
+    void aVerbRejectedBeforeTheRpcLeavesThePendingPromptAlone() {
+        StubCtx ctx = new StubCtx();
+        handle(ctx, "llm_decision", "{\"requestId\":\"" + RID + "\",\"rawResponse\":\"{}\"}");
+        assertTrue(ctx.cleared.isEmpty(), "a rejected verb was not relayed, so nothing is answered");
     }
 
     @Test

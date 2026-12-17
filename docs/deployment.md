@@ -15,11 +15,16 @@ XMage `17171` (testMode) · proxy WS `8787` · proxy HTTP page `8788/index.html`
 
 ## Builds
 
-- `node scripts/build.mjs proxy` — proxy jar only (requires the fork in `~/.m2` once per XMage release; stops the proxy itself first for the Windows lock). Output: `Mage.Proxy/target/mage-proxy-1.4.62.jar`. Afterwards `node scripts/ctl.mjs restart proxy`.
+- `node scripts/build.mjs proxy` — proxy jar only (requires the fork in `~/.m2` once per XMage release; stops the proxy itself first for the Windows lock). Output: `Mage.Proxy/target/mage-proxy-1.4.63.jar`. Afterwards `node scripts/ctl.mjs restart proxy`.
 - `node scripts/build.mjs` — full (server + plugins + proxy; copies plugins to `local-server/plugins/`).
 - `node scripts/install.mjs` — zero-setup from scratch (Maven build + plugins + npm install), then `ctl.mjs start` + `test.mjs`.
-- Requirements: JDK 17 (Homebrew `openjdk@17`; `/usr/bin/java` stub breaks daemons — `scripts/lib.mjs` resolves the real binary), Maven 3.9, Node 20+ for the web client and the scripts (**Node ≥24 for `mcp/`**, which runs TypeScript directly via native type stripping). Server and proxy must run with `--add-opens=java.base/java.io=ALL-UNNAMED` (jboss-serialization on JDK 17).
-- XMage version `1.4.62-V1` (upstream tag `xmage_1.4.62V1`). Release bumps are a one-line pom change + recompile, but strict version checks mean a mismatched server rejects the proxy. Default target server: `beta.xmage.today:17171`.
+- Requirements: JDK 17 (Homebrew `openjdk@17`; `/usr/bin/java` stub breaks daemons — `scripts/lib.mjs` resolves the real binary), Maven 3.9, Node 20.19+ (20.x) or 22.12+ for the web client and the scripts (**Node ≥24 for `mcp/`**, which runs TypeScript directly via native type stripping). Server and proxy must run with `--add-opens=java.base/java.io=ALL-UNNAMED` (jboss-serialization on JDK 17).
+- XMage version `1.4.63-V2` (upstream 1.4.63-V2; `MageVersion` release info V2).
+  Strict version checks mean a mismatched server rejects the proxy, so every
+  target must run `1.4.63-V2`. A bump means merging the release into the fork and
+  rebuilding every module (45 poms carry the version), not a one-line edit. An
+  operator-side cron can run `node scripts/check-upstream-release.mjs` to report a
+  newer upstream tag.
 
 ## LLM-capable dev server (`NEXUS_FORK_DIR`)
 
@@ -42,7 +47,7 @@ Three gotchas when flipping an existing runtime:
 - The seeded config expects **versioned** plugin jars (`mage-player-llm-<v>.jar`)
   but `Mage.Server.Plugins/Mage.Player.LLM|P1` build unversioned `finalName`s; after
   `copyPluginJars`, copy `mage-player-llm.jar` → `mage-player-llm-<XMAGE_VERSION>.jar`
-  (currently `1.4.62`; same for `-p1`) inside `local-server/plugins/`, and remove stale
+  (currently `1.4.63`; same for `-p1`) inside `local-server/plugins/`, and remove stale
   `*-1.4.61.jar` leftovers copied from the engine's old `target/` dirs.
 
 A bare `COMPUTER_LLM` seat probes a localhost Ollama at construction
@@ -59,22 +64,24 @@ The same `apiEndpoint` string means a different machine depending on the seat's 
 | `apiKey` empty (server key) | the **XMage server** JVM (`LLMPlayer` → `LLMClient`) | the server's own loopback |
 | `apiKey` filled (browser key → `useClientKey`) | the **player's browser** (`llm_prompt` → `llm_decision`) | the player's machine |
 
-Operator consequences (flags and code verified 2026-10-28 against the `play.llmage.cc` deployment; the
-player-side browser path itself is **not yet exercised end-to-end**, so treat the player recipe in
-`docs/user-manual.md` as derived from the implementation rather than as a tested walkthrough):
+Operator consequences (the player-side browser recipe is documented in `docs/user-manual.md`):
 
 - Seat `apiEndpoint`s are validated at `createTable` against `--allowedModelHosts` (default
   `localhost,127.0.0.1,::1`; an explicit allowlist — an unlisted host is rejected, an empty value
   rejects every seat endpoint). Letting players point a seat at their own GPU therefore needs
   `localhost` on that list. The list gates the **string**, not the route: in client-key mode the
   browser does the dialling, so the operator's loopback is never involved.
-- Prod runs `--allowedModelHosts api.openai.com,openrouter.ai,api.groq.com,opencode.ai,ollama.com,hyper.charm.land,localhost,127.0.0.1,::1`
+- Prod runs `--allowedModelHosts api.openai.com,openrouter.ai,api.groq.com,opencode.ai,ollama.com,hyper.charm.land,api.commandcode.ai,localhost,127.0.0.1,::1`
   plus `--llmRelayEnabled true`. A tunnel hostname (`*.trycloudflare.com`, `*.ngrok-free.app`, a
-  private host) is rejected at create time until it is added there.
+  private host) is rejected at create time until it is added there. That list lives in the image
+  CMD, so adding a host means overriding the container command in the deployment's compose override
+  (or rebuilding the image with the updated allowlist) and recreating the container.
 - `/llm-relay` is dialled by the proxy — its own loopback — so it can never reach a player's
   localhost. A locally hosted model has to stay browser-direct; that is why the provider table
-  marks `Local Ollama` (and any custom URL) `needsRelay: false` in
-  `web/src/lobby/CreateTable/llmConfig.ts`. Relay hosts are the CORS-less providers.
+  marks `Local Ollama` `needsRelay: false` and leaves custom URLs on other hosts browser-direct in
+  `web/src/lobby/CreateTable/llmConfig.ts`. Relay hosts are the CORS-less providers plus Command
+  Code: its `x-cmd-zdr` policy header is not CORS-allowed, so `LlmRelay` injects `x-cmd-zdr: 1`
+  on every relayed request to `api.commandcode.ai`.
 - Client-key seats must carry an explicit `modelContextWindow`: `LLMPlayer.init` throws
   `requires an explicit modelContextWindow` at seat construction, because the server has no key
   to probe the model with (`applyOverrides` fails the same way — `changed model/endpoint without
@@ -107,11 +114,12 @@ two proxy processes:
 
 ## Public multi-user deployment (Cloudflare quick tunnels)
 
-See **`docs/deploy-tunnels.md`** for the full guide: run one `Mage.Proxy`
+See [`deploy-tunnels.md`](deploy-tunnels.md) for the full guide: run one `Mage.Proxy`
 (multi-tenant) on an always-on machine, expose its two ports through Cloudflare
-quick tunnels, and point it at `beta.xmage.today`. Bundle it with
-`node scripts/deploy-bundle.mjs`; start scripts live in `scripts/deploy/`
-(`start-proxy.sh` for Linux/macOS, `start-proxy.bat` for Windows).
+quick tunnels, and point it at a server on the **same release** — ours
+(`play.llmage.cc`, 1.4.63-V2) or any other 1.4.63-V2 host. `beta.xmage.today` is a valid
+target only when it reports `1.4.63-V2`. Bundle it with `node scripts/deploy-bundle.mjs`; start scripts live in
+`scripts/deploy/` (`start-proxy.sh` for Linux/macOS, `start-proxy.bat` for Windows).
 
 ## Host status dashboard (LAN only)
 
@@ -119,7 +127,7 @@ quick tunnels, and point it at `beta.xmage.today`. Bundle it with
 host and serves `http://<host-lan-ip>:8790/`: players online, history/statistics, proxy and tunnel status, host
 metrics and restarts, indexed from `journalctl -u xmage-proxy` into SQLite.
 It has no public tunnel and rejects every non-LAN client, loopback included (tunnel visitors arrive as `127.x`).
-Deploy/update with `ops/status/deploy.sh` (never restarts the proxy). Details: `ops/status/README.md`.
+Deploy/update with `ops/status/deploy.sh <user@host>` (never restarts the proxy). Details: `ops/status/README.md`.
 
 ## Dashboard (GitHub Pages, zero-build static `site/`)
 

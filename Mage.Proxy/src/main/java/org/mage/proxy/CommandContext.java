@@ -60,6 +60,12 @@ interface CommandContext {
     /** The answer was rejected, so the prompt is still open. */
     void restorePrompt(UUID gameId, ReplayCache.Prompt prompt);
 
+    /**
+     * A client-key prompt was just answered or failed: the session must no longer hand it to a
+     * connection that attaches later.
+     */
+    void clearPendingPrompt(UUID requestId);
+
     void startSims(JsonObject args, UUID roomId, UUID tableId);
 
     /** Whether the dev-only proxy SIM bots are enabled ({@code --sim on}). */

@@ -1,3 +1,4 @@
+import type { Route } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { blockLocalizedEnrich } from './support/fake-mode'
 import { withFakeServer } from './support/fake-backend'
@@ -305,7 +306,90 @@ test.describe('Decks Gallery', () => {
 
   test('U6: sort control, card-size slider, .cod import and .dek export @decks', async ({ page }) => {
     await withFakeServer(decksGalleryScenario, async () => {
+      // Hermetic Scryfall: fake mode lets the builder search hit live api.scryfall.com
+      // (blockLocalizedEnrich only blocks the name enrich). The test can flake because
+      // ArenaCardGrid omits .arena-card-grid-scroll while the live search is loading,
+      // throttled or errored with zero cards. Stub the search feed and abort any other
+      // Scryfall call so no live request can decide this test.
+      const liveScryfall: string[] = []
+      await page.route('**/api.scryfall.com/**', (route: Route) => {
+        liveScryfall.push(route.request().url())
+        return route.abort()
+      })
       await blockLocalizedEnrich(page)
+      const cardImage = 'https://img.test/u6-card.jpg'
+      const stubbed = new Map<string, Record<string, unknown>>([
+        ['Lightning Bolt', {
+          id: 'u6-1',
+          name: 'Lightning Bolt',
+          mana_cost: '{R}',
+          cmc: 1,
+          type_line: 'Instant',
+          colors: ['R'],
+          color_identity: ['R'],
+          oracle_text: 'Lightning Bolt deals 3 damage to any target.',
+          set: 'm10',
+          set_name: 'Magic 2010',
+          collector_number: '146',
+          released_at: '2009-07-17',
+          rarity: 'common',
+          image_uris: { small: cardImage, normal: cardImage, art_crop: cardImage },
+        }],
+        ['Mountain', {
+          id: 'u6-2',
+          name: 'Mountain',
+          mana_cost: '',
+          cmc: 0,
+          type_line: 'Basic Land — Mountain',
+          colors: [],
+          color_identity: ['R'],
+          oracle_text: '({T}: Add {R}.)',
+          set: 'lea',
+          set_name: 'Limited Edition Alpha',
+          collector_number: '292',
+          released_at: '1993-08-05',
+          rarity: 'common',
+          image_uris: { small: cardImage, normal: cardImage, art_crop: cardImage },
+        }],
+        ['Pyroblast', {
+          id: 'u6-3',
+          name: 'Pyroblast',
+          mana_cost: '{R}',
+          cmc: 1,
+          type_line: 'Instant',
+          colors: ['R'],
+          color_identity: ['R'],
+          oracle_text: 'Choose one — Counter target spell if it\'s blue; or destroy target permanent if it\'s blue.',
+          set: 'ice',
+          set_name: 'Ice Age',
+          collector_number: '211',
+          released_at: '1995-06-03',
+          rarity: 'common',
+          image_uris: { small: cardImage, normal: cardImage, art_crop: cardImage },
+        }],
+      ])
+      let searchStubCalls = 0
+      await page.route('**/api.scryfall.com/cards/named**', (route: Route) => {
+        const exact = new URL(route.request().url()).searchParams.get('exact') ?? ''
+        const card = stubbed.get(exact)
+        return card
+          ? route.fulfill({ json: card })
+          : route.fulfill({ status: 404, json: { object: 'error', status: 404, details: 'no such card in tests' } })
+      })
+      await page.route('**/api.scryfall.com/cards/search**', (route: Route) => {
+        searchStubCalls += 1
+        if (route.request().url().includes('name%3A%2F%5E')) {
+          return route.fulfill({ json: { object: 'list', data: [] } })
+        }
+        return route.fulfill({
+          json: {
+            object: 'list',
+            has_more: false,
+            total_cards: 2,
+            data: [stubbed.get('Lightning Bolt'), stubbed.get('Mountain')],
+          },
+        })
+      })
       await page.goto(`/?proxyPort=${proxyPort()}`)
       await dismissSetupWizard(page)
       const username = `deck_u6_${String(Date.now()).slice(-6)}`
@@ -319,6 +403,10 @@ test.describe('Decks Gallery', () => {
       await expect(page.locator('.deck-builder')).toBeVisible({ timeout: 8000 })
       await expect(page.locator('.arena-search-panel')).toBeVisible({ timeout: 5000 })
       await showDeckListView(page)
+
+      // Wait for the first search to settle with cards before sort/dir trigger follow-up
+      // searches; with zero cards the grid renders only a loading/throttled/error box.
+      await expect(page.locator('.arena-card-grid-scroll')).toBeVisible({ timeout: 10000 })
 
       // U6-1: sort select with 6 orders + direction toggle
       const sortSelect = page.locator('.arena-sort-select')
@@ -348,6 +436,9 @@ test.describe('Decks Gallery', () => {
       // U6-5: .dek export entry present in the footer's export menu
       await page.getByTestId('deck-editor-export').click()
       await expect(page.getByRole('menuitem', { name: /\.dek/i })).toBeVisible()
+
+      expect(searchStubCalls).toBeGreaterThan(0)
+      expect(liveScryfall).toEqual([])
     })
   })
 

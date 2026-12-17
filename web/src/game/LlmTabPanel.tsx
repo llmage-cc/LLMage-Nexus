@@ -128,7 +128,7 @@ function LlmPlayerBlock({ llm, gameId }: { llm: LLMConversationView; gameId: str
             </Button>
           )}
           {visible.map((msg, idx) => {
-            const { decision, reasoning } = splitAssistantMessage(msg.content ?? '', msg.role)
+            const { decision, reasoning, reasoningHidden } = splitAssistantMessage(msg.content ?? '', msg.role)
             const preview = (msg.content ?? '').split('\n').find((l) => l.trim().length > 0)?.slice(0, 80) ?? ''
             const meta = msg.role === 'user'
               ? [msg.promptType, msg.turn != null ? `T${msg.turn}` : null, msg.phaseStep].filter(Boolean).join(' · ')
@@ -147,11 +147,17 @@ function LlmPlayerBlock({ llm, gameId }: { llm: LLMConversationView; gameId: str
                 <div className="llm-message-body">
                   {meta && <div className="llm-message-meta">{meta}</div>}
                   <div className="llm-message-decision">{decision}</div>
-                  {reasoning && (
+                  {(reasoning || reasoningHidden) && (
                     <details className="llm-reasoning">
                       <summary>{t('game', 'llm_reasoning')}</summary>
                       <div className="llm-reasoning-body">
-                        {reasoning.length > REASONING_CHARS_CAP ? reasoning.slice(0, REASONING_CHARS_CAP) + '…' : reasoning}
+                        {reasoningHidden ? (
+                          <span data-testid="llm-reasoning-hidden">{t('game', 'llm_reasoning_hidden')}</span>
+                        ) : reasoning.length > REASONING_CHARS_CAP ? (
+                          reasoning.slice(0, REASONING_CHARS_CAP) + '…'
+                        ) : (
+                          reasoning
+                        )}
                       </div>
                     </details>
                   )}

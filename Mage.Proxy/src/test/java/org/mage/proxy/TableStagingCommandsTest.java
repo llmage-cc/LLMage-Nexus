@@ -233,6 +233,10 @@ class TableStagingCommandsTest {
         }
 
         @Override
+        public void clearPendingPrompt(UUID requestId) {
+        }
+
+        @Override
         public void startSims(JsonObject args, UUID roomId, UUID tableId) {
         }
 

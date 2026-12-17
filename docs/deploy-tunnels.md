@@ -5,12 +5,16 @@
 This guide sets up one always-on machine (your "host machine") that runs a single
 `Mage.Proxy` process and exposes it to the internet through three **Cloudflare quick
 tunnels** (`cloudflared tunnel --url`, no account, no domain, free). Players open a
-web page in their browser and play against `beta.xmage.today` — no installation, no
-Java, no port forwarding.
+web page in their browser and play against **our own server** — the `play.llmage.cc`
+deployment — with no installation, no Java, no port forwarding.
 
-> Historical note: this used to be playit.gg (see git history of this file). playit
-> was retired on 2026-10-13 (subscription lapsed); its free-tier TCP limitation was
-> the original reason for the paid tier — Cloudflare quick tunnels have no such limit.
+> **Version gate:** an XMage server rejects the proxy when the two are on different
+> releases, so the target must be **1.4.63-V2**, the release this fork and proxy run:
+> our own server (`play.llmage.cc`, 1.4.63-V2) or any other 1.4.63-V2 host.
+> `beta.xmage.today` is a valid target only when it reports **1.4.63-V2** (see
+> `docs/deployment.md` → Builds).
+
+> Historical note: Cloudflare quick tunnels replaced the old playit.gg setup.
 
 ## Architecture
 
@@ -26,11 +30,16 @@ Mage.Proxy  (your host machine, one process per flavor, many sessions)
    └── WS   :8787   WebSocket gateway (1 connection = 1 XMage session)
    ├── (xdhs flavor: WS :8797, second proxy unit)
    ▼
-beta.xmage.today:17171   (the real XMage rules engine)
+1.4.63-V2 XMage server :17171   (the real rules engine — ours, behind play.llmage.cc)
 ```
 
-There is **only one process to run** (`Mage.Proxy`) plus the three `cloudflared`
-user units. You do **not** run an XMage server on the host machine.
+There is **only one process to run here** (`Mage.Proxy`) plus the three `cloudflared`
+user units. The XMage server is a separate machine on that same **1.4.63-V2**
+release — ours runs on the `play.llmage.cc` deployment — and the **proxy** dials it
+(the browser only names it), so the address must be one the proxy can reach:
+`<server-host>:17171` on your container network, or `127.0.0.1:17171` when the
+server runs on the same host. The game port is not published on `play.llmage.cc`
+(only the web/WS side, 443).
 
 ## The one big caveat: quick-tunnel hostnames rotate
 
@@ -40,14 +49,14 @@ follow along:
 
 1. `web/.env.production.local` on the host (client build defaults),
 2. the rebuilt `web/dist` (the WS URL is baked into the JS bundle),
-3. `site/content.json` + `site/status.json` `playUrl` (GitHub Pages invitation link),
+3. `site/content.json` + `site/status.json` `playUrl` (the static site dashboard's play URL, `https://play.llmage.cc`; deploy the site by hand),
 4. `--allowedOrigins` of the proxy system units.
 
 `scripts/tunnel-sync.mjs` automates 1–3 and prints the exact sudo commands for 4:
 
 ```bash
-node scripts/tunnel-sync.mjs --check   # report drift only
-node scripts/tunnel-sync.mjs           # rewrite + rebuild + fix site
+HOST=user@host REPO=/path/to/host-repo node scripts/tunnel-sync.mjs --check   # report drift only
+HOST=user@host REPO=/path/to/host-repo node scripts/tunnel-sync.mjs           # rewrite + rebuild + fix site
 ```
 
 Run it after every reboot or tunnel restart, then commit/push `site/*.json`.
@@ -57,7 +66,7 @@ your SSH session — this bit us once: the hostnames rotated on every command.
 
 If rotating hostnames ever become unacceptable, the upgrade path is a **named
 Cloudflare tunnel**, which needs a domain (~3–10 €/year) and gives a permanent
-hostname for free. Until then, the invitation link on GitHub Pages is the stable
+hostname for free. Until then, the static site dashboard's play URL (`https://play.llmage.cc`, deployed by hand) is the stable
 URL players know; the tunnel hostnames are an implementation detail.
 
 ## Prerequisites
@@ -65,7 +74,7 @@ URL players know; the tunnel hostnames are an implementation detail.
 - A machine that stays on (no sleep), with a modern **JRE 17** (`java -version`)
   and the `cloudflared` binary (in `~/bin` on the production host).
 - A user with **linger** enabled and the three units from Part 3.
-- Two files built from this repo (see Part 1): `mage-proxy-1.4.62.jar` and the
+- Two files built from this repo (see Part 1): `mage-proxy-1.4.63.jar` and the
   `web/dist` folder.
 
 ## Part 1 — Build the artifacts (on your dev machine)
@@ -79,9 +88,12 @@ node scripts/build.mjs proxy
 # 2. Web client, with the login pre-filled so players only type user/password.
 #    Replace the tunnel values with the live ones (scripts/tunnel-sync.mjs
 #    rewrites this file and rebuilds automatically).
+#    SERVER_HOST must be a 1.4.63-V2 server the proxy can reach (the proxy dials
+#    it, not the browser): ours, or any other 1.4.63-V2 host. beta.xmage.today is
+#    valid only when it reports 1.4.63-V2.
 VITE_DEFAULT_PROXY_HOST=wss://<ws-tunnel>.trycloudflare.com \
 VITE_DEFAULT_PROXY_PORT=443 \
-VITE_DEFAULT_SERVER_HOST=beta.xmage.today \
+VITE_DEFAULT_SERVER_HOST=<1.4.63-V2-server-host> \
 VITE_DEFAULT_SERVER_PORT=17171 \
 npm --prefix web run build
 ```
@@ -92,12 +104,12 @@ variants.)
 ## Part 2 — Copy to the host
 
 ```bash
-rsync -a web/dist/ HOST:~/Escritorio/xmage-nexus/web/dist/
-scp Mage.Proxy/target/mage-proxy-1.4.62.jar HOST:~/
+rsync -a web/dist/ HOST:/path/to/host-repo/web/dist/
+scp Mage.Proxy/target/mage-proxy-1.4.63.jar HOST:~/
 ```
 
 Keep `~/xmage-proxy.jar` (and `~/xmage-proxy-xdhs.jar` for the XDHS flavor) as
-**symlinks** to `~/Escritorio/xmage-nexus/Mage.Proxy/target/mage-proxy-*.jar` —
+**symlinks** to `/path/to/host-repo/Mage.Proxy/target/mage-proxy-*.jar` —
 after a rebuild with a bumped version the symlink silently breaks
 (`ClassNotFoundException: org.mage.proxy.Main` in a systemd auto-restart loop);
 re-point it with `ln -sfn`.
@@ -153,7 +165,7 @@ sudo systemctl daemon-reload && sudo systemctl restart xmage-proxy xmage-proxy-x
 `ops/status/README.md` covers `xmage-status` (LAN-only, port 8790, never tunnelled):
 
 ```bash
-ops/status/deploy.sh    # asks for the sudo password once
+ops/status/deploy.sh user@host    # asks for the sudo password once
 ```
 
 ## Verification

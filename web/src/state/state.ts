@@ -10,6 +10,8 @@ import type { ReplaySlice } from './slices/replay'
 import { initialReplay } from './slices/replay'
 import type { SettingsSlice } from './slices/settings'
 import { initialSettings } from './slices/settings'
+import type { TvSlice } from './slices/tv'
+import { initialTv } from './slices/tv'
 
 export type {
   SessionSlice,
@@ -19,9 +21,11 @@ export type {
   DraftState, TournamentState, ConstructState, LimitedSlice,
   ReplayState, ReplaySlice,
   SettingsState, SettingsSlice,
+  TvSlice,
 } from './slices'
+export { initialTv } from './slices'
 
-export interface AppState extends SessionSlice, LobbySlice, GameSlice, LimitedSlice, ReplaySlice, SettingsSlice {}
+export interface AppState extends SessionSlice, LobbySlice, GameSlice, LimitedSlice, ReplaySlice, SettingsSlice, TvSlice {}
 
 export const initialState: AppState = {
   ...initialSession,
@@ -30,6 +34,7 @@ export const initialState: AppState = {
   ...initialLimited,
   ...initialReplay,
   ...initialSettings,
+  ...initialTv,
 }
 
 let _state: AppState = initialState

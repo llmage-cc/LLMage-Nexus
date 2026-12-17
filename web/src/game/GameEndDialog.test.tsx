@@ -7,6 +7,8 @@ import { reset } from '../state/store'
 import { makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import type { LLMConversationView } from '../net/types'
 
+const MATCH_END_MS = Date.parse('2026-08-29T23:50:00Z')
+
 function makeLlmConv(playerName: string, extra: Partial<LLMConversationView> = {}): LLMConversationView {
   return {
     playerName,
@@ -57,7 +59,7 @@ describe('GameEndDialog', () => {
         won: true,
         gameInfo: 'Hero has won the game',
         matchInfo: 'Hero won the match!',
-        matchView: { endTime: '2026-08-29T23:50:00Z' },
+        matchView: { endTime: MATCH_END_MS },
       },
     })
 
@@ -79,7 +81,7 @@ describe('GameEndDialog', () => {
         wins: 0,
         loses: 2,
         winsNeeded: 2,
-        matchView: { endTime: '2026-08-29T23:50:00Z' },
+        matchView: { endTime: MATCH_END_MS },
       },
     })
 
@@ -102,7 +104,7 @@ describe('GameEndDialog', () => {
         won: true,
         endReason: 'llm_failure',
         gameInfo: 'Hero has won the game',
-        matchView: { endTime: '2026-08-29T23:50:00Z' },
+        matchView: { endTime: MATCH_END_MS },
       },
     })
 
@@ -120,7 +122,7 @@ describe('GameEndDialog', () => {
         won: true,
         endReason: 'technical_error',
         gameInfo: 'Hero has won the game',
-        matchView: { endTime: '2026-08-29T23:50:00Z' },
+        matchView: { endTime: MATCH_END_MS },
       },
     })
 
@@ -133,6 +135,56 @@ describe('GameEndDialog', () => {
     expect(note.textContent).toMatch(/abortó esta partida/i)
   })
 
+  it('renders the disconnect outcome instead of a victory when a seat was not restored in time', () => {
+    setState({
+      game: makeGameView({
+        players: [makePlayer({ playerId: 'p-hero', name: 'Hero', controlled: true })],
+      }),
+      gameEnd: {
+        won: true,
+        endReason: 'seat_disconnected',
+        gameInfo: 'Hero has won the game',
+        matchView: { endTime: MATCH_END_MS },
+      },
+    })
+
+    render(<GameEndDialog />)
+    expect(screen.getByText('La partida terminó por una desconexión')).toBeDefined()
+    // The remaining seat must not read an ordinary Victory.
+    expect(screen.queryByText('¡Victoria!')).toBeNull()
+    const note = screen.getByTestId('end-note')
+    expect(note.getAttribute('data-note')).toBe('end_disconnect_note')
+    expect(note.textContent).toMatch(/desconectado/i)
+  })
+
+  it('shows the cause only for a disconnected seat: no winner badge and no raw won-the-game line', () => {
+    setState({
+      game: makeGameView({
+        players: [
+          makePlayer({ playerId: 'p-hero', name: 'Hero', controlled: true }),
+          makePlayer({ playerId: 'p-ghost', name: 'Ghost', controlled: false }),
+        ],
+      }),
+      gameEnd: {
+        won: true,
+        endReason: 'seat_disconnected',
+        gameInfo: 'Ghost has won the game',
+        matchInfo: 'Ghost won the match!',
+        matchView: { endTime: MATCH_END_MS },
+      },
+    })
+
+    const { container } = render(<GameEndDialog />)
+    // The cause is the whole outcome: title plus the one-sentence note.
+    expect(screen.getByText('La partida terminó por una desconexión')).toBeDefined()
+    expect(screen.getByTestId('end-note').getAttribute('data-note')).toBe('end_disconnect_note')
+    // No badge names a winner, and the server's raw result lines are gone.
+    expect(container.querySelector('.end-winner-badge')).toBeNull()
+    expect(container.querySelector('.end-summary')).toBeNull()
+    expect(screen.queryByText(/gana la partida/i)).toBeNull()
+    expect(screen.queryByText(/gana el match/i)).toBeNull()
+  })
+
   it('keeps the ordinary victory title when the seat conceded (no forfeit note)', () => {
     setState({
       game: makeGameView({
@@ -142,7 +194,7 @@ describe('GameEndDialog', () => {
         won: true,
         endReason: 'concede',
         gameInfo: 'Hero has won the game',
-        matchView: { endTime: '2026-08-29T23:50:00Z' },
+        matchView: { endTime: MATCH_END_MS },
       },
     })
 
@@ -163,7 +215,7 @@ describe('GameEndDialog', () => {
         gameInfo: 'Alice has won the game',
         matchInfo: 'Alice won the match!',
         won: false,
-        matchView: { endTime: '2026-08-29T23:50:00Z' },
+        matchView: { endTime: MATCH_END_MS },
       },
     })
 
@@ -291,7 +343,7 @@ describe('GameEndDialog', () => {
         gameInfo: 'Alice has won the game',
         matchInfo: 'Alice won the match!',
         won: false,
-        matchView: { endTime: '2026-08-29T23:50:00Z' },
+        matchView: { endTime: MATCH_END_MS },
       },
       lobby: {
         type: 'lobby',
@@ -322,7 +374,7 @@ describe('GameEndDialog', () => {
         gameInfo: 'Alice has won the game',
         matchInfo: 'Alice won the match!',
         won: false,
-        matchView: { endTime: '2026-08-29T23:50:00Z' },
+        matchView: { endTime: MATCH_END_MS },
       },
       lobby: {
         type: 'lobby',
@@ -350,7 +402,7 @@ describe('GameEndDialog', () => {
         won: true,
         gameInfo: 'You have won the game',
         matchInfo: 'You won the match!',
-        matchView: { endTime: '2026-08-29T23:50:00Z' },
+        matchView: { endTime: MATCH_END_MS },
       },
     })
 
@@ -391,7 +443,7 @@ describe('GameEndDialog', () => {
         won: false,
         gameInfo: 'Opponent has won the game',
         matchInfo: 'Opponent won the match!',
-        matchView: { endTime: '2026-08-29T23:50:00Z' },
+        matchView: { endTime: MATCH_END_MS },
       },
     })
 

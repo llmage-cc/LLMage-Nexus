@@ -298,3 +298,27 @@ describe('LoginScreen — unmapped rejection at login', () => {
     expect(document.querySelector('.error-box .error-msg')!.textContent).toBe(mismatch)
   })
 })
+
+describe('LoginScreen — stable handles', () => {
+  beforeEach(() => {
+    setState(initialState)
+    clearAuthToken()
+    resetProxyConfigCache()
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('no network in test'))))
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    resetProxyConfigCache()
+    clearAuthToken()
+  })
+
+  it('exposes the username field and the Connect button', () => {
+    render(<LoginScreen />)
+    const username = screen.getByTestId('login-username') as HTMLInputElement
+    expect(username.tagName).toBe('INPUT')
+    expect(username.getAttribute('autocomplete')).toBe('username')
+    expect(screen.getByTestId('login-connect').tagName).toBe('BUTTON')
+  })
+})

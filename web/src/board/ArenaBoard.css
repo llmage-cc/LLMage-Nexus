@@ -154,3 +154,25 @@
   z-index: 5;
   animation: targetZoneRing 1.2s ease-in-out infinite;
 }
+
+/* ── Watched games at phone width (rule 4) ────────────────────────────
+   A replay or a spectator's full board draws the bottom seat as a mirrored
+   opponent seat. The own-seat phone rules (status row lifted to the top to
+   leave room for the hand fan and the dial) must not leak into it: this seat
+   keeps the opponent order, status row at the bottom edge and creatures
+   facing the divider. */
+@media (max-width: 600px) {
+  .game--phone .arena-board > .zone-bottom.opponent-zone.mirrored {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: clip;
+  }
+
+  .game--phone.game--v2 .board-wrap[data-ui='v2'] .arena-board > .zone-bottom.opponent-zone.mirrored {
+    grid-template-rows: var(--creatures-fr, 1fr) var(--permanents-fr, 1fr) auto;
+  }
+
+  .game--phone.game--v2 .board-wrap[data-ui='v2'] .arena-board > .zone-bottom.opponent-zone.mirrored > .bz-status-row {
+    order: 0;
+  }
+}

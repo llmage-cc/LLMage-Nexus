@@ -3,7 +3,7 @@
 Java WebSocket proxy that joins a real XMage session (`SessionImpl`) and
 re-exposes it as JSON over WebSocket for the web client. Standalone Maven module
 (no parent pom); compiles against the `org.mage` artifacts of the LLMage fork
-(`1.4.62`) that `~/.m2` holds.
+(artifact version `1.4.63`, release `1.4.63-V2`) that `~/.m2` holds.
 
 ## Scope
 
@@ -22,19 +22,22 @@ re-exposes it as JSON over WebSocket for the web client. Standalone Maven module
   resolved by `scripts/lib.mjs` `forkDir()`); it is NOT part of this repo.
 - The pom is **standalone**: `mvn -f Mage.Proxy/pom.xml test` against the
   `org.mage` artifacts in `~/.m2` (`ensureMageArtifacts()` installs them from
-  the fork checkout when missing). `<version>` is `1.4.62` and
-  `mage.version` defaults to `${project.version}`, i.e. the fork's own 1.4.62
-  release, which carries the fork-only symbols the proxy references
+  the fork checkout when missing). `<version>` is `1.4.63` and
+  `mage.version` defaults to `${project.version}`, i.e. the fork's own 1.4.63
+  release (product release `1.4.63-V2`), which carries the fork-only symbols the proxy references
   (`PlayerType.COMPUTER_LLM`, `LLMPlayerConfig`, `P1DeckPool`). The **stock**
-  upstream 1.4.62 artifacts lack them, so never point the build at those; a
+  upstream 1.4.63 artifacts lack them, so never point the build at those; a
   XMage release bump is that one version line + recompile, not a code edit.
   Override for another server release with `-Dmage.version=` (XDHS: `1.6.1`).
-- The only fork-side code we carry is the test-mode propagation in
+- Fork-side code and symbols the proxy depends on: the test-mode propagation in
   `Mage.Server/src/main/java/mage/server/TableController.java`
-  (`skipInitShuffling` / `skipStartingPlayerChoice`) plus the P1 cheat channel
+  (`skipInitShuffling` / `skipStartingPlayerChoice`), the P1 cheat channel
   (`cheatSetup` across `MageServer`/`Testable`/`SessionImpl` in `Mage.Common`
   and `MageServerImpl`/`GameManager`/`GameController` in `Mage.Server`,
-  testMode-gated, sync boolean result). Adjust only when changing test mode.
+  testMode-gated, sync boolean result), plus the fork-only
+  `PlayerType.COMPUTER_LLM` / `LLMPlayerConfig` / `P1DeckPool` types, the
+  `LLM_PROMPT` callback, `SessionImpl.llmDecision`, and `Replays.seekTo`.
+  Adjust only when changing test mode or these interfaces.
 
 ## Build & run
 

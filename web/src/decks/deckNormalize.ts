@@ -36,6 +36,7 @@ export function prepareDeckForXMage(
     name: string
     cards: DeckCard[]
     sideboard: DeckCard[]
+    commanders?: DeckCard[]
     commanderCard?: DeckCard
     partnerCard?: DeckCard
   },
@@ -59,10 +60,16 @@ export function prepareDeckForXMage(
     sideboard: normalizeDeckCards(deck.sideboard),
   }
   const commanders: DeckCard[] = []
-  if (deck.commanderCard) commanders.push(deck.commanderCard)
-  if (deck.partnerCard && !sameCommanderKey(deck.partnerCard, deck.commanderCard)) {
-    commanders.push(deck.partnerCard)
+  const pushCommander = (card: DeckCard | undefined): void => {
+    if (!card || commanders.some((c) => sameCommanderKey(c, card))) return
+    commanders.push(card)
   }
+  // Corpus/precon decks designate the command zone in `commanders`; the
+  // importers and the deck editor use `commanderCard`/`partnerCard`. We accept
+  // both shapes so the `commanders` field reaches the proxy.
+  pushCommander(deck.commanderCard)
+  pushCommander(deck.partnerCard)
+  for (const card of deck.commanders ?? []) pushCommander(card)
   if (!isCommanderFormat(deckType, gameType)) {
     return normalized
   }
@@ -71,9 +78,9 @@ export function prepareDeckForXMage(
   }
   return {
     ...normalized,
-    cards: withCommanderFirst(normalized.cards, deck.commanderCard, deck.partnerCard),
+    cards: withCommanderFirst(normalized.cards, commanders[0], commanders[1]),
     sideboard: [],
-    commanders,
+    commanders: commanders.slice(0, 2),
   }
 }
 

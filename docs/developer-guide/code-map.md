@@ -31,7 +31,7 @@ Roughly fifty Java source files and twelve thousand lines in `src/main`, plus a 
 | Session lifecycle | `ProxyClient`, `SessionGames`, `ReplayCache`, `ReplayTracker`, `RestoreIds`, `SessionProbe`, `CallbackSequencer`, `Activity` | Login, attach, relink, grace period, per-game bookkeeping, prompt cache, restore ids, link probing, callback ordering, activity journal |
 | Command routing | `InfoCommands`, `TableCommands`, `TournamentCommands`, `GameCommands`, `OnlineDeckCommands`, `LlmModelCommands`, `LlmBridgeCommands`, `ReplayFiles`, plus a policy-net deck list handler, `CommandContext` | One handler per action domain; the router in `ProxyClient.handleCommand` tries them in order |
 | Data and validation | `JsonUtil`, `JsonArgs`, `DeckJson`, `DeckValidation`, `CardCatalog`, `MatchOptionsParser`, `LlmConfigs`, `ErrorClassifier`, `ProxyProtocol` | Reflection serialization, defensive argument readers, deck parsing and pre-validation, printed-card lookups, option parsing, error codes and envelopes |
-| Deployment and operations | `Config`, `DeploymentConfig`, `Main`, `ReportSink`, `ReplayFileDownload`, `LlmRelay`, `LobbyPublisher`, `AnonNameGuard`, `CapabilityGate`, `ServerCapabilities` | Flags, auth token and target pinning, HTTP routes, report storage, replay download, CORS relay, lobby broadcast, anonymous-name collision guard, feature gates |
+| Deployment and operations | `Config`, `DeploymentConfig`, `Main`, `ReportSink`, `ReplayFileDownload`, `LlmRelay`, `LobbyPublisher`, `LobbyActivity`, `StatsService`, `StatsApi`, `PublicStats`, `AnonNameGuard`, `CapabilityGate`, `ServerCapabilities` | Flags, auth token and target pinning, HTTP routes, report storage, replay download, CORS relay, lobby broadcast, lobby activity aggregate, public stats API, anonymous-name collision guard, feature gates |
 | Development harness | `SimPlayer`, `SimManager`, `SimRoster` | Deterministic bot seats used by tests and the dev stack. Not a product feature; see the proxy page. |
 
 `Main` wires the WebSocket server, the HTTP routes and the shutdown hook. `ProxyClient` is the largest file and holds the session lifecycle; if you are debugging "the session did something unexpected", start there.
@@ -75,8 +75,8 @@ Three rules cross folder boundaries and cause most surprises when broken:
 | `web/schema/contract.schema.json` | Canonical description of every serialized view type |
 | `web/src/net/types.generated.ts` | Generated TypeScript interfaces for those views |
 | `web/src/net/types.ts` | Hand-written envelopes, event method names, deck shapes |
-| `web/fixtures/fakeCore.ts` | Protocol implementation shared by the Node fixture server and the browser demo socket |
-| `web/fixtures/scenarios/` | Declarative game scenarios used by fake E2E and demo mode |
+| `web/fixtures/fakeCore.ts` | Protocol implementation behind the Node fixture server (`web/fixtures/fake.ts`) |
+| `web/fixtures/scenarios/` | Declarative game scenarios used by the fake E2E backend and its tests |
 | `web/fixtures/recorded/` | Real frames captured from a live game, plus an invariant manifest |
 | `web/fixtures/schema.ts`, `schema.generated.ts` | Runtime validation of frames |
 | `web/e2e/` | Playwright specs and helpers; the same specs run against the fake and the real backend |

@@ -4,6 +4,11 @@
   user-select: none !important;
 }
 
+.floating-card-preview.is-tappable,
+.floating-card-preview.is-tappable * {
+  pointer-events: auto !important;
+}
+
 .floating-card-preview {
   z-index: 9999;
   display: flex;

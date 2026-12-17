@@ -115,7 +115,7 @@ is left. For a coloured pip it is used as usual: that damage is the price of the
 The value of X is asked before the payment as an amount prompt (`GAME_GET_AMOUNT`). Confirm is
 disabled and the allowed range is flagged while the typed value is outside `[min, max]`, so an
 out-of-range answer is never sent. `GAME_PLAY_XMANA` is kept as a Confirm/Cancel prompt, the
-desktop's shape, although the 1.4.62 engine never sends it (nothing calls `firePlayXManaEvent`).
+desktop's shape, although the engine never sends it (nothing calls `firePlayXManaEvent`).
 
 - Why: the engine silently re-asks on an out-of-range value (`HumanPlayer.announceX`), so the
   button would look broken; amounts were range-checked in `8fbb005e7b`.

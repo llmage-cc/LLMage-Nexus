@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import Icon from '../ui/Icon'
 import CloseButton from '../ui/CloseButton'
+import { useEscape } from '../ui/useEscape'
 import { DrawerBody, useDrawerTabs, type DrawerTab } from './GameDrawer'
 import { DrawerHeadSlotContext } from './drawerHeadSlot'
 import './SidePanel.css'
@@ -23,6 +24,7 @@ export default function SidePanel({ tab, onTabChange, onClose, hasCommanders, ha
     (item): item is typeof item & { id: SidePanelTab } => item.id !== 'stack' && !item.hidden,
   )
   const active = tabs.find((item) => item.id === tab)
+  useEscape(onClose)
 
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
@@ -63,7 +65,7 @@ export default function SidePanel({ tab, onTabChange, onClose, hasCommanders, ha
             )
           })}
         </div>
-        <CloseButton className="side-panel-close" variant="plain" size="md" onClick={onClose} />
+        <CloseButton className="side-panel-close" variant="plain" size="md" onClick={onClose} data-testid="side-panel-close" />
       </header>
       <div className="side-panel-title">
         <h2 className="side-panel-title-text">{active?.title ?? ''}</h2>

@@ -170,7 +170,11 @@ export default function ActionButton({
   const isInteractive = canPass && !busy && !answered && modeClass !== 'action-waiting'
 
   return (
-    <div className={`action-button-container${variant === 'dial' ? ' action-button-container--dial' : ''}`} ref={containerRef}>
+    <div
+      className={`action-button-container${variant === 'dial' ? ' action-button-container--dial' : ''}`}
+      data-testid={variant === 'bar' ? 'action-bar' : undefined}
+      ref={containerRef}
+    >
       <div className={`big-action-split ${activeSkip ? 'has-skip' : ''}`}>
         <button
           type="button"

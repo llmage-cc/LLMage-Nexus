@@ -122,6 +122,11 @@ slot or use the crown button on its row. The slot accepts a second commander whe
 a commander has its crown button disabled. The star button marks any card as the cover art; the
 cover has no effect on play.
 
+Bundled Commander precons and cEDH lists already designate their commanders. Loading one includes
+those commanders in its 100-card main list, sends them in the command zone when you join a
+Commander game, and leaves the sideboard empty rather than mistaking the commanders for sideboard
+cards. Other bundled formats keep their real sideboards.
+
 ### Basic lands and the curve
 
 The basic-land bar has one button per basic land type. Click a button to add one land, or the small

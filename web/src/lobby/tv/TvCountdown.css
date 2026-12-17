@@ -1,0 +1,140 @@
+/* Five-second transition countdown. Non-blocking: the layer is click-through
+   except for the card itself, and it sits above game dialogs so the buttons
+   stay reachable from a held result screen. */
+
+.tv-countdown-layer {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sp-6) + var(--sp-4));
+  transform: translateX(-50%);
+  z-index: 1400;
+  width: min(600px, calc(100vw - 2 * var(--sp-4)));
+  pointer-events: none;
+}
+
+.tv-countdown {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  padding-bottom: calc(var(--sp-3) + var(--sp-0h) + 1px);
+  pointer-events: auto;
+  overflow: hidden;
+  color: var(--fg-1);
+  background:
+    linear-gradient(180deg, rgb(var(--gold-rgb) / 0.1), transparent 70%),
+    rgb(var(--ink-2-rgb) / 0.97);
+  border: 1px solid var(--gold-line);
+  border-radius: var(--r-lg);
+  box-shadow: 0 20px 60px var(--shade-3), 0 0 0 1px rgb(var(--ink-rgb) / 0.6);
+  animation: tvCountdownIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tv-countdown-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: var(--gold-300);
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-line);
+}
+
+.tv-countdown-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-0h);
+  flex: 1;
+  min-width: 0;
+}
+
+.tv-countdown-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--fg-hi);
+}
+
+.tv-countdown-reason {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--fg-2);
+}
+
+.tv-countdown-dest {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1h);
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-2xs);
+  color: var(--fg-3);
+}
+
+.tv-countdown-format {
+  flex-shrink: 0;
+  padding: 1px var(--sp-1h);
+  border-radius: var(--r-xs);
+  background: var(--veil-2);
+  border: 1px solid var(--line-1);
+}
+
+.tv-countdown-dest-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tv-countdown-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-1h);
+  flex-shrink: 0;
+}
+
+.tv-countdown-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgb(var(--gold-rgb) / 0.14);
+}
+
+.tv-countdown-progress-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold-500), var(--gold-300));
+  transition: width 0.25s linear;
+}
+
+@keyframes tvCountdownIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 720px) {
+  .tv-countdown {
+    flex-wrap: wrap;
+  }
+  .tv-countdown-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-countdown {
+    animation: none;
+  }
+  .tv-countdown-progress-fill {
+    transition: none;
+  }
+}

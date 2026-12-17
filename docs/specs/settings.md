@@ -128,3 +128,17 @@ next card with the same id. Switching between Board tabs plays only the button c
   between them, or coming back to them, made `CardSlot` treat each miniature as a card that moved,
   so a flight started and `play_card` sounded on top of the click (report of 2026-10-28).
 - Guard: `src/board/CardSlot.flight.test.tsx`
+
+### SET-11 · The music starts off and keeps the player's saved choice
+A fresh player hears no music: the **Music** switch in the Sound & effects section opens off at a
+35% volume (`DEFAULT_MUSIC_SETTINGS` in `state/persistence.ts`). Turning it on writes a
+`mage-web-music` record with `musicEnabled: true` (and the current `musicVolume`, 0.35 by default),
+and that saved On/Off choice wins over the default on
+every later load; a saved **Off** also wins. Turning **Sound effects** off silences the music while
+it stays off, whatever the music switch says.
+
+- Why: an adaptive soundtrack that starts by itself on the first lobby visit is unwanted noise; the
+  player opts in once per browser.
+- Guard: none yet (`src/state/musicOffByDefault.review.test.tsx` and `src/state/persistence.test.ts`
+  cover the off default, the two saved choices and the 35% volume without carrying SET-11 in their
+  titles)

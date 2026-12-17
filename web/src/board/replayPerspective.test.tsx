@@ -4,6 +4,7 @@ import GameBoard from './GameBoard'
 import ArenaBoard from './ArenaBoard'
 import PodBoard from './PodBoard'
 import { pickPerspectivePlayer } from './useBoardPresenter'
+import { NARROW_QUERY } from '../game/useNarrowScreen'
 import { makeGameView, makePlayer } from '../__fixtures__/gameViews'
 import { reset, setState } from '../state/store'
 import type { GameView } from '../net/types'
@@ -136,6 +137,18 @@ describe('replay viewing perspective on the board', () => {
     expect(container.querySelector('.game-board > .opponent-zone')).not.toBeNull()
   })
 
+  it('marks every seat zone with its screen position, spectators included', () => {
+    setState({ conn: null, replay: null })
+    const { container } = render(<GameBoard game={replayFrame()} />)
+
+    const top = container.querySelector('.game-board > .board-zone.zone-top')
+    const bottom = container.querySelector('.game-board > .board-zone.zone-bottom')
+    expect(top).not.toBeNull()
+    expect(bottom).not.toBeNull()
+    expect(top!.getAttribute('data-seat-position')).toBe('top')
+    expect(bottom!.getAttribute('data-seat-position')).toBe('bottom')
+  })
+
   it('a controlled live game is untouched by the perspective logic', () => {
     const live = makeGameView({
       players: [
@@ -180,5 +193,61 @@ describe('replay viewing perspective on the board', () => {
     const { container } = render(<PodBoard game={replay} />)
     expect(container.querySelector('.pod-cell--me .player-zone')?.getAttribute('data-player-name')).toBe('Alice')
     expect(container.querySelectorAll('.pod-cell .opponent-zone').length).toBe(1)
+  })
+})
+
+describe('a watched game on a phone draws every seat as an opponent (rule 4)', () => {
+  const originalMatchMedia = window.matchMedia
+
+  function setNarrow(narrow: boolean) {
+    window.matchMedia = ((query: string) => ({
+      matches: narrow && query === NARROW_QUERY,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+  }
+
+  function fourSeatReplay(): GameView {
+    return makeGameView({
+      players: [
+        makePlayer({ playerId: 'p1', name: 'Alice', life: 40, controlled: true }),
+        makePlayer({ playerId: 'p2', name: 'Bob', life: 40 }),
+        makePlayer({ playerId: 'p3', name: 'Carol', life: 40 }),
+        makePlayer({ playerId: 'p4', name: 'Dave', life: 40 }),
+      ],
+      activePlayerId: 'p2',
+    })
+  }
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia
+    reset()
+    cleanup()
+  })
+
+  it('pod replay at phone width: no own cell, all four seats drawn as opponents, bottom two mirrored', () => {
+    setNarrow(true)
+    setState({ replay: replaySlice, conn: null })
+    const { container } = render(<PodBoard game={fourSeatReplay()} />)
+    expect(container.querySelector('.player-zone')).toBeNull()
+    expect(container.querySelectorAll('.opponent-zone').length).toBe(4)
+    expect(container.querySelector('[data-testid="hand-bar"]')).toBeNull()
+    const bottomLeft = container.querySelector('.pod-row--bottom .pod-cell:first-child .opponent-zone')
+    expect(bottomLeft).not.toBeNull()
+    expect(bottomLeft!.getAttribute('data-player-name')).toBe('Alice')
+    expect(bottomLeft!.classList.contains('mirrored')).toBe(true)
+  })
+
+  it('pod replay on the desktop keeps the perspective seat as the own cell', () => {
+    setNarrow(false)
+    setState({ replay: replaySlice, conn: null })
+    const { container } = render(<PodBoard game={fourSeatReplay()} />)
+    expect(container.querySelector('.pod-cell--me .player-zone')).not.toBeNull()
+    expect(container.querySelectorAll('.player-zone').length).toBe(1)
   })
 })

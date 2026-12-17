@@ -7,7 +7,7 @@ This page only states precedence and regeneration rules so the contract never dr
 
 ## Precedence
 
-1. Wire behavior: XMage server 1.4.62-V1 (`mage.view.*` serialized by `JsonUtil` reflection, camelCase 1:1).
+1. Wire behavior: XMage server 1.4.63-V2 (`mage.view.*` serialized by `JsonUtil` reflection, camelCase 1:1).
 2. Documented contract: `Mage.Proxy/README.md`.
 3. Typed contract: `web/schema/contract.schema.json` → generated `web/src/net/types.generated.ts` (views) and `web/fixtures/schema.generated.ts` (zod).
 4. Hand-written protocol surface: `web/src/net/types.ts` (envelopes `ProxyMessage/LobbyEnvelope/ResultEnvelope/EventEnvelope` + `EVENT_METHODS`).
@@ -39,7 +39,7 @@ npm run gen-types:validate && npm run gen-zod:validate && npm run gen-server-sta
 
 ## Anti-drift guards (all run in `unit`)
 
-- `callbackCoverage.test.ts` — every `ClientCallbackMethod` has a handler in `eventHandler.ts`/`feedback.ts` or is allow-listed, and (since 2026-10-29) `web/INTERACTION_COVERAGE.md` must list every callback in the enum. The matrix leg now reads the real path, fails fast when the file is missing, and a mutation control proves it can fail.
+- `callbackCoverage.test.ts` — every `ClientCallbackMethod` has a handler in `eventHandler.ts` or `web/src/game/feedback/*.ts`, or is allow-listed, and `web/INTERACTION_COVERAGE.md` must list every callback in the enum. The matrix leg reads the real path and fails fast when the file is missing.
 - `mechanicsCoverage.test.ts` — every field the server *can* emit (`scripts/view-schema.mjs` → `server-view-schema.json`) is modeled in `contract.schema.json`.
 - `engineViewCoverage.test.ts` — engine state not copied into view DTOs is tracked against `engine-view-gap.baseline.json` (e.g. `harnessed`/`monstrous`/`renowned`/player abilities are server-invisible by design; `goad` arrives via `rules` + `cardIcons`, not a dedicated field).
 - `serverStateCoverage.test.ts` — game/deck types from `config.xml` stay covered.

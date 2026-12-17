@@ -147,6 +147,125 @@ describe('ReplayFilesPanel', () => {
     expect(screen.queryByText('Standard Bo3 Match')).toBeNull()
   })
 
+  it('leaves a password-protected save out of the browser', async () => {
+    vi.mocked(commands.getReplayFiles).mockResolvedValue({
+      directory: '/srv/xmage/saved',
+      exists: true,
+      files: [
+        ...fileEntries,
+        {
+          gameId: 'g-private',
+          bytes: 8192,
+          savedAtMs: Date.UTC(2026, 0, 4, 10, 0),
+          meta: { tableName: 'Friends Only', gameType: 'Commander', private: true, players: [{ name: 'Eve' }] },
+        },
+      ],
+    })
+    render(<ReplayFilesPanel />)
+    await waitFor(() => expect(document.querySelectorAll('.replay-files-item')).toHaveLength(4))
+
+    expect(screen.queryByText('Friends Only')).toBeNull()
+    expect(screen.queryByTestId('replay-download-g-private')).toBeNull()
+  })
+
+  it('leaves a password-protected finished match out too (the save owns the flag)', async () => {
+    vi.mocked(commands.getReplayFiles).mockResolvedValue({
+      directory: '/srv/xmage/saved',
+      exists: true,
+      files: [
+        { gameId: 'g1', bytes: 1024, savedAtMs: Date.UTC(2026, 0, 1, 11, 5), meta: { private: true } },
+        ...fileEntries,
+      ],
+    })
+    render(<ReplayFilesPanel />)
+    await waitFor(() => expect(document.querySelectorAll('.replay-files-item')).toHaveLength(3))
+
+    expect(screen.queryByTestId('replay-download-g1')).toBeNull()
+    // The other game of the same match is not private and stays listed.
+    expect(screen.getAllByText('Standard Bo3 Match').length).toBe(1)
+  })
+
+  it('applies the four replay filters', async () => {
+    vi.mocked(commands.getFinishedMatches).mockResolvedValue([])
+    vi.mocked(commands.getReplayFiles).mockResolvedValue({
+      directory: '/srv/xmage/saved',
+      exists: true,
+      files: [
+        {
+          gameId: 'g-humans',
+          bytes: 1024,
+          savedAtMs: Date.UTC(2026, 0, 5, 10, 0),
+          meta: {
+            tableName: 'Humans Modern',
+            gameType: 'Two Player Duel',
+            players: [{ name: 'A' }, { name: 'B' }],
+            playerTypes: ['HUMAN', 'HUMAN'],
+            ratings: [1700, 1650],
+            timeLimitMin: 40,
+          },
+        },
+        {
+          gameId: 'g-bots',
+          bytes: 1024,
+          savedAtMs: Date.UTC(2026, 0, 4, 10, 0),
+          meta: {
+            tableName: 'Bots Duel',
+            gameType: 'Two Player Duel',
+            players: [{ name: 'Bot A' }, { name: 'Bot B' }],
+            playerTypes: ['COMPUTER_MAD', 'COMPUTER_MAD'],
+            timeLimitMin: 15,
+          },
+        },
+        {
+          gameId: 'g-cmd',
+          bytes: 1024,
+          savedAtMs: Date.UTC(2026, 0, 3, 12, 0),
+          meta: {
+            tableName: 'Commander Night',
+            gameType: 'Commander',
+            players: [{ name: 'C' }, { name: 'D' }],
+            playerTypes: ['HUMAN', 'HUMAN'],
+            ratings: [1500, 1400],
+            timeLimitMin: 40,
+          },
+        },
+        { gameId: 'g-old', bytes: 512, savedAtMs: Date.UTC(2026, 0, 3, 10, 0) },
+      ],
+    })
+    render(<ReplayFilesPanel />)
+    await waitFor(() => expect(document.querySelectorAll('.replay-files-item')).toHaveLength(4))
+
+    // Population: bots-only hides the human tables; the old save is unknown and passes.
+    fireEvent.change(screen.getByTestId('rf-population'), { target: { value: 'bots' } })
+    await waitFor(() => expect(document.querySelectorAll('.replay-files-item')).toHaveLength(2))
+    expect(screen.queryByText('Humans Modern')).toBeNull()
+    expect(screen.queryByText('Commander Night')).toBeNull()
+
+    fireEvent.change(screen.getByTestId('rf-population'), { target: { value: 'humans' } })
+    await waitFor(() => expect(document.querySelectorAll('.replay-files-item')).toHaveLength(3))
+    expect(screen.queryByText('Bots Duel')).toBeNull()
+
+    // Time limit: 30 minutes keeps the 15-minute bots table and the unknown old save.
+    fireEvent.change(screen.getByTestId('rf-time-limit'), { target: { value: String(30 * 60) } })
+    fireEvent.change(screen.getByTestId('rf-population'), { target: { value: 'all' } })
+    await waitFor(() => expect(document.querySelectorAll('.replay-files-item')).toHaveLength(2))
+    expect(screen.queryByText('Humans Modern')).toBeNull()
+    expect(screen.queryByText('Commander Night')).toBeNull()
+
+    // Minimum rating: the bots table has no measured rating (unknown) and passes.
+    fireEvent.change(screen.getByTestId('rf-time-limit'), { target: { value: '' } })
+    fireEvent.change(screen.getByTestId('rf-min-elo'), { target: { value: '1800' } })
+    await waitFor(() => expect(document.querySelectorAll('.replay-files-item')).toHaveLength(2))
+    expect(screen.queryByText('Humans Modern')).toBeNull()
+    expect(screen.queryByText('Commander Night')).toBeNull()
+
+    // Format: only the Commander save matches.
+    fireEvent.change(screen.getByTestId('rf-min-elo'), { target: { value: '' } })
+    fireEvent.change(screen.getByTestId('rf-format'), { target: { value: 'Commander' } })
+    await waitFor(() => expect(document.querySelectorAll('.replay-files-item')).toHaveLength(1))
+    expect(screen.queryByText('Commander Night')).not.toBeNull()
+  })
+
   it('shows a clear empty state (not an empty table) when the directory is missing', async () => {
     vi.mocked(commands.getReplayFiles).mockResolvedValue({ directory: '/srv/xmage/saved', exists: false, files: [] })
     vi.mocked(commands.getFinishedMatches).mockResolvedValue([])

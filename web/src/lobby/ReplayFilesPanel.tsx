@@ -18,6 +18,7 @@ import {
   formatWhen,
   markRowsWithSave,
   replayDownloadUrl,
+  replayRowMatchesFilters,
   relativeTimeParts,
   rowMatches,
   type ReplayRow,
@@ -25,6 +26,7 @@ import {
   type SortDir,
   type SourceFilter,
 } from './replayFiles'
+import { defaultReplayFilters, type ReplayFilterCriteria } from './replayFilters'
 import './ReplayFilesPanel.css'
 
 /**
@@ -34,6 +36,10 @@ import './ReplayFilesPanel.css'
  * browser itself is unaffected: the rows come from the same listing.
  */
 const SHOW_REPLAY_DIR = import.meta.env.VITE_SHOW_REPLAY_DIR === 'true'
+
+/** Same presets as the TV setup dialog, so both surfaces offer one vocabulary. */
+const MIN_ELO_PRESETS = [1400, 1600, 1800]
+const TIME_LIMIT_PRESETS_MIN = [30, 50, 90]
 
 const SORT_KEYS: { key: SortKey; labelKey: 'replay_files_col_date' | 'replay_files_col_name' | 'replay_files_col_winner' | 'replay_files_col_size' }[] = [
   { key: 'date', labelKey: 'replay_files_col_date' },
@@ -69,6 +75,7 @@ export default function ReplayFilesPanel() {
   const [loading, setLoading] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
+  const [filters, setFilters] = useState<ReplayFilterCriteria>(defaultReplayFilters)
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'date', dir: 'desc' })
   const [replayingGameId, setReplayingGameId] = useState<string | null>(null)
   const [rowError, setRowError] = useState<{ gameId: string; message: string } | null>(null)
@@ -94,12 +101,20 @@ export default function ReplayFilesPanel() {
     void fetchData()
   }, [replayEnabled, fetchData])
 
+  const formats = useMemo(() => {
+    const values = new Set<string>()
+    for (const m of matches) if (m.gameType) values.add(m.gameType)
+    for (const f of files) if (f.meta?.gameType) values.add(f.meta.gameType)
+    return [...values].sort((a, b) => a.localeCompare(b))
+  }, [matches, files])
+
   const rows = useMemo(() => {
     const all = buildReplayRows(matches, files, sourceFilter)
     return markRowsWithSave(all, files)
+      .filter((r) => replayRowMatchesFilters(r, filters))
       .filter((r) => rowMatches(r, searchQuery.trim()))
       .sort((a, b) => compareRows(a, b, sort.key, sort.dir))
-  }, [matches, files, sourceFilter, searchQuery, sort])
+  }, [matches, files, sourceFilter, filters, searchQuery, sort])
 
   const onSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'date' ? 'desc' : 'asc' }))
@@ -187,6 +202,70 @@ export default function ReplayFilesPanel() {
             <span>{loading ? t('common', 'loading') : t('common', 'refresh')}</span>
           </Button>
         </div>
+      </div>
+
+      <div className="replay-files-criteria">
+        <label className="replay-files-criterion">
+          <span className="replay-files-criterion-label">{t('tv', 'criteria_format')}</span>
+          <select
+            className="replay-files-criterion-select"
+            data-testid="rf-format"
+            value={filters.format ?? ''}
+            onChange={(e) => setFilters((f) => ({ ...f, format: e.target.value === '' ? null : e.target.value }))}
+          >
+            <option value="">{t('tv', 'any_format')}</option>
+            {formats.map((format) => (
+              <option key={format} value={format}>{format}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className="replay-files-criterion">
+          <span className="replay-files-criterion-label">{t('tv', 'population')}</span>
+          <select
+            className="replay-files-criterion-select"
+            data-testid="rf-population"
+            value={filters.population}
+            onChange={(e) => setFilters((f) => ({ ...f, population: e.target.value as ReplayFilterCriteria['population'] }))}
+          >
+            <option value="all">{t('tv', 'population_all')}</option>
+            <option value="humans">{t('tv', 'population_humans')}</option>
+            <option value="bots">{t('tv', 'population_bots')}</option>
+          </select>
+        </label>
+
+        <label className="replay-files-criterion">
+          <span className="replay-files-criterion-label">{t('tv', 'min_elo')}</span>
+          <select
+            className="replay-files-criterion-select"
+            data-testid="rf-min-elo"
+            value={filters.minElo == null ? '' : String(filters.minElo)}
+            onChange={(e) => setFilters((f) => ({ ...f, minElo: e.target.value === '' ? null : Number(e.target.value) }))}
+          >
+            <option value="">{t('tv', 'any_elo')}</option>
+            {MIN_ELO_PRESETS.map((elo) => (
+              <option key={elo} value={elo}>{elo}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className="replay-files-criterion">
+          <span className="replay-files-criterion-label">{t('tv', 'time_limit')}</span>
+          <select
+            className="replay-files-criterion-select"
+            data-testid="rf-time-limit"
+            value={filters.maxTimeLimitSeconds == null ? '' : String(filters.maxTimeLimitSeconds)}
+            onChange={(e) => setFilters((f) => ({
+              ...f,
+              maxTimeLimitSeconds: e.target.value === '' ? null : Number(e.target.value),
+            }))}
+          >
+            <option value="">{t('tv', 'any_time_limit')}</option>
+            {TIME_LIMIT_PRESETS_MIN.map((minutes) => (
+              <option key={minutes} value={minutes * 60}>{`${minutes}′`}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <div className={`replay-files-dir ${exists ? '' : 'missing'}`}>

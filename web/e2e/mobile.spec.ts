@@ -69,6 +69,88 @@ test.describe('narrow screens @lobby', () => {
       }, playerGameView)
       await expect(page.getByTestId('game-status')).toBeVisible()
       await expect(page.getByTestId('mobile-spectator')).toHaveCount(0)
+      // The new-table chrome stays on a phone: its portrait and phase dial are
+      // floated over the board, the board keeps the full width under them and
+      // the hand fan stays inside the window.
+      await expect(page.locator('.game')).toHaveClass(/game--v2/)
+      await expect(page.locator('[data-testid="hand-bar"] .hand-card').first()).toBeVisible()
+      const geometry = await page.evaluate(() => ({
+        scrollW: document.documentElement.scrollWidth,
+        clientW: document.documentElement.clientWidth,
+        fan: (() => {
+          const bar = document.querySelector('[data-testid="hand-bar"]')
+          const r = bar?.getBoundingClientRect()
+          return r ? { left: Math.round(r.left), right: Math.round(r.right) } : null
+        })(),
+      }))
+      expect(geometry.scrollW).toBeLessThanOrEqual(geometry.clientW)
+      expect(geometry.fan).not.toBeNull()
+      expect(geometry.fan!.left).toBeGreaterThanOrEqual(0)
+      expect(geometry.fan!.right).toBeLessThanOrEqual(geometry.clientW)
+    })
+  })
+
+  test('a big hand keeps the fan inside the window', async ({ page }) => {
+    const bigView = (() => {
+      const hand = { ...(playerGameView.myHand ?? {}) }
+      const keys = Object.keys(hand)
+      for (let i = keys.length; i < 12; i++) {
+        const card = hand[keys[i % keys.length]] ?? { name: 'Forest' }
+        hand[`big-hand-${i}`] = { ...card, name: `Forest ${i}`, displayName: `Forest ${i}` }
+      }
+      return { ...playerGameView, myHand: hand }
+    })()
+    await withFakeServer(scenario, async () => {
+      await login(page, 'phone-big-hand')
+      await page.evaluate((view) => {
+        const store = (globalThis as unknown as { __mageStore: { setState: (s: unknown) => void } }).__mageStore
+        store.setState({ phase: 'game', gameId: 'mobile-game', game: view })
+      }, bigView)
+      await expect(page.locator('[data-testid="hand-bar"] .hand-card').first()).toBeVisible()
+      const hand = await page.evaluate(() => {
+        const cards = Array.from(document.querySelectorAll('[data-testid="hand-bar"] .hand-card'))
+        const boxes = cards.map((el) => el.getBoundingClientRect())
+        return {
+          cards: cards.length,
+          left: Math.min(...boxes.map((b) => b.left)),
+          right: Math.max(...boxes.map((b) => b.right)),
+          scrollW: document.documentElement.scrollWidth,
+          clientW: document.documentElement.clientWidth,
+        }
+      })
+      expect(hand.cards).toBeGreaterThanOrEqual(12)
+      // The fan's outer cards are rotated around a pivot below the bar, so a
+      // corner may sit a few pixels past the bar edge; it must not overflow
+      // the window (the document scroll width is the hard guard).
+      expect(hand.left).toBeGreaterThanOrEqual(-6)
+      expect(hand.right).toBeLessThanOrEqual(hand.clientW + 6)
+      expect(hand.scrollW).toBeLessThanOrEqual(hand.clientW)
+    })
+  })
+
+  test('the deck editor opens in its phone layout and fits the window', async ({ page }) => {
+    await withFakeServer(scenario, async () => {
+      await login(page, 'phone-decks')
+      await page.locator('.mobile-nav-btn').nth(1).click()
+      const deck = page.locator('.deck-box:has(.deck-box-name)').first()
+      await expect(deck).toBeVisible({ timeout: 15_000 })
+      await deck.click()
+      await page.getByRole('button', { name: /Abrir|Open/ }).first().click()
+      await expect(page.locator('.deck-builder--phone')).toBeVisible()
+      const geometry = await page.evaluate(() => {
+        const top = document.querySelector('.deck-phone-top')?.getBoundingClientRect()
+        return {
+          scrollW: document.documentElement.scrollWidth,
+          clientW: document.documentElement.clientWidth,
+          topLeft: top ? Math.round(top.left) : -1,
+          topRight: top ? Math.round(top.right) : -1,
+          topBottom: top ? Math.round(top.bottom) : -1,
+        }
+      })
+      expect(geometry.scrollW).toBeLessThanOrEqual(geometry.clientW)
+      expect(geometry.topLeft).toBeGreaterThanOrEqual(0)
+      expect(geometry.topRight).toBeLessThanOrEqual(geometry.clientW)
+      expect(geometry.topBottom).toBeLessThanOrEqual(844)
     })
   })
 

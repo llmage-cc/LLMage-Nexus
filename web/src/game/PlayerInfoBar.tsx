@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { CardView, GameView, PlayerView } from '../net/types'
 import { seatColorVar, seatIndexOf, useSeatColor } from '../board/seatColor'
 import { useSettings, useStore } from '../state/store'
+import { useNarrowScreen } from './useNarrowScreen'
 import { formatTimer, isUnlimitedTime, useTickingTimer } from '../utils/timer'
 import AvatarImage from '../lobby/AvatarImage'
 import CountryFlag from '../lobby/CountryFlag'
@@ -258,7 +259,8 @@ export default function PlayerInfoBar({
   const gameId = useStore((s) => s.gameId)
   const dungeonProgress = useStore((s) => s.dungeonProgress)
   const { t } = useTranslation()
-  const portrait = useSettings().gameUi === 'v2'
+  const narrowScreen = useNarrowScreen()
+  const portrait = useSettings().gameUi === 'v2' && !narrowScreen
   const handFlash = useCountFlash(player.handCount ?? 0)
   const seatColor = useSeatColor(player.playerId)
   const chrome = useChromeActions()
@@ -295,8 +297,10 @@ export default function PlayerInfoBar({
   const wins = player.wins ?? 0
   const showMatchWins = winsNeeded > 1 || wins > 0
 
-  const shownLife = useCombatHeld(player.playerId, player.life ?? 0)
-  const life = useTweenNumber(shownLife)
+  // The game id is the boundary: a tournament player keeps the same playerId across games,
+  // so without it these hooks would tween/hold the previous game's life into the new one.
+  const shownLife = useCombatHeld(player.playerId, player.life ?? 0, gameId)
+  const life = useTweenNumber(shownLife, 350, gameId)
 
   const { counters: activeCounters, pulses: counterPulses } = usePlayerCounters(player)
   const speedPulse = Object.entries(counterPulses).find(([name]) => name.toLowerCase().includes('speed'))?.[1]

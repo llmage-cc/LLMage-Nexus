@@ -313,6 +313,36 @@ button.bracket-watch-btn:disabled {
   cursor: wait;
 }
 
+@media (max-width: 600px) {
+  button.bracket-watch-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    background: transparent;
+    border-color: transparent;
+  }
+
+  button.bracket-watch-btn:hover:not(:disabled) {
+    background: transparent;
+  }
+
+  button.bracket-watch-btn > svg {
+    box-sizing: content-box;
+    padding: 1px var(--sp-1h);
+    background: rgb(var(--brand-rgb) / 0.12);
+    border: 1px solid rgb(var(--brand-rgb) / 0.35);
+    border-radius: var(--r-xs);
+    color: var(--brand-fg);
+  }
+
+  button.bracket-watch-btn:hover:not(:disabled) > svg {
+    background: rgb(var(--brand-rgb) / 0.28);
+    color: var(--fg-hi);
+  }
+}
+
 .tournament-standings-wrap {
   overflow-x: auto;
 }

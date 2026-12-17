@@ -251,3 +251,29 @@ stays one row.
   `separateCreatures` flag of its `.dck` layout settings); the user asked to implement what the
   first version left out (2026-10-28).
 - Guard: `src/state/persistence.test.ts` · `src/decks/stackColumns.test.ts` · `src/decks/DeckEditorToolbar.test.tsx` · `src/decks/DeckBuilder.test.tsx`
+
+### DCK-17 · Imported and created decks survive a reload, and loading never looks like an empty library
+Importing or creating a deck writes it to the browser's IndexedDB store before the workflow
+completes, and a later page load lists it again. A transient IndexedDB read is retried once. Until
+the first gallery read settles, My Decks shows neither a deck counter nor an empty-library message;
+an unanswered read is never presented as “0 decks”. Persistence does not bypass format or printing
+validation.
+
+- Why: a transient read failure or an initial empty React state must not make saved decks appear
+  lost, and persistence alone does not prove that a deck can join a table.
+- Guard: none yet (`src/decks/DecksGallery.persistence.test.tsx`, `src/decks/storage.idb.test.ts`,
+  `src/decks/DecksGallery.test.tsx` and `e2e/decks-reload-persist.spec.ts` cover the behavior
+  without carrying DCK-17 in their titles)
+
+### DCK-18 · Bundled Commander decks carry a designated command zone
+The bundled Commander precon and cEDH corpus stores designated commanders as sideboard lines. The
+transform lifts them into the main list and records them as commanders; the normalized deck sent
+to XMage carries that command zone and an empty sideboard. The shipped 555 designated-commander
+decks each have a 100-card main list and an empty sideboard. Other formats keep their real
+sideboards.
+
+- Why: treating commanders as sideboard cards leaves the main list short and sends no designated
+  commander on the wire, so the bundled deck cannot use the command zone as players expect.
+- Guard: none yet (`src/decks/builtinDecklist.test.ts`, `src/decks/bundledDecks.test.ts` and
+  `src/decks/deckNormalize.test.ts` cover the transform, corpus and wire shape without carrying
+  DCK-18 in their titles)

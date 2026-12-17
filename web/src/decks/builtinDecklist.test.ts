@@ -131,6 +131,56 @@ describe('buildBundledDecksFile', () => {
     const dupe: BuiltinCorpus = { decks: [...corpus.decks, { ...corpus.decks[0] }] }
     expect(() => buildBundledDecksFile(dupe)).toThrow(/duplicate bundled deck id/)
   })
+
+  it('lifts a Commander/cEDH sideboard into the command zone', () => {
+    const commanderCorpus: BuiltinCorpus = {
+      decks: [
+        {
+          id: 'sample:Commander/Precon',
+          source: 'sample',
+          format: 'Sample',
+          group: 'Commander',
+          name: 'Precon',
+          text: '1 [AFC:58] Clay Golem\nSB: 1 [AFC:1] Galea, Kindler of Hope',
+        },
+        {
+          id: 'majors:cEDH/Partners',
+          source: 'majors',
+          format: 'cEDH',
+          group: 'cEDH',
+          name: 'Partners',
+          text: '1 Tymna the Weaver\n98 Swamp\nSB: 1 Tymna the Weaver\nSB: 1 Kraum, Ludevic\'s Opus',
+        },
+        {
+          id: 'majors:Legacy/Sideboard',
+          source: 'majors',
+          format: 'Legacy',
+          group: 'Legacy',
+          name: 'Sideboard',
+          text: '4 Brainstorm\nSB: 2 Pyroblast',
+        },
+      ],
+    }
+    const file = buildBundledDecksFile(commanderCorpus)
+    const [precon, partners, legacy] = file.decks
+
+    // The commander travels first in the main list and is recorded separately;
+    // the sideboard is empty, so the deck is a legal 100-card Commander deck.
+    expect(precon.cards[0]).toEqual([1, 'Galea, Kindler of Hope', 'AFC', '1'])
+    expect(precon.commanders).toEqual([[1, 'Galea, Kindler of Hope', 'AFC', '1']])
+    expect(precon.sideboard).toEqual([])
+
+    expect(partners.commanders).toEqual([
+      [1, 'Tymna the Weaver'],
+      [1, "Kraum, Ludevic's Opus"],
+    ])
+    expect(partners.cards.slice(0, 2)).toEqual(partners.commanders)
+    expect(partners.sideboard).toEqual([])
+
+    // A non-Commander deck keeps its real sideboard untouched.
+    expect(legacy.commanders).toBeUndefined()
+    expect(legacy.sideboard).toEqual([[2, 'Pyroblast']])
+  })
 })
 
 describe('bundledDecks.generated.json (committed asset)', () => {

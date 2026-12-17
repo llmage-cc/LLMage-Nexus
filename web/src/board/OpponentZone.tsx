@@ -1,10 +1,12 @@
-import type { CardView, PermanentView, PlayerView } from '../net/types'
+import type { CardView, CardsView, PermanentView, PlayerView } from '../net/types'
 import type { TargetZoneKind } from './targetZones'
 import BoardZone, { type SeatFocusControl } from './BoardZone'
 import './OpponentZone.css'
 
 export interface OpponentZoneProps {
   player: PlayerView | undefined
+  /** Known cards of this seat's hand (a watched/spectator bottom seat). */
+  hand?: CardsView
   onCardClick?: (id: string) => void
   onCardHover?: (card: CardView | PermanentView | null, rect?: DOMRect) => void
   targetIds?: Set<string>

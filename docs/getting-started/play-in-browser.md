@@ -40,11 +40,11 @@ The login form has four parts: the server target, your identity, an optional adv
 
 | Field | Default | Notes |
 |---|---|---|
-| Server target | Local | Presets: `Local`, `Official Beta`, `XDHS`, `Custom` |
+| Server target | Local | Presets: `Local`, `Official (xmage.today)`, `XDHS`, `Custom` |
 | Avatar | A default portrait | Click the portrait to pick another |
 | Username | Empty | Maximum 14 characters |
 | Country / Flag | Guessed from your browser locale | Shown next to your name at tables |
-| Password | Empty | Optional; disabled on the `Official Beta` preset, which does not use passwords |
+| Password | Empty | Optional; disabled on the `Official (xmage.today)` preset, which does not use passwords |
 | Proxy WS | `localhost`, port `8787` | In `Network Configuration (Advanced)` |
 | XMage Server | `localhost`, port `17171` | In `Network Configuration (Advanced)` |
 | Auth token | Empty | Only shown when the deployment requires one |
@@ -52,7 +52,7 @@ The login form has four parts: the server target, your identity, an optional adv
 The presets fill both addresses for you:
 
 - **Local** — proxy `localhost:8787`, server `localhost:17171`. Use it when the proxy and the XMage server run on your own machine, which is what the desktop app sets up.
-- **Official Beta** — a public server running the release this client is built for.
+- **Official (xmage.today)** — a public server running the release this client is built for.
 - **XDHS** — a second public server that uses a different engine release. Choose it only if that is where you play.
 - **Custom** — type the proxy and server addresses yourself.
 
@@ -66,7 +66,7 @@ XMage servers run in one of two modes, and the login form adapts to the one you 
 
 A name is also how Nexus recognizes you after a reload. Refreshing the page with the same name in the same browser reattaches to your session, including a game in progress, instead of starting a second one (the saved connection carries the password, so a reload reattaches on its own; a second window must use the same one).
 
-**Registered.** A server can require accounts instead. Type the account name and its password. Account creation is handled by the server's operator; the Nexus client has no registration form. On the `Official Beta` preset the password field is disabled, with a hint that the public server ignores passwords.
+**Registered.** A server can require accounts instead. Type the account name and its password. Account creation is handled by the server's operator; the Nexus client has no registration form. On the `Official (xmage.today)` preset the password field is disabled, with a hint that the public server ignores passwords.
 
 **Proxy auth token.** Some deployments gate the proxy itself with a shared token, separate from any game account. It appears only when the proxy asks for it, and you get it from whoever runs the deployment. It is not your XMage password.
 
@@ -91,7 +91,7 @@ The buttons on a table depend on its state and your relation to it:
 
 | Button | When it appears | What it does |
 |---|---|---|
-| `Join (Human)` | The table has an open human seat | Opens the join flow and seats you |
+| `Join` | The table has an open human seat | Opens the join flow and seats you |
 | `Spectate` | The table allows spectators | Watches the match without a seat |
 | `Start Match` | You own the table and everyone is ready | Begins the game |
 | `Return to table` | You have a seat but left the table view | Goes back to the waiting room |
@@ -104,7 +104,7 @@ There are two ways in. Joining someone else's table is faster; creating your own
 
 ### Join an open table
 
-1. Find a table with a free human seat and choose `Join (Human)`.
+1. Find a table with a free human seat and choose `Join`.
 2. Pick a deck in the join dialog. It ranks the decks you own that fit the table's format.
 3. If the deck contains printings the server will reject, a **Deck problems** dialog lists them with the reason and offers a suggested printing, `Auto-resolve`, or `Remove N and play`. The server matches cards by set and collector number, not by name.
 4. Wait in the waiting room. The owner starts the match when the seats are filled.

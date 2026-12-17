@@ -37,7 +37,10 @@ import { effectiveDrawerTab } from './llmTab'
 import SidePanel, { type SidePanelTab } from './SidePanel'
 import GameTopBar from './GameTopBar'
 import PhaseDial from './PhaseDial'
+import { PhonePhaseChrome } from './TurnPill'
+import { actionBarVisible } from './waitingState'
 import ReplayControls from './ReplayControls'
+import TvStatusBar from '../lobby/tv/TvStatusBar'
 import { ChromeActionsContext } from './chromeActions'
 import LogTicker from './LogTicker'
 import CombatLedger from './CombatLedger'
@@ -141,6 +144,9 @@ export default function GameScreen() {
   // Replay mode: a detached historical view whose whole board changes at once on
   // every step — suppress the transition FX rather than animating each scrub jump.
   const replayActive = useStore((s) => s.replay != null)
+  // TV owns playback for its own replay session (single 1 fps tick); the
+  // ordinary viewer chrome would mount a second timer and fight it.
+  const tvReplayActive = useStore((s) => s.tv?.current?.source === 'replay')
   useGameTransitions(replayActive ? null : game, gameId)
   const displayGame = useDisplayedGame(game, gameId, rewindView != null)
   const feedback = useStore((s) => s.feedback)
@@ -161,7 +167,9 @@ export default function GameScreen() {
   const [handPromptSlot, setHandPromptSlot] = useState<HTMLElement | null>(null)
   const [busy, setBusy] = useState(false)
   const priorityAnswered = useStore(priorityAnswerPending)
-  const displayStack = useDisplayedStack(game, gameId)
+  // A replay frame is a detached view: the transition engine above is given null, so no
+  // resolution would ever release a held spell. Draw the frame's own stack in that mode.
+  const displayStack = useDisplayedStack(game, gameId, replayActive)
   const stackCount = Object.keys(displayStack).length
   const prevStackCountRef = useRef(0)
 
@@ -466,7 +474,7 @@ export default function GameScreen() {
   if (activeSidePanelTab === 'commander' && !hasCommanders) activeSidePanelTab = null
   const chromeLeft = v2 && activeSidePanelTab ? 372 : 0
   const chromeRight = v2 && stackCount > 0 ? (deckOpen ? 372 : 284) : 0
-  useOverlayGutters(boardWrapRef, v2 && isArenaLayout, `${isSpectator}|${!!game}|${chromeLeft}|${chromeRight}`)
+  useOverlayGutters(boardWrapRef, v2 && isArenaLayout && !narrowScreen, `${isSpectator}|${!!game}|${chromeLeft}|${chromeRight}`)
 
   const stripCenter = (
         isPodLayout || (v2 && isArenaLayout) || spotlightOn ? (
@@ -555,10 +563,24 @@ export default function GameScreen() {
       onSkip={sendSkip}
       busy={busy}
       answered={priorityAnswered}
-      variant={v2 ? 'dial' : 'bar'}
+      variant={v2 && !narrowScreen ? 'dial' : 'bar'}
     />
   )
-  const dockAction = v2 ? (
+  // At phone width the v2 game keeps a collapsed pill and a slim bar in the
+  // dock; the full dial lives inside the pill. While watching — a saved replay,
+  // a rewind, a TV replay or a spectator's full board — the same pill is mounted
+  // as information only: no dial and no stop controls, and no action bar.
+  const watchOnly = !!rewindView || replayActive || tvReplayActive || isSpectator
+  const phoneChrome = narrowScreen && v2
+  const dockAction = phoneChrome ? (
+    <PhonePhaseChrome
+      game={game}
+      step={game?.step ?? ''}
+      mine={!watchOnly && !!me?.hasPriority && stackCount === 0}
+      infoOnly={watchOnly}
+      bar={!watchOnly && me && actionBarVisible(game, feedback, { answered: priorityAnswered }) ? actionButton : null}
+    />
+  ) : v2 ? (
     <PhaseDial step={game?.step ?? ''} mine={!!me?.hasPriority && stackCount === 0} action={actionButton} />
   ) : (
     actionButton
@@ -588,6 +610,8 @@ export default function GameScreen() {
   if (narrowScreen && isSpectator && !fullBoardOnNarrow) {
     return (
       <div className="game board-surface game--mobile-spectator" ref={gameRootRef} style={{ zoom: inverseZoom(settings.uiScale) }}>
+        <TvStatusBar />
+        {!tvReplayActive && <ReplayControls />}
         <MobileSpectator onFullBoard={() => setFullBoardOnNarrow(true)} />
       </div>
     )
@@ -598,7 +622,7 @@ export default function GameScreen() {
       <ChromeActionsContext.Provider value={v2 ? chromeActions : null}>
       <DividerSlotContext.Provider value={setDividerSlot}>
         <div
-          className={`game board-surface${v2 ? ' game--v2' : ''}${rewindView ? ' game--rewind' : ''}`}
+          className={`game board-surface${v2 ? ' game--v2' : ''}${rewindView ? ' game--rewind' : ''}${narrowScreen ? ' game--phone' : ''}`}
           ref={gameRootRef}
           data-rewind={rewindView ? 'true' : undefined}
           style={{ zoom: inverseZoom(settings.uiScale) }}
@@ -621,7 +645,8 @@ export default function GameScreen() {
               {dividerSlot && createPortal(strip, dividerSlot)}
             </>
           )}
-          <ReplayControls />
+          <TvStatusBar />
+          {!tvReplayActive && <ReplayControls />}
           <div className="game-body" ref={gameBodyRef} data-space-passes-priority="true">
             <div
               className="board-wrap"
@@ -664,6 +689,7 @@ export default function GameScreen() {
                   targetIds={targetIdSet}
                   onResolveClick={onResolveClick}
                   canResolve={canPass}
+                  canRespond={!replayActive && !tvReplayActive && !rewindView && !priorityAnswered && !!me?.hasPriority}
                   players={game?.players}
                   myPlayerId={me?.playerId}
                   onFocusIds={setStackFocus}
@@ -684,7 +710,7 @@ export default function GameScreen() {
               <GameDock
                 onPromptSlot={setPromptSlot}
                 rewind={(settings.boardRewind || rewind.replay) ? <RewindBar rewind={rewind} /> : null}
-                action={dockAction}
+                action={!phoneChrome && replayActive ? null : dockAction}
               />
             </div>
             <CombatArrowsOverlay

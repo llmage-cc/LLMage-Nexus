@@ -138,7 +138,7 @@ The local stack is a complete game server, so you can play alone against the ser
 3. In the wizard, pick a format, then fill the open seats with AI opponents.
 4. Choose `Create Table`, then `Start Match`.
 
-To play with other people, switch the server target to `Official Beta`, or to `Custom` and enter the proxy and server addresses you were given. The rest of the flow is identical to the browser; [Play in a browser](play-in-browser.md) covers the login fields and the table list.
+To play with other people, switch the server target to `Official (xmage.today)`, or to `Custom` and enter the proxy and server addresses you were given. The rest of the flow is identical to the browser; [Play in a browser](play-in-browser.md) covers the login fields and the table list.
 
 Card images are fetched from Scryfall and cached by the app, so the first view of a card needs a connection. The rules engine, card database, and deck validation are local.
 

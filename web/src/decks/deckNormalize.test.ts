@@ -81,4 +81,26 @@ describe('deckNormalize', () => {
     const out = prepareDeckForXMage({ name: 'D', cards: [], sideboard: [cmd] }, 'Variant Magic - Commander')
     expect(out.sideboard).toEqual([cmd])
   })
+
+  it('prepareDeckForXMage honors the command zone of a corpus deck (`commanders`)', () => {
+    const atraxa = c("Atraxa, Praetors' Voice", '2XM', '190')
+    const forest = { ...c('Forest', 'LEA', '294'), amount: 99 }
+    const out = prepareDeckForXMage(
+      { name: 'Precon', cards: [atraxa, forest], sideboard: [], commanders: [atraxa] },
+      'Variant Magic - Commander',
+      'Commander Free For All',
+    )
+    expect(out.commanders).toEqual([atraxa])
+    expect(out.cards[0]).toEqual(atraxa)
+    expect(out.sideboard).toEqual([])
+  })
+
+  it('prepareDeckForXMage merges `commanders` with commanderCard without duplicating', () => {
+    const atraxa = c("Atraxa, Praetors' Voice", '2XM', '190')
+    const out = prepareDeckForXMage(
+      { name: 'D', cards: [atraxa], sideboard: [], commanders: [atraxa], commanderCard: atraxa },
+      'Variant Magic - Commander',
+    )
+    expect(out.commanders).toEqual([atraxa])
+  })
 })

@@ -9,7 +9,7 @@ applied to that checkout before `mvn install`.
 The files touched by these patches are byte-identical between the tag they
 were generated from and `1.6.1-XDHS-r2`, so `git apply`
 against the XDHS checkout is clean. (The nexus branch itself moved to
-`xmage_1.4.62V1`, where upstream carries its own thread-pool fix; `1.6.1-XDHS-r2`
+`xmage_1.4.63V1`, where upstream carries its own thread-pool fix; `1.6.1-XDHS-r2`
 carries the same fix, which is why patch 0003 is retired and not applied.)
 
 | Patch | Source commit (fork `nexus`) | Why the proxy needs it |
@@ -32,7 +32,7 @@ rm -rf /tmp/mage-proxy-xdhs && mkdir -p /tmp/mage-proxy-xdhs
 cp Mage.Proxy/pom.xml /tmp/mage-proxy-xdhs/ && cp -R Mage.Proxy/src /tmp/mage-proxy-xdhs/src
 mvn -q -f /tmp/mage-proxy-xdhs/pom.xml -Dmage.version=1.6.1 clean package -DskipTests
 cp /tmp/mage-proxy-xdhs/target/mage-proxy-1.6.1.jar Mage.Proxy/target/
-# -> Mage.Proxy/target/mage-proxy-1.6.1.jar (coexists with mage-proxy-1.4.62.jar)
+# -> Mage.Proxy/target/mage-proxy-1.6.1.jar (coexists with mage-proxy-1.4.63.jar)
 ```
 
 The proxy needs `org.mage:mage-deck-constructed` (deck validation), which is why

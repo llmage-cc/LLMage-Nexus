@@ -4,6 +4,7 @@ import { useSceneBridge } from './sceneBridge'
 import type { CrossZonePlayable } from './crossZone'
 import { findCardViewInGame, looksLikeBattlefieldPermanent } from './boardShared'
 import { useStore, isBlockingModal } from '../state/store'
+import { useNarrowScreen } from '../game/useNarrowScreen'
 import type { TargetZoneKind } from './targetZones'
 
 export interface HoverOptions {
@@ -248,6 +249,10 @@ export interface BoardPlayers {
    *  seat): the bottom zone must render as the viewer's own side even though the
    *  seat is not `controlled` (reuse the controlled rendering, no frame mutation). */
   perspective: boolean
+  /** A WATCHED game (a saved replay, or a live game with no seat) at phone
+   *  width: every seat is drawn as an opponent's seat, the bottom one mirrored
+   *  (rule 4 of the mobile play polish). False on the desktop board. */
+  opponentSeats: boolean
 }
 
 export interface PerspectiveInput {
@@ -296,6 +301,7 @@ export function pickPerspectivePlayer(
  *  defecto y lo presenta como propio (`perspective`) sin tocar el frame. */
 export function useBoardPlayers(game: GameView | null, spectatorFallbackFromWatched = false): BoardPlayers {
   const replay = useStore((s) => s.replay != null)
+  const narrowScreen = useNarrowScreen()
   const username = useStore((s) => s.conn?.username ?? null)
   const perspectivePlayerId = useStore((s) => s.replay?.perspectivePlayerId ?? null)
   return useMemo(() => {
@@ -317,6 +323,14 @@ export function useBoardPlayers(game: GameView | null, spectatorFallbackFromWatc
     // every other player, and the seat is presented as own side by the boards.
     const perspective = !!me && !me.controlled
     const opps = perspective ? allPlayers.filter((p) => p !== me) : allPlayers.filter((p) => !p.controlled)
-    return { allPlayers, me, opps, isSpectator: !me, perspective }
-  }, [game?.players, game?.watchedHands, spectatorFallbackFromWatched, replay, username, perspectivePlayerId])
+    const isSpectator = !me
+    return {
+      allPlayers,
+      me,
+      opps,
+      isSpectator,
+      perspective,
+      opponentSeats: narrowScreen && (replay || isSpectator),
+    }
+  }, [game?.players, game?.watchedHands, spectatorFallbackFromWatched, replay, narrowScreen, username, perspectivePlayerId])
 }

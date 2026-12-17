@@ -10,6 +10,7 @@
     "lint": "oxlint src e2e",
     "preview": "vite preview",
     "test": "NODE_ENV=test vitest run",
+    "test:local": "node scripts/test-local.mjs",
     "test:coverage": "NODE_ENV=test vitest run --coverage",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
@@ -55,13 +56,13 @@
     "@types/react-dom": "^19.2.4",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.0.5",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^4.1.12",
     "jsdom": "^26.1.0",
     "oxlint": "^1.87.0",
     "typescript": "^7.0.2",
     "vite": "^8.2.1",
-    "vitest": "^4.1.10",
-    "ws": "^8.18.3",
-    "zod": "^3.25.76"
+    "vitest": "^4.1.12",
+    "ws": "^8.23.0",
+    "zod": "^4.6.7"
   }
 }

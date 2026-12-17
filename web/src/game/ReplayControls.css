@@ -8,6 +8,10 @@
   flex-shrink: 0;
 }
 
+.replay-transport {
+  display: contents;
+}
+
 .replay-boundary {
   margin-left: var(--sp-1);
   color: var(--ink-4);
@@ -54,4 +58,67 @@
   margin-left: var(--sp-1);
   color: var(--ink-4);
   font-size: var(--fs-3xs);
+}
+
+@media (max-width: 900px) {
+  .replay-controls {
+    --replay-touch: calc(var(--sp-6) + var(--sp-3));
+    flex-wrap: wrap;
+    padding: var(--sp-1) var(--sp-2);
+  }
+
+  .replay-transport {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--sp-1);
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+
+  .replay-transport-btn {
+    min-width: 0;
+    min-height: var(--replay-touch);
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .replay-action-label,
+  .replay-perspective-label {
+    display: none;
+  }
+
+  .replay-perspective {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+    overflow-x: auto;
+  }
+
+  .replay-seat-btn {
+    min-width: 0;
+    min-height: var(--replay-touch);
+  }
+
+  .replay-scrubber {
+    flex: 1 1 40%;
+    min-width: 0;
+    min-height: var(--replay-touch);
+  }
+
+  .replay-scrubber-range {
+    min-width: 0;
+    min-height: var(--replay-touch);
+    margin: 0;
+  }
+
+  .replay-scrubber-label {
+    flex-shrink: 0;
+  }
+
+  .replay-boundary,
+  .replay-loading {
+    margin-left: 0;
+  }
 }

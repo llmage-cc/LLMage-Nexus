@@ -297,7 +297,7 @@ export function handleGameOver(data: unknown, objectId: string | null): void {
       matchInfo: msg,
       won: false,
       matchView: {
-        endTime: new Date().toISOString(),
+        endTime: Date.now(),
         result: msg,
       },
     }

@@ -8,7 +8,7 @@ import { alertDialog } from '../ui/confirmDialog'
 import { captureUnhandledRejections, settle } from '../utils/unhandledRejections'
 import { t } from '../i18n'
 
-const storeState = vi.hoisted(() => ({ decks: [] as DeckV2[] }))
+const storeState = vi.hoisted(() => ({ decks: [] as DeckV2[], gate: null as Promise<void> | null }))
 const confirmState = vi.hoisted(() => ({ calls: [] as string[], resolve: true }))
 
 vi.mock('./storage', async (importOriginal) => {
@@ -16,7 +16,12 @@ vi.mock('./storage', async (importOriginal) => {
   return {
     ...actual,
     getDeckStorage: () => ({
-      list: async () => [...storeState.decks],
+      // `gate` holds the read open to model a slow (or still unanswered)
+      // IndexedDB after a reload.
+      list: async () => {
+        if (storeState.gate) await storeState.gate
+        return [...storeState.decks]
+      },
       get: async (id: string) => storeState.decks.find((d) => d.id === id) ?? null,
       put: async (d: DeckV2) => {
         const i = storeState.decks.findIndex((x) => x.id === d.id)
@@ -54,6 +59,7 @@ const customDeck = (over: Partial<DeckV2> = {}): DeckV2 => ({
 
 beforeEach(() => {
   storeState.decks = []
+  storeState.gate = null
   confirmState.calls = []
   confirmState.resolve = true
   setBundledCorpusForTests(null)
@@ -223,6 +229,30 @@ describe('DecksGallery deck counter', () => {
     expect(counter.textContent).toBe('Mazos 0/75')
     expect(counter.getAttribute('aria-label')).toBe('Mazos 0/75')
     expect(counter.getAttribute('title')).toBe('Mazos 0/75')
+  })
+
+  it('never reports "0 decks" while the store has not answered yet', async () => {
+    // A reload re-reads IndexedDB; until that read settles the list is empty in
+    // memory. Reporting the count then is a false "0" over a full library —
+    // the reading the bug report took as data loss.
+    storeState.decks = [customDeck()]
+    let release!: () => void
+    storeState.gate = new Promise<void>((resolve) => { release = resolve })
+    render(<DecksGallery onEdit={() => {}} />)
+    await waitFor(() => expect(document.querySelector('.decks-gallery')).not.toBeNull())
+    await settle()
+    expect(screen.queryByTestId('decks-counter')).toBeNull()
+    expect(screen.queryByTestId('decks-empty-hint')).toBeNull()
+    expect(screen.queryByTestId('decks-empty-hint-own')).toBeNull()
+
+    release()
+    const counter = await screen.findByTestId('decks-counter')
+    expect(counter.textContent).toBe('Mazos 1/75')
+    // The stored deck and the bundled grid land together, and the "you have no
+    // decks yet" nudge stays off because the store had one.
+    expect((await screen.findAllByText('Mi Burn')).length).toBeGreaterThan(0)
+    expect(await screen.findByText('Mage Web bolt')).not.toBeNull()
+    expect(screen.queryByTestId('decks-empty-hint-own')).toBeNull()
   })
 })
 

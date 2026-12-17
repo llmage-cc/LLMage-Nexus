@@ -60,4 +60,30 @@ describe('useCombatHeld', () => {
     act(() => { vi.advanceTimersByTime(0) })
     expect(result.current).toBe(19)
   })
+
+  it('starts from the new value when the reset key changes, ignoring the previous game hold', () => {
+    const { result, rerender } = renderHook(
+      ({ life, key }: { life: number; key: string }) => useCombatHeld('p-opp', life, key),
+      { initialProps: { life: 20, key: 'game-a' } },
+    )
+    primeCombatHolds(view('DECLARE_BLOCKERS'), view('COMBAT_DAMAGE'))
+
+    rerender({ life: 17, key: 'game-b' })
+    expect(result.current).toBe(17)
+  })
+
+  it('lets the first value after the reset key change through even if it arrives later', () => {
+    const { result, rerender } = renderHook(
+      ({ life, key }: { life: number; key: string }) => useCombatHeld('p-opp', life, key),
+      { initialProps: { life: 20, key: 'game-a' } },
+    )
+    primeCombatHolds(view('DECLARE_BLOCKERS'), view('COMBAT_DAMAGE'))
+
+    // The new game id lands while the old game's number is still on screen.
+    rerender({ life: 20, key: 'game-b' })
+    expect(result.current).toBe(20)
+
+    rerender({ life: 17, key: 'game-b' })
+    expect(result.current).toBe(17)
+  })
 })
